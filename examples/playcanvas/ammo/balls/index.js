@@ -3,11 +3,12 @@ import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { loadWasmModuleAsync } from "https://rawcdn.githack.com/playcanvas/engine/f8e929634cf7b057f7c80ac206a4f3d2d11843dc/examples/src/wasm-loader.js";
 
 const dataSet = [
-    {imageFile:"../../../../assets/textures/Basketball.jpg", scale:1.0}, // Basketball.jpg
-    {imageFile:"../../../../assets/textures/BeachBall.jpg",  scale:0.9}, // BeachBall.jpg
-    {imageFile:"../../../../assets/textures/Football.jpg",   scale:1.0}, // Football.jpg
-    {imageFile:"../../../../assets/textures/Softball.jpg",   scale:0.3}, // Softball.jpg
-    {imageFile:"../../../../assets/textures/TennisBall.jpg", scale:0.3}, // TennisBall.jpg
+    // width/height are the image's real pixel size (see getTexture).
+    {imageFile:"../../../../assets/textures/Basketball.jpg", width:450, height:271, scale:1.0}, // Basketball.jpg
+    {imageFile:"../../../../assets/textures/BeachBall.jpg",  width:400, height:200, scale:0.9}, // BeachBall.jpg
+    {imageFile:"../../../../assets/textures/Football.jpg",   width:200, height:100, scale:1.0}, // Football.jpg
+    {imageFile:"../../../../assets/textures/Softball.jpg",   width:400, height:200, scale:0.3}, // Softball.jpg
+    {imageFile:"../../../../assets/textures/TennisBall.jpg", width:400, height:200, scale:0.3}, // TennisBall.jpg
 ];
 
 const _DBG_COLOR_DYNAMIC = new pc.Color(0, 1, 0, 1);
@@ -100,18 +101,21 @@ function init() {
         return material;
     }
 
-    function createTextureMaterial(imageFile) {
+    function createTextureMaterial(imageFile, width, height) {
         let material = new pc.StandardMaterial();
-        material.diffuseMap = getTexture(imageFile);
+        material.diffuseMap = getTexture(imageFile, width, height);
         material.update()
 
         return material;
     }
     
-    function getTexture(imageFile) {
+    function getTexture(imageFile, width, height) {
+        // Pre-allocate at the EXACT image dimensions: if the texture is drawn before the image
+        // arrives, setSource() uploads with texSubImage2D into this storage, so a different size
+        // leaves the image squeezed into a corner (or fails with GL_INVALID_VALUE if it is larger).
         let texture = new pc.Texture(app.graphicsDevice, {
-            width: 512,
-            height: 512
+            width: width,
+            height: height
         });
         let img = new Image();
         img.onload = function() {
@@ -188,7 +192,7 @@ function init() {
         sphere.addComponent("rigidbody", { type: "dynamic", friction: 0.4, restitution: 0.8 });
         let sphereModel = new pc.Entity("sphereModel" + i);
         sphereModel.setLocalScale(scale, scale, scale);
-        let material = createTextureMaterial(imageFile);
+        let material = createTextureMaterial(imageFile, dataSet[i].width, dataSet[i].height);
         sphereModel.addComponent("model", { type: "sphere", material: material });
         sphere.addChild(sphereModel);
         spheres.push(sphere);
@@ -201,7 +205,7 @@ function init() {
     let floorModel = new pc.Entity("floorModel");
     floorModel.setLocalScale(40, 4, 40);
     //let floorMaterial = createColorMaterial(new pc.Color(0.8, 0.8, 0.8));
-    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg");
+    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg", 512, 512);
     floorModel.addComponent("model", { type: "box", material: floorMaterial });
     floor.addChild(floorModel);
     app.root.addChild(floor);
