@@ -104,7 +104,7 @@ const createScene = function() {
 
         const material = new BABYLON.StandardMaterial("material", scene);
         material.emissiveColor = new BABYLON.Color3(0.5, 0.5, 0.5);
-        const ground = new BABYLON.Mesh.CreateBox('ground', 200.0, scene);
+        const ground = BABYLON.MeshBuilder.CreateBox('ground', {size: 200.0}, scene);
         ground.position.y = -20;
         ground.scaling.y = 0.01;
         ground.material = material;
