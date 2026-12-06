@@ -45,7 +45,7 @@ each body’s transform onto the matching mesh/node.
 | **cannon / cannon‑es** (`cannon`, `cannon-es`) | Pure‑JS. `cannon-es` is the maintained fork. Easy to read, weaker stacking. |
 | **Oimo** (`oimo`, `oimophysics`) | Pure‑JS. `oimophysics` is the newer rewrite. |
 | **PhysX** (`physx`) | WASM build of NVIDIA PhysX ([physx-js-webidl](https://github.com/fabmax/physx-js-webidl), pinned to `2.9.1` = PhysX 5.12). Current releases ship **only as an ES module** (`physx-js-webidl.mjs` + `.wasm` on npm/jsDelivr — no classic `<script>` build, and it refuses to run under Node): map it in the import map and `import initPhysX from 'physx-js-webidl'`. Prefer the qualified names used by upstream (`PhysX.CreateFoundation`, `PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE`, `PhysX.PxIDENTITYEnum.PxIdentity`); the old `PxTopLevelFunctions.prototype.*` / `_emscripten_enum_*()` forms still exist but are legacy. |
-| **Rapier** (`rapier`) | Rust/WASM, deterministic, modern API. |
+| **Rapier** (`rapier`) | Rust/WASM, deterministic, modern API. Pinned to `@dimforge/rapier3d-compat@0.21.0`, imported straight from the published ES module on jsDelivr (`.../dist/rapier.mjs`) — Skypack does not serve this version. |
 
 ### 2.1 The universal integration pattern
 

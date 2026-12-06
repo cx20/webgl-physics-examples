@@ -18,7 +18,7 @@ canvas.height = window.innerHeight;
   // Rhodonite v0.19.9 added a Rapier physics backend. Rapier is not bundled,
   // so load it and hand the module to RapierPhysicsStrategy.initialize().
   // (initialize() calls RAPIER.init() internally.)
-  const RAPIER = (await import('https://cdn.skypack.dev/@dimforge/rapier3d-compat@0.17.3')).default;
+  const RAPIER = (await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs')).default;
   await Rn.RapierPhysicsStrategy.initialize(RAPIER);
 
   Rn.MeshRendererComponent.isDepthMaskTrueForTransparencies = true;
