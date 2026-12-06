@@ -81,7 +81,10 @@ variable — it keeps stacking stable and makes samples reproducible.
   drawn before the image arrived, `setSource` uploads with `texSubImage2D` into the pre-allocated
   storage: a smaller allocation (e.g. 72×72 for the 512×512 `grass.jpg`) logs
   `GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions` and the texture stays
-  **black**. It depends on load timing, so it shows up only on some page loads.
+  **black**. A *larger* allocation (e.g. 512×512 for a 450×271 image) logs nothing, but the image
+  only fills a corner of the storage, so the mesh is mostly black. It depends on load timing, so
+  it shows up only on some page loads — typically a slow or first, uncached load. To reproduce,
+  delay the image responses by a couple of seconds.
 - **PlayCanvas renames duplicate sibling nodes.** Its GLB parser appends a counter to the 2nd and
   later children that share a name under one parent (`jointSpaceA`, `jointSpaceA1`, …). A glTF
   node → entity map built by matching names must apply the same rule, or those nodes are silently

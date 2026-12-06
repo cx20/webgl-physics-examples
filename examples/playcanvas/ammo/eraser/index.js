@@ -169,18 +169,21 @@ function init() {
         return material;
     }
 
-    function createTextureMaterial(imageFile) {
+    function createTextureMaterial(imageFile, width, height) {
         let material = new pc.StandardMaterial();
-        material.diffuseMap = getTexture(imageFile);
+        material.diffuseMap = getTexture(imageFile, width, height);
         material.update()
 
         return material;
     }
     
-    function getTexture(imageFile) {
+    function getTexture(imageFile, width, height) {
+        // Pre-allocate at the EXACT image dimensions: if the texture is drawn before the image
+        // arrives, setSource() uploads with texSubImage2D into this storage, so a different size
+        // leaves the image squeezed into a corner (or fails with GL_INVALID_VALUE if it is larger).
         let texture = new pc.Texture(app.graphicsDevice, {
-            width: 512,
-            height: 512
+            width: width,
+            height: height
         });
         let img = new Image();
         img.onload = function() {
@@ -244,7 +247,7 @@ function init() {
 
     const SCALE = 2;
 	let eraserMesh = createEraserMesh();
-	let textureMaterial = createTextureMaterial("https://cx20.github.io/webgl-physics-examples/assets/textures/eraser_001/eraser.png");
+	let textureMaterial = createTextureMaterial("https://cx20.github.io/webgl-physics-examples/assets/textures/eraser_001/eraser.png", 512, 256);
 	textureMaterial.cull = pc.CULLFACE_NONE;
 
 	function createEraser(x, y, z) {
@@ -278,7 +281,7 @@ function init() {
     let floorModel = new pc.Entity("floorModel");
     floorModel.setLocalScale(20, 0.1, 20);
     //let floorMaterial = createColorMaterial(new pc.Color(0.8, 0.8, 0.8));
-    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg");
+    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg", 512, 512);
     floorModel.addComponent("model", { type: "box", material: floorMaterial });
     floor.addChild(floorModel);
     app.root.addChild(floor);
