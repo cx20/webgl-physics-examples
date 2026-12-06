@@ -552,6 +552,21 @@ function createDebugEntity(shapeResult, color) {
   return entity;
 }
 
+// Rhodonite's glTF importer also tries to bind the model's KHR_physics_rigid_bodies colliders to
+// its own built-in Rapier backend, and warns that the backend is not initialised. This sample
+// drives Havok itself, so those warnings are noise: raise Rhodonite's log level to Error just
+// for the import. (Remove the level change to see the importer's warnings again.)
+async function importModel(engine, url, options) {
+  const logger = Rn.Logger.default;
+  const prevLogLevel = logger.logLevel;
+  logger.logLevel = Rn.LogLevel.Error;
+  try {
+    return await Rn.GltfImporter.importFromUrl(engine, url, options);
+  } finally {
+    logger.logLevel = prevLogLevel;
+  }
+}
+
 const load = async function () {
   HK = await HavokPhysics();
 
@@ -600,7 +615,7 @@ const load = async function () {
   // Load the glTF model (rendered as-is by Rhodonite).
   const [glb, gltfExpression] = await Promise.all([
     fetchGlb(MODEL_URL),
-    Rn.GltfImporter.importFromUrl(engine, MODEL_URL, {
+    importModel(engine, MODEL_URL, {
       defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
     }),
   ]);

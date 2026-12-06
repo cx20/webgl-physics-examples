@@ -448,6 +448,16 @@ differs, so the WGSL vertex shader emits `vec4(clip.x, -clip.y, clip.z, clip.w)`
 - **Rhodonite**: entity names carry a `_(NN)` suffix and the `gltfNodeIndex` is unreliable; the
   Havok constraint/trigger API and the wireframe overlay have their own patterns. (See
   `reference_rhodonite_havok_gltf_physics`.)
+- **Rhodonite's importer has its own `KHR_physics_rigid_bodies` support** (a built-in Rapier
+  backend; present in the v0.27.1 build these samples load and unchanged in v0.28.0), and there is
+  no loader option to turn it off. `GltfImporter.importFromUrl` on
+  a glTF-physics model therefore logs `KHR_physics_rigid_bodies: … must reference exactly one
+  implicit shape` and `… Rapier is not loaded or not initialized; N physics binding(s) were
+  skipped`. The `rhodonite/{havok,rapier}/gltf_physics_*` samples drive the engine themselves, so
+  they import through an `importModel()` helper that raises `Rn.Logger.default.logLevel` to
+  `Rn.LogLevel.Error` for the duration of the import. **Do not call
+  `RapierPhysicsStrategy.initialize()`** in these samples — that would switch the built-in
+  physics on and simulate every body twice.
 
 ### 5.4 Babylon Lite + Havok (glTF Physics extension)
 
