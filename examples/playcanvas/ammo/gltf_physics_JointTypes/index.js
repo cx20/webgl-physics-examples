@@ -498,7 +498,7 @@ function enableShadows(e) {
 }
 
 function computeBodyBounds(dynamicBodies) {
-    if (!dynamicBodies.length) return { center: new pc.Vec3(0, 2, 0), radius: 15 };
+    if (!dynamicBodies.length) return { center: new pc.Vec3(0, 2, 0), radius: 8 };
     let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
     for (const b of dynamicBodies) {
         const p = b.initialPosition;
@@ -508,7 +508,8 @@ function computeBodyBounds(dynamicBodies) {
     }
     const center = new pc.Vec3((minX+maxX)*0.5,(minY+maxY)*0.5,(minZ+maxZ)*0.5);
     const d = Math.sqrt((maxX-minX)**2+(maxY-minY)**2+(maxZ-minZ)**2);
-    return { center, radius: Math.max(d+10, 15) };
+    // Same distance as the Babylon.js + Havok version of this scene (0.45 x diagonal, at least 8).
+    return { center, radius: Math.max(d * 0.45, 8) };
 }
 
 let showWireframe = true;
@@ -578,7 +579,10 @@ function init() {
         debugEntities = result.debugEntities;
 
         const { center, radius } = computeBodyBounds(dynamicBodies);
-        const startPos = new pc.Vec3(center.x, center.y + 2, center.z + radius);
+        // Head-on from +Z (the side the model's own camera looks from), with the elevation of the
+        // Babylon.js + Havok version (ArcRotateCamera beta = PI / 2.2).
+        const elevation = Math.PI / 2 - Math.PI / 2.2;
+        const startPos = new pc.Vec3(center.x, center.y + radius * Math.sin(elevation), center.z + radius * Math.cos(elevation));
         controls.reset(center, startPos);
 
         app.on('update', () => {
