@@ -79,6 +79,18 @@ variable — it keeps stacking stable and makes samples reproducible.
 - **Default materials differ.** Two engines with “default” friction/restitution will pile
   differently. When matching a reference, copy its friction/restitution (or its *lack* of them)
   explicitly rather than relying on defaults.
+- **Pin library URLs to a version, tag or commit.** Unpinned URLs break samples silently when
+  upstream moves:
+  - three.js **removed `examples/jsm/libs/ammo.wasm.js` in r185**; the `threejs/ammo` samples load
+    it from the `@r184` tag.
+  - `kripken/ammo.js` `master` builds no longer work with the Grimoire.js / GLBoost samples
+    (`Component Rigid is not found`, or a blank canvas with no error). They pin the 2019 build
+    `11b2af2b…`, the same one `threejs/ammo_legacy` uses.
+  - Versioned folders under `cx20.github.io/gltf-test/libs/` (Filament, PlayCanvas, …) are
+    **deleted when that repo moves on** — bump the samples whenever the hosted version changes.
+- **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws
+  `is not a constructor` on current Babylon.js; call `BABYLON.MeshBuilder.CreateBox(name, {size}, scene)`
+  without `new`.
 
 ---
 
