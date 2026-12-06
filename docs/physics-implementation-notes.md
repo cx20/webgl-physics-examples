@@ -76,6 +76,11 @@ variable — it keeps stacking stable and makes samples reproducible.
 - **PlayCanvas + ammo.js texture/winding quirks.** Pre‑allocate textures at the exact image
   dimensions, use `flipY = false` for custom UVs, fix normal winding, and beware
   `btConvexHullShape` jitter when stacking. (See `reference_playcanvas_ammo_gotchas`.)
+- **PlayCanvas renames duplicate sibling nodes.** Its GLB parser appends a counter to the 2nd and
+  later children that share a name under one parent (`jointSpaceA`, `jointSpaceA1`, …). A glTF
+  node → entity map built by matching names must apply the same rule, or those nodes are silently
+  unmapped — in `JointTypes` two of the eleven joints were never created, so the second box of the
+  two chained examples fell away.
 - **Default materials differ.** Two engines with “default” friction/restitution will pile
   differently. When matching a reference, copy its friction/restitution (or its *lack* of them)
   explicitly rather than relying on defaults.

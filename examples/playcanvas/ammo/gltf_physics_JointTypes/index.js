@@ -49,9 +49,16 @@ function buildEntityMap(gltfJson, clonedRoot) {
         const childIndices = nodes[nodeIndex].children ?? [];
         if (!childIndices.length) return;
         const byName = nameMap(entity.children);
+        // PlayCanvas's GLB parser renames duplicate sibling names by appending a counter
+        // ("jointSpaceA", "jointSpaceA1", "jointSpaceA2", ...), so look the 2nd and later
+        // duplicates up under that name, falling back to the original glTF name.
+        const seen = new Map();
         for (const ci of childIndices) {
             const cName = nodes[ci]?.name ?? '';
-            const candidates = byName.get(cName);
+            const dup = seen.get(cName) ?? 0;
+            seen.set(cName, dup + 1);
+            const renamed = dup ? byName.get(cName + dup) : null;
+            const candidates = renamed?.length ? renamed : byName.get(cName);
             if (candidates?.length) walk(ci, candidates.shift());
         }
     }
