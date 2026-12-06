@@ -1,5 +1,9 @@
 ﻿import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import initPhysX from 'physx-js-webidl';
+
+let PhysX;      // PhysX module instance (set in init)
+let physics;    // PxPhysics
 
 const SCALE = 1 / 10;
 const deltaT = 60;
@@ -93,11 +97,11 @@ class Box {
         let material = physics.createMaterial(0.5, 0.5, 0.5);
         // create default simulation shape flags
         let shapeFlags = new PhysX.PxShapeFlags(
-             PhysX._emscripten_enum_PxShapeFlagEnum_eSCENE_QUERY_SHAPE() 
-           | PhysX._emscripten_enum_PxShapeFlagEnum_eSIMULATION_SHAPE());
+             PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
+           | PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE);
 
         // create a few temporary objects used during setup
-        let tmpPose = new PhysX.PxTransform(PhysX._emscripten_enum_PxIDENTITYEnum_PxIdentity());
+        let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
         let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
 
         // create a small dynamic box with size 5x5x5, which will fall on the ground
@@ -164,11 +168,11 @@ class Ground {
         let material = physics.createMaterial(0.5, 0.5, 0.5);
         // create default simulation shape flags
         let shapeFlags = new PhysX.PxShapeFlags(
-             PhysX._emscripten_enum_PxShapeFlagEnum_eSCENE_QUERY_SHAPE() 
-           | PhysX._emscripten_enum_PxShapeFlagEnum_eSIMULATION_SHAPE());
+             PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
+           | PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE);
 
         // create a few temporary objects used during setup
-        let tmpPose = new PhysX.PxTransform(PhysX._emscripten_enum_PxIDENTITYEnum_PxIdentity());
+        let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
         let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
 
         // create a small dynamic box with size 5x5x5, which will fall on the ground
@@ -188,26 +192,26 @@ class Ground {
     }
 }
 
-function init(PhysX) {
-    window.PhysX = PhysX;
+function init(module) {
+    PhysX = module;
     console.log('PhysX loaded');
 
-    let version = PhysX.PxTopLevelFunctions.prototype.PHYSICS_VERSION;
+    let version = PhysX.PHYSICS_VERSION;
     let allocator = new PhysX.PxDefaultAllocator();
     let errorCb = new PhysX.PxDefaultErrorCallback();
-    let foundation = PhysX.PxTopLevelFunctions.prototype.CreateFoundation(version, allocator, errorCb);
+    let foundation = PhysX.CreateFoundation(version, allocator, errorCb);
     console.log('Created PxFoundation');
 
     let tolerances = new PhysX.PxTolerancesScale();
-    window.physics = PhysX.PxTopLevelFunctions.prototype.CreatePhysics(version, foundation, tolerances);
+    physics = PhysX.CreatePhysics(version, foundation, tolerances);
     console.log('Created PxPhysics');
     
     // create scene
     let tmpVec = new PhysX.PxVec3(0, -9.81, 0);
     let sceneDesc = new PhysX.PxSceneDesc(tolerances);
     sceneDesc.set_gravity(tmpVec);
-    sceneDesc.set_cpuDispatcher(PhysX.PxTopLevelFunctions.prototype.DefaultCpuDispatcherCreate(0));
-    sceneDesc.set_filterShader(PhysX.PxTopLevelFunctions.prototype.DefaultFilterShader());
+    sceneDesc.set_cpuDispatcher(PhysX.DefaultCpuDispatcherCreate(0));
+    sceneDesc.set_filterShader(PhysX.DefaultFilterShader());
     let scenePhysx = physics.createScene(sceneDesc);
     console.log('Created scene');
     
@@ -280,8 +284,8 @@ function init(PhysX) {
 
 
 window.addEventListener("load", function() {
-    PhysX().then(function(PhysX) {
-        init(PhysX);
+    initPhysX().then(function(module) {
+        init(module);
     });
 }, false);
 
