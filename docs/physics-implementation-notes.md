@@ -76,6 +76,12 @@ variable — it keeps stacking stable and makes samples reproducible.
 - **PlayCanvas + ammo.js texture/winding quirks.** Pre‑allocate textures at the exact image
   dimensions, use `flipY = false` for custom UVs, fix normal winding, and beware
   `btConvexHullShape` jitter when stacking. (See `reference_playcanvas_ammo_gotchas`.)
+- **PlayCanvas `new pc.Texture({width, height})` + `setSource(img)` must use the image's real
+  size** (applies to every PlayCanvas sample, Havok ones included). If the texture was already
+  drawn before the image arrived, `setSource` uploads with `texSubImage2D` into the pre-allocated
+  storage: a smaller allocation (e.g. 72×72 for the 512×512 `grass.jpg`) logs
+  `GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions` and the texture stays
+  **black**. It depends on load timing, so it shows up only on some page loads.
 - **PlayCanvas renames duplicate sibling nodes.** Its GLB parser appends a counter to the 2nd and
   later children that share a name under one parent (`jointSpaceA`, `jointSpaceA1`, …). A glTF
   node → entity map built by matching names must apply the same rule, or those nodes are silently

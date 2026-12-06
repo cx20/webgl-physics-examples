@@ -143,7 +143,7 @@ function initPhysics() {
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
     const floorMat = new pc.StandardMaterial();
-    floorMat.diffuseMap = getTexture(GRASS_TEX, 72, 72);
+    floorMat.diffuseMap = getTexture(GRASS_TEX, 512, 512);
     floorMat.update();
 
     const shogiMat = new pc.StandardMaterial();
