@@ -481,7 +481,7 @@ function createDebugEntity(shapeResult, color) {
 const load = async function () {
   // Rhodonite v0.19.9 added a Rapier physics backend. This sample drives Rapier directly
   // (raw world / rigid-body API), mirroring how the Havok version used the Havok low-level API.
-  RAPIER = (await import('https://cdn.skypack.dev/@dimforge/rapier3d-compat@0.17.3')).default;
+  RAPIER = (await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs')).default;
   await RAPIER.init();
 
   const canvas = document.getElementById('world');

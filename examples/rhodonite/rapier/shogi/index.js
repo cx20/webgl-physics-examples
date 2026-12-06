@@ -114,7 +114,7 @@ const load = async function() {
     // Rhodonite v0.19.9 added a Rapier physics backend. This sample drives Rapier
     // directly (raw world/rigid-body API) because the shogi piece uses a custom
     // mesh with a box collider, mirroring the Oimo version.
-    RAPIER = (await import('https://cdn.skypack.dev/@dimforge/rapier3d-compat@0.17.3')).default;
+    RAPIER = (await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs')).default;
     await RAPIER.init();
 
     // Initialize physics world
