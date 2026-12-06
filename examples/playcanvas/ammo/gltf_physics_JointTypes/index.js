@@ -579,8 +579,9 @@ function init() {
         debugEntities = result.debugEntities;
 
         const { center, radius } = computeBodyBounds(dynamicBodies);
-        // Head-on from +Z (the side the model's own camera looks from), with the elevation of the
-        // Babylon.js + Havok version (ArcRotateCamera beta = PI / 2.2).
+        // Head-on from +Z (the side the model's own camera looks from), about 8 degrees above
+        // horizontal: PI / 2.2 is the beta the Babylon.js + Havok version constructs its camera with
+        // (its effective angle ends up near horizontal, because setTarget() re-derives beta).
         const elevation = Math.PI / 2 - Math.PI / 2.2;
         const startPos = new pc.Vec3(center.x, center.y + radius * Math.sin(elevation), center.z + radius * Math.cos(elevation));
         controls.reset(center, startPos);

@@ -418,7 +418,7 @@ function enableShadows(e) {
 }
 
 function computeBodyBounds(dynamicBodies) {
-    if (!dynamicBodies.length) return { center: new pc.Vec3(0, 2, 0), radius: 10 };
+    if (!dynamicBodies.length) return { center: new pc.Vec3(0, 2, 0), radius: 8 };
     let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
     for (const b of dynamicBodies) {
         const p = b.initialPosition;
@@ -428,7 +428,8 @@ function computeBodyBounds(dynamicBodies) {
     }
     const center = new pc.Vec3((minX+maxX)*0.5,(minY+maxY)*0.5,(minZ+maxZ)*0.5);
     const d = Math.sqrt((maxX-minX)**2+(maxY-minY)**2+(maxZ-minZ)**2);
-    return { center, radius: Math.max(d+8, 10) };
+    // Same distance as the Babylon.js + Havok version of this scene (0.45 x diagonal, at least 8).
+    return { center, radius: Math.max(d * 0.45, 8) };
 }
 
 let showWireframe = true;

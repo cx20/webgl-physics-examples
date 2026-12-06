@@ -339,7 +339,8 @@ function computeWorldBounds(root) {
     if (!Number.isFinite(minX)) return { center: new pc.Vec3(0,0,0), radius: 8 };
     const center = new pc.Vec3((minX+maxX)*0.5, (minY+maxY)*0.5, (minZ+maxZ)*0.5);
     const dx = maxX-minX, dy = maxY-minY, dz = maxZ-minZ;
-    return { center, radius: Math.max(Math.sqrt(dx*dx+dy*dy+dz*dz)*0.5, 6) };
+    // Same distance as the Babylon.js + Havok version of this scene (0.38 x diagonal, at least 4.8).
+    return { center, radius: Math.max(Math.sqrt(dx*dx+dy*dy+dz*dz)*0.38, 4.8) };
 }
 
 function init() {
@@ -397,7 +398,8 @@ function init() {
         visitForDebug(root);
 
         const { center, radius } = computeWorldBounds(root);
-        cc.reset(center, new pc.Vec3(center.x, center.y + radius * 0.4, center.z + radius));
+        const k = radius / Math.hypot(0.4, 1);   // keep the (0, 0.4, 1) view direction at distance `radius`
+        cc.reset(center, new pc.Vec3(center.x, center.y + k * 0.4, center.z + k));
 
         app.on('update', dt => {
             if (showWireframe) drawPhysicsDebug(app, debugEntities);
