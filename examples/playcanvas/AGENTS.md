@@ -41,6 +41,9 @@ No build step — `index.html` loads the ESM. `node --check index.js`.
 ## Troubleshooting
 
 - *Texture wrong size / blurry* → texture not pre-allocated at the image's exact dimensions.
+- *Texture black on some page loads, with `GL_INVALID_VALUE: glTexSubImage2D: Offset overflows
+  texture dimensions`* → same cause: `new pc.Texture({width, height})` is smaller than the image
+  passed to `setSource`.
 - *Texture flipped / mis-UV'd* → `flipY = false` and check winding.
 - *Stacked convex pieces jitter* → `btConvexHullShape` instability; use simpler colliders.
 - *Collider ≠ mesh* → Havok full-vs-half extents.
