@@ -112,6 +112,12 @@ variable — it keeps stacking stable and makes samples reproducible.
     between engine versions, so only the folder name moves.
   - Versioned folders under `cx20.github.io/gltf-test/libs/` (Filament, PlayCanvas, …) are
     **deleted when that repo moves on** — bump the samples whenever the hosted version changes.
+  - Rhodonite is the deliberate exception: all `rhodonite/*` samples import
+    `gltf-test/libs/rhodonite/dev/esm/index.js`, the folder that always holds the newest hosted
+    build, so they follow Rhodonite automatically instead of breaking when a versioned folder is
+    removed. The price is that a new Rhodonite release can change or break them without any
+    commit here — when a Rhodonite sample misbehaves, check which build `dev` currently serves
+    (the version is printed in the console banner).
 - **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws
   `is not a constructor` on current Babylon.js; call `BABYLON.MeshBuilder.CreateBox(name, {size}, scene)`
   without `new`.
@@ -449,7 +455,7 @@ differs, so the WGSL vertex shader emits `vec4(clip.x, -clip.y, clip.z, clip.w)`
   Havok constraint/trigger API and the wireframe overlay have their own patterns. (See
   `reference_rhodonite_havok_gltf_physics`.)
 - **Rhodonite's importer has its own `KHR_physics_rigid_bodies` support** (a built-in Rapier
-  backend; present in the v0.27.1 build these samples load and unchanged in v0.28.0), and there is
+  backend; present in v0.27.1 and unchanged in v0.28.0), and there is
   no loader option to turn it off. `GltfImporter.importFromUrl` on
   a glTF-physics model therefore logs `KHR_physics_rigid_bodies: … must reference exactly one
   implicit shape` and `… Rapier is not loaded or not initialized; N physics binding(s) were
