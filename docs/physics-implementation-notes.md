@@ -81,8 +81,9 @@ variable — it keeps stacking stable and makes samples reproducible.
   explicitly rather than relying on defaults.
 - **Pin library URLs to a version, tag or commit.** Unpinned URLs break samples silently when
   upstream moves:
-  - three.js itself: the `threejs/{ammo,havok,rapier}` samples import `three@0.187.0` from
-    jsDelivr's **npm** path. The bare `cdn.jsdelivr.net/gh/mrdoob/three.js/...` URL serves the
+  - three.js itself: the `threejs/{ammo,havok,rapier}` samples (`three.module.js`) and the
+    `threejs/wgsl_compute` samples (`three.webgpu.js`) import `three@0.187.0` from jsDelivr's
+    **npm** path. The bare `cdn.jsdelivr.net/gh/mrdoob/three.js/...` URL serves the
     *dev* branch, and the `gh` path returns sporadic 403s for this repo.
   - three.js **removed `examples/jsm/libs/ammo.wasm.js` in r185**; the `threejs/ammo` samples load
     it from `three@0.184.0`.
