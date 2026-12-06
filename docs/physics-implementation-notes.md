@@ -90,6 +90,12 @@ variable — it keeps stacking stable and makes samples reproducible.
   - `kripken/ammo.js` `master` builds no longer work with the Grimoire.js / GLBoost samples
     (`Component Rigid is not found`, or a blank canvas with no error). They pin the 2019 build
     `11b2af2b…`, the same one `threejs/ammo_legacy` uses.
+  - PlayCanvas: every `playcanvas/{ammo,havok}` sample maps `playcanvas` and
+    `playcanvas/scripts/esm/camera-controls.mjs` to `playcanvas@2.24.3` on jsDelivr's npm path
+    (bump both entries together). Four glTF-physics ammo samples (`Filtering`, `JointTypes`,
+    `Motion_Properties`, `Triggers`) additionally load ammo.js from the gltf-test
+    `libs/playcanvas/v2.24.3/ammo/` folder via `PC_ROOT`; the ammo build there is unchanged
+    between engine versions, so only the folder name moves.
   - Versioned folders under `cx20.github.io/gltf-test/libs/` (Filament, PlayCanvas, …) are
     **deleted when that repo moves on** — bump the samples whenever the hosted version changes.
 - **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws
