@@ -108,16 +108,16 @@ variable — it keeps stacking stable and makes samples reproducible.
     `playcanvas/scripts/esm/camera-controls.mjs` to `playcanvas@2.24.3` on jsDelivr's npm path
     (bump both entries together). Four glTF-physics ammo samples (`Filtering`, `JointTypes`,
     `Motion_Properties`, `Triggers`) additionally load ammo.js from the gltf-test
-    `libs/playcanvas/v2.24.3/ammo/` folder via `PC_ROOT`; the ammo build there is unchanged
-    between engine versions, so only the folder name moves.
-  - Versioned folders under `cx20.github.io/gltf-test/libs/` (Filament, PlayCanvas, …) are
-    **deleted when that repo moves on** — bump the samples whenever the hosted version changes.
-  - Rhodonite is the deliberate exception: all `rhodonite/*` samples import
-    `gltf-test/libs/rhodonite/dev/esm/index.js`, the folder that always holds the newest hosted
-    build, so they follow Rhodonite automatically instead of breaking when a versioned folder is
-    removed. The price is that a new Rhodonite release can change or break them without any
-    commit here — when a Rhodonite sample misbehaves, check which build `dev` currently serves
-    (the version is printed in the console banner).
+    `libs/playcanvas/dev/ammo/` folder via `PC_ROOT` (see the next bullet).
+  - Versioned folders under `cx20.github.io/gltf-test/libs/` are **deleted when that repo moves
+    on**, which silently breaks every sample pointing at them (it happened with Filament
+    `v1.70.1`). Libraries loaded from gltf-test are therefore the deliberate exception to pinning
+    and use its `dev` folder, which always holds the newest hosted build:
+    Rhodonite (`libs/rhodonite/dev/esm/index.js`, all `rhodonite/*` samples), Filament
+    (`libs/filament/dev/filament.js`, all `filament/*` samples) and the PlayCanvas ammo.js files
+    above. The price is that a new upstream release can change or break these samples without
+    any commit here — when one misbehaves, check which build `dev` currently serves (Rhodonite
+    prints its version in the console banner).
 - **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws
   `is not a constructor` on current Babylon.js; call `BABYLON.MeshBuilder.CreateBox(name, {size}, scene)`
   without `new`.
