@@ -15,9 +15,9 @@ renderer × engine combinations stay visually and behaviourally consistent.
 
 Samples live under `examples/<renderer>/<engine>/<scene>/`. It is a matrix:
 
-- **Renderers** (15): `ashes`, `babylonjs`, `claygl`, `czpg`, `filament`, `glboost`,
-  `grimoirejs`, `hilo3d`, `playcanvas`, `rhodonite`, `threejs`, `webgl1`, `webgl2`, `webgpu`,
-  `xenogl`.
+- **Renderers** (16): `ashes`, `babylon-lite`, `babylonjs`, `claygl`, `czpg`, `filament`,
+  `glboost`, `grimoirejs`, `hilo3d`, `playcanvas`, `rhodonite`, `threejs`, `webgl1`, `webgl2`,
+  `webgpu`, `xenogl`.
 - **Physics** (10): `ammo`, `ammo_legacy`, `cannon`, `cannon-es`, `havok`, `oimo`,
   `oimophysics`, `physx`, `rapier`, **`wgsl_compute`**.
 
