@@ -1,4 +1,5 @@
 import Rn from 'rhodonite';
+import HavokPhysics from '@babylonjs/havok';
 
 // Rhodonite (rendering) + Havok low-level API (physics). Textured eraser boxes rain onto a small
 // ground slab and overflow the edges; each collider is a box matching the eraser's extents.

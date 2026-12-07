@@ -1,4 +1,5 @@
 import Rn from 'rhodonite';
+import HavokPhysics from '@babylonjs/havok';
 
 const dataSet = [
     "無","無","無","無","無","無","無","無","無","無","無","無","無","肌","肌","肌",

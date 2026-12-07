@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
+import HavokPhysics from '@babylonjs/havok';
 
 // PlayCanvas (rendering) + Havok low-level API (physics).
 // Pentagon-prism shogi pieces tumble into an open box. The visual is a custom mesh

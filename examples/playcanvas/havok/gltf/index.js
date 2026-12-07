@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
+import HavokPhysics from '@babylonjs/havok';
 
 // PlayCanvas (rendering) + Havok low-level API (physics).
 // A glTF Duck is dropped onto a floor. Its collider is an axis-aligned box sized

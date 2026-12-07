@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
+import HavokPhysics from '@babylonjs/havok';
 
 const dataSet = [
     { file: 'Basketball.jpg',  scale: 2.0, restitution: 0.6 },

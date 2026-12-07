@@ -109,13 +109,24 @@ variable — it keeps stacking stable and makes samples reproducible.
     (bump both entries together). Four glTF-physics ammo samples (`Filtering`, `JointTypes`,
     `Motion_Properties`, `Triggers`) additionally load ammo.js from the gltf-test
     `libs/playcanvas/dev/ammo/` folder via `PC_ROOT` (see the next bullet).
+  - Havok has two sources, chosen by how the sample loads its libraries. Samples with an import
+    map (`babylon-lite`, `threejs`, `playcanvas`, `rhodonite`) map `@babylonjs/havok` to
+    `esm.sh/@babylonjs/havok@1.3.14/lib/esm/HavokPhysics_es.js` and
+    `import HavokPhysics from '@babylonjs/havok'`. Samples that load libraries with `<script>`
+    tags (`babylonjs`, `filament`, `glboost`, `webgl1`, `webgl2`, `webgpu`) load
+    `gltf-test/libs/babylonjs/dev/HavokPhysics_umd.js` (see the next bullet). Either build fetches
+    `HavokPhysics.wasm` from next to its script. Do not use `cdn.babylonjs.com/havok/`: it has no
+    version in the URL. Keep the two sources on the same release: when gltf-test's `dev` moves to
+    a new Havok, bump the `esm.sh` version to match. The build carries no version string — to
+    tell which release `dev` holds, compare the hash of its `HavokPhysics.wasm` with
+    `lib/umd/HavokPhysics.wasm` of the npm releases (1.3.14 as of 2026-12-08).
   - Versioned folders under `cx20.github.io/gltf-test/libs/` are **deleted when that repo moves
     on**, which silently breaks every sample pointing at them (it happened with Filament
     `v1.70.1`). Libraries loaded from gltf-test are therefore the deliberate exception to pinning
     and use its `dev` folder, which always holds the newest hosted build:
     Rhodonite (`libs/rhodonite/dev/esm/index.js`, all `rhodonite/*` samples), Filament
-    (`libs/filament/dev/filament.js`, all `filament/*` samples) and the PlayCanvas ammo.js files
-    above. The price is that a new upstream release can change or break these samples without
+    (`libs/filament/dev/filament.js`, all `filament/*` samples), the Havok UMD build and the
+    PlayCanvas ammo.js files above. The price is that a new upstream release can change or break these samples without
     any commit here — when one misbehaves, check which build `dev` currently serves (Rhodonite
     prints its version in the console banner).
 - **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws

@@ -1,4 +1,5 @@
 import Rn from 'rhodonite';
+import HavokPhysics from '@babylonjs/havok';
 
 const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/Duck.gltf';
 const TEXTURE_COIN_NORMAL = '../../../../assets/textures/rockn.png';

@@ -1,4 +1,5 @@
 import Rn from 'rhodonite';
+import HavokPhysics from '@babylonjs/havok';
 
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/ShapeTypes/ShapeTypes.glb';
 const FIXED_TIMESTEP = 1 / 60;
