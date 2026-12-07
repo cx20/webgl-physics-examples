@@ -69,6 +69,14 @@ variable — it keeps stacking stable and makes samples reproducible.
 - **Havok body teleport must not infer velocity.** When recycling a body by moving it, set the
   transform and then **zero linear and angular velocity**; do not also re‑orient it in a way the
   engine reads as motion. See the Babylon‑specific note in [§5.1](#51-babylonjs--havok).
+- **Havok `HP_Shape_CreateConvexHull` / `HP_Shape_CreateMesh` take WASM heap pointers, not typed
+  arrays.** Copy the data into the heap (`HK._malloc`, a view on `HK.HEAPU8.buffer`), call
+  `HP_Shape_CreateConvexHull(posPtr, numVertices)` /
+  `HP_Shape_CreateMesh(posPtr, numVertices, triPtr, numTriangles)`, then `HK._free`. Passing a
+  `Float32Array` directly does not throw: the call reports success and returns shape id `0`. The
+  WebGL1 / WebGL2 glTF‑physics samples did this and quietly ran on their sphere / box fallback
+  shapes — a "mesh shapes may not be supported" warning there means the call is wrong, not the
+  Havok build.
 - **cannon‑es friction over‑grips slopes.** A `ContactMaterial`’s friction is ignored if the two
   `Material`s already set per‑material friction; and the default model makes boxes grip slopes far
   more than other engines. Scenes with ramps need a `FRICTION_SCALE` fudge to match. (See
