@@ -1,4 +1,5 @@
 import Rn from 'rhodonite';
+import HavokPhysics from '@babylonjs/havok';
 
 const GLTF_URL = 'https://cx20.github.io/gltf-test/tutorialModels/IridescenceMetallicSpheres/glTF/IridescenceMetallicSpheres.gltf';
 const FIXED_TIMESTEP = 1 / 60;

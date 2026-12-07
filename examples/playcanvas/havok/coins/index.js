@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
+import HavokPhysics from '@babylonjs/havok';
 
 // PlayCanvas (rendering) + Havok low-level API (physics).
 // Gold / silver / copper coins pour down onto an open floor. Each coin is drawn as a

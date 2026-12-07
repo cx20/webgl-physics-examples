@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import HavokPhysics from '@babylonjs/havok';
 
 // three.js (rendering) + Havok low-level API (physics). Textured box erasers rain onto a small
 // grass floor and overflow the edges; each collider is a box matching the eraser's extents.
