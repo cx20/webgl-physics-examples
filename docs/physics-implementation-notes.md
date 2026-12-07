@@ -80,9 +80,12 @@ variable — it keeps stacking stable and makes samples reproducible.
 - **Havok's debug geometry is inset by the convex radius.** `HP_Shape_CreateDebugDisplayGeometry`
   returns a box or convex hull shrunk on every side (a `1 × 1 × 1` box comes back as `±0.485`, a
   unit‑cube hull as `±0.491`; spheres are exact). A wireframe built from it lies just *inside* a
-  render mesh of the collider's real size and is hidden by it — which is why box colliders show
-  no wireframe in the raw WebGL / WebGPU `gltf_physics_Basic_Shapes` samples. For a box, draw the
-  outline from the size you created the shape with instead.
+  render mesh of the collider's real size and is hidden by it. For a box, draw the outline from
+  the size you created the shape with instead: the raw WebGL / WebGPU `gltf_physics_Basic_Shapes`
+  and `gltf_physics_Materials_Friction` samples skip the debug geometry when
+  `node.debugShapeType === 'box'`. Drawing the lines without the depth test also reveals them,
+  but in a scene with a dense static mesh (the `Basic_Shapes` terrain) its wires then cover every
+  body.
 - **Collider wireframe boxes: do not scale twice, and centre them on the collider.** In the raw
   WebGL / WebGPU glTF‑physics samples the collider `size` already includes the node's world
   scale, so the overlay matrix is the body's **rotation + translation only**

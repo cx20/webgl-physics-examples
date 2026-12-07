@@ -541,6 +541,7 @@ async function buildModel(url) {
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null,
         bodyId: null,
         debugSize: [1, 1, 1],
+        debugShapeType: null,
         initialPosition: null,
         initialRotation: null
     }));
@@ -1069,6 +1070,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
 
     let shapeId;
     let size;
+    let shapeType = shapeDef.type;
     let volume = 0.0001;
 
     if (shapeDef.type === 'box' && shapeDef.box) {
@@ -1128,6 +1130,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
             const created = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, s);
             checkResult(created[0], 'HP_Shape_CreateBox');
             shapeId = created[1];
+            shapeType = 'box';
         }
         size = [scaledCylRadius * 2, scaledCylHalfHeight * 2, scaledCylRadius * 2];
         volume = Math.max(Math.PI * scaledCylRadius * scaledCylRadius * scaledCylHalfHeight * 2, 0.0001);
@@ -1144,7 +1147,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
 
     applyPhysicsMaterial(shapeId, materialDef);
 
-    return { shapeId, size };
+    return { shapeId, size, shapeType };
 }
 
 function getParentRigidBody(node) {
@@ -1287,7 +1290,7 @@ function initPhysics() {
 
         if (!shapeResult) continue;
 
-        const { shapeId, size } = shapeResult;
+        const { shapeId, size, shapeType } = shapeResult;
 
         const position = vec3.create();
         const rotation = quat.create();
@@ -1297,6 +1300,7 @@ function initPhysics() {
         node.initialPosition = [position[0], position[1], position[2]];
         node.initialRotation = [rotation[0], rotation[1], rotation[2], rotation[3]];
         node.debugSize = size;
+        node.debugShapeType = shapeType;
 
         const motionType = !motionDef
             ? HK.MotionType.STATIC
@@ -1317,6 +1321,21 @@ function buildPhysicsDebugMeshes() {
         return;
     }
     for (const node of physicsNodes) {
+        // Havok returns a box inset by its convex radius, so its debug geometry lies just inside
+        // the render mesh and is hidden. Box colliders are outlined from their size instead.
+        if (node.debugShapeType === 'box') {
+            node.debugTransformMatrix = mat4.create();
+            node.debugLineUniformBuffer = device.createBuffer({
+                size: 144,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+            });
+            node.debugLineBindGroup = device.createBindGroup({
+                layout: linePipeline.getBindGroupLayout(0),
+                entries: [{ binding: 0, resource: { buffer: node.debugLineUniformBuffer } }]
+            });
+            continue;
+        }
+
         const shapeRes = HK.HP_Body_GetShape(node.bodyId);
         if (!shapeRes) continue;
         const shapeHandle = shapeRes[1];
@@ -1535,10 +1554,13 @@ function render(timeMs) {
                 pass.setIndexBuffer(node.debugGPUMesh.indexBuffer, 'uint32');
                 pass.drawIndexed(node.debugGPUMesh.indexCount, 1, 0, 0, 0);
             } else {
-                const debugModel = mat4.clone(node.worldMatrix);
+                const debugModel = mat4.clone(node.debugTransformMatrix || node.worldMatrix);
                 mat4.scale(debugModel, debugModel, node.debugSize);
-                writeLineUniforms(debugLineUniformBuffer, debugModel, color);
-                pass.setBindGroup(0, debugLineBindGroup);
+                // One uniform buffer per box: a shared one would hold only the last write.
+                const uniformBuffer = node.debugLineUniformBuffer || debugLineUniformBuffer;
+                const bindGroup = node.debugLineBindGroup || debugLineBindGroup;
+                writeLineUniforms(uniformBuffer, debugModel, color);
+                pass.setBindGroup(0, bindGroup);
                 pass.setVertexBuffer(0, debugBoxMesh.positionBuffer);
                 pass.setIndexBuffer(debugBoxMesh.indexBuffer, 'uint16');
                 pass.drawIndexed(debugBoxMesh.indexCount, 1, 0, 0, 0);
