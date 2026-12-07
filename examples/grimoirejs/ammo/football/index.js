@@ -86,7 +86,7 @@ gr.register(() => {
                 solver, 
                 collisionConfiguration
             );
-            dynamicsWorld.setGravity(new Ammo.btVector3(0, -10, 0));
+            dynamicsWorld.setGravity(new Ammo.btVector3(0, -9.81, 0));
             this.world = dynamicsWorld;
         },
         $update: function() {

@@ -234,7 +234,7 @@ function initPhysics() {
         worldscale: 1,
         random: true,
         info: false,
-        gravity: [0, -9.8, 0]
+        gravity: [0, -9.81, 0]
     });
 
     ground = { size: [30, 0.4, 30], pos: [0, -2, 0] };

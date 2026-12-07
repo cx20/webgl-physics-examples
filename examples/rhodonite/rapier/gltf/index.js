@@ -52,7 +52,7 @@ function rotateVec3ByQuat(v, q) {
 }
 
 function initPhysics() {
-  world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
+  world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
   // Ground (static). Rapier cuboid takes half-extents; the Havok box size [800, 8, 800] is full.
   const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -5, 0));

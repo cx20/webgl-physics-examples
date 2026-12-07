@@ -437,7 +437,7 @@ fn fs() -> @location(0) vec4<f32> { return vec4<f32>(0.1, 1.0, 0.35, 1.0); }
         const dt = Math.min(engine.getDeltaTime() / 1000, 1 / 30);
         const time = (performance.now() - startTime) / 1000;
         device.queue.writeBuffer(simUbo, 0, new Float32Array([
-            dt / SUBSTEPS, 9.8, GROUND_Y, 0.18, 0.996, 0.86, BOX_HALF, time,
+            dt / SUBSTEPS, 9.81, GROUND_Y, 0.18, 0.996, 0.86, BOX_HALF, time,
         ]));
 
         const ce = device.createCommandEncoder();

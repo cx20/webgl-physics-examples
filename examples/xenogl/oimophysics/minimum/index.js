@@ -18,7 +18,7 @@ function initWebGL() {
 
 function initWorld() {
     world = new OIMO.World();
-    world.gravity = new OIMO.Vec3(0, -9.80665, 0);
+    world.gravity = new OIMO.Vec3(0, -9.81, 0);
 }
 
 function initShaders() {

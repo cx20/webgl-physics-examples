@@ -555,7 +555,7 @@ function render() {
 
     updateCamera(dt);
     // Fixed timestep (matches the WGSL shogi sample) so the solver tuning is stable.
-    device.queue.writeBuffer(simUbo, 0, new Float32Array([1 / (60 * SUBSTEPS), 9.8, time, 0]));
+    device.queue.writeBuffer(simUbo, 0, new Float32Array([1 / (60 * SUBSTEPS), 9.81, time, 0]));
 
     const encoder = device.createCommandEncoder();
     const wg = Math.ceil(ERASER_COUNT / 64);

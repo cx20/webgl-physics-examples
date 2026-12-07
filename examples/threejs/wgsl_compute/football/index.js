@@ -229,7 +229,7 @@ function animate(timeMs) {
     lastTime = timeMs;
 
     device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([
-        dt / SUBSTEPS, 9.8, GROUND_Y, RESTITUTION,
+        dt / SUBSTEPS, 9.81, GROUND_Y, RESTITUTION,
         LINEAR_DAMPING, FRICTION, RADIUS, timeMs * 0.001,
         GROUND_HALF, 0, 0, 0,
     ]));

@@ -88,7 +88,7 @@ function initThree() {
 
 function initPhysics() {
     worldId = HK.HP_World_Create()[1];
-    HK.HP_World_SetGravity(worldId, [0, -9.8, 0]);
+    HK.HP_World_SetGravity(worldId, [0, -9.81, 0]);
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
     const loader = new THREE.TextureLoader();

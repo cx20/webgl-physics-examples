@@ -453,7 +453,7 @@ function initPhysics() {
     checkResult(world[0], 'HP_World_Create');
     worldId = world[1];
 
-    checkResult(HK.HP_World_SetGravity(worldId, [0, -9.8, 0]), 'HP_World_SetGravity');
+    checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 200), 'HP_World_SetIdealStepTime');
 
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [13, 0.1, 13]);

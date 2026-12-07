@@ -65,7 +65,11 @@ const load = async function() {
     // so load it and hand the module to RapierPhysicsStrategy.initialize().
     // (initialize() calls RAPIER.init() internally.)
     const RAPIER = (await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs')).default;
-    await Rn.RapierPhysicsStrategy.initialize(RAPIER);
+    // The 2nd argument is the world property; without it the built-in world uses (0, -9.8, 0).
+    await Rn.RapierPhysicsStrategy.initialize(RAPIER, {
+        gravity: Rn.Vector3.fromCopy3(0, -9.81, 0),
+        random: true,
+    });
 
     resizeCanvas();
 

@@ -483,7 +483,7 @@ async function initPhysicsFromUrl(meshUrl, filamentAsset, filamentEngine) {
   const created = HK.HP_World_Create();
   checkResult(created[0], 'HP_World_Create');
   worldId = created[1];
-  checkResult(HK.HP_World_SetGravity(worldId, [0, -9.8, 0]), 'HP_World_SetGravity');
+  checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
   buildCollisionFilterTable(gltfJson);

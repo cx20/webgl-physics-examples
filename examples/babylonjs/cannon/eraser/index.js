@@ -181,7 +181,7 @@ async function init() {
 const createScene = function(eraserAtlasUrl) {
 
     scene = new BABYLON.Scene(engine);
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), new BABYLON.CannonJSPlugin());
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), new BABYLON.CannonJSPlugin());
     setupPhysicsDebugWireframe(scene);
     // Keep the default 1/60 s physics step. setTimeStep(getAnimationRatio()) made the step ~1 s
     // (animationRatio is ~1 at 60 fps), which integrated a whole second per step and blew the

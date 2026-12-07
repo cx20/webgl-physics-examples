@@ -86,7 +86,7 @@ gr.register(() => {
         },
         $awake: function () {
             this.world = new CANNON.World();
-            this.world.gravity.set(0, -9.82, 0);
+            this.world.gravity.set(0, -9.81, 0);
             this.world.broadphase = new CANNON.NaiveBroadphase();
             this.world.solver.iterations = 10;
             this.world.solver.tolerance = 0.1;

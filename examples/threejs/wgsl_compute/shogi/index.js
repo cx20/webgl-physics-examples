@@ -213,7 +213,7 @@ function animate(timeMs) {
     lastTime = timeMs;
 
     device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([
-        1 / (60 * SUBSTEPS), 9.8, timeMs * 0.001, 0,
+        1 / (60 * SUBSTEPS), 9.81, timeMs * 0.001, 0,
     ]));
 
     const encoder = device.createCommandEncoder();

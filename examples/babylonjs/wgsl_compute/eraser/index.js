@@ -615,7 +615,7 @@ fn fs() -> @location(0) vec4<f32> { return vec4<f32>(1.0, 0.85, 0.1, 1.0); }
         const dt = Math.min(engine.getDeltaTime() / 1000, 1 / 30);
         const time = (performance.now() - startTime) / 1000;
         // Fixed timestep (matches the WGSL shogi sample) so the solver tuning is stable.
-        device.queue.writeBuffer(simUbo, 0, new Float32Array([1 / (60 * SUBSTEPS), 9.8, time, 0]));
+        device.queue.writeBuffer(simUbo, 0, new Float32Array([1 / (60 * SUBSTEPS), 9.81, time, 0]));
 
         const ce = device.createCommandEncoder();
         const wg = Math.ceil(ERASER_COUNT / 64);

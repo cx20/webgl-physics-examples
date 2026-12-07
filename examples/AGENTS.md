@@ -54,7 +54,7 @@ Shogi*; the principle is general):
 
 - [ ] **World scale + gravity.** If a sample models at `1/10` scale, scale **gravity** too
       (`g → g·0.1`) — otherwise it falls `~√10×` too fast.
-- [ ] **Gravity magnitude** consistent (`-9.8`, not a mix of `-9.8/-9.81/-10`).
+- [ ] **Gravity magnitude** consistent (`-9.81`, not a mix of `-9.8/-9.81/-10`).
 - [ ] **Body count / spawn region / recycle threshold** identical (300 pieces, `x,z ∈ ±7.5`,
       `y ∈ 15..30`, reset `y < -15`).
 - [ ] **Floor** same footprint, level and surface height (`13 × 0.1 × 13` slab, top `≈ -9.95`).

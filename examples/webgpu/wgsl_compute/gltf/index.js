@@ -396,7 +396,7 @@ function frame(timeMs) {
     writeCamera(timeMs);
     const simData = new Float32Array(SIM_PARAMS_SIZE / 4);
     simData[0] = dt / SUBSTEPS;
-    simData[1] = 9.8;
+    simData[1] = 9.81;
     simData[2] = GROUND_Y;
     simData[3] = 0.22;
     simData.set([...duckHalfExtents, 0], 4);

@@ -158,7 +158,7 @@ function randomSpawn() {
 
 function createScene(eraserAtlasUrl) {
     const scene = new BABYLON.Scene(engine);
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), new BABYLON.HavokPlugin());
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), new BABYLON.HavokPlugin());
     setupPhysicsDebugWireframe(scene);
     scene.clearColor = new BABYLON.Color4(0.5, 0.5, 0.8, 1.0);
 

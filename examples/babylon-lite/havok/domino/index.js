@@ -101,7 +101,7 @@ async function main() {
     });
 
     const hknp = await HavokPhysics();
-    const world = createHavokWorld(scene, hknp, { x: 0, y: -9.8, z: 0 });
+    const world = createHavokWorld(scene, hknp, { x: 0, y: -9.81, z: 0 });
 
     const groundAggregate = createPhysicsAggregate(world, ground, PhysicsShapeType.BOX, {
         mass: 0, friction: 1.0, restitution: 1.0,

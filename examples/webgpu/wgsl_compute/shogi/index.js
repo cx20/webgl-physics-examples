@@ -286,7 +286,7 @@ function resize() {
 function render() {
     // Update sim params (elapsedTime drives the recycle salt).
     const time = (performance.now() - startTime) / 1000;
-    device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([1 / (60 * SUBSTEPS), 9.8, time, 0]));
+    device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([1 / (60 * SUBSTEPS), 9.81, time, 0]));
 
     const encoder = device.createCommandEncoder();
 

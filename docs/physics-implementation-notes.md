@@ -593,9 +593,16 @@ values are from *Falling Shogi*; the principle is general.)
 
 - [ ] **World scale / units.** If one sample models at `1/10` scale, **everything** must scale —
       including **gravity**. Falling speed for a height `h` is `t = sqrt(2h/g)`; a `1/10`‑scale
-      world with unchanged `g = 9.8` falls `~sqrt(10) ≈ 3×` too fast. Scale gravity by the length
+      world with unchanged `g = 9.81` falls `~sqrt(10) ≈ 3×` too fast. Scale gravity by the length
       scale (`g → g * 0.1`) so the motion matches.
-- [ ] **Gravity magnitude.** `-9.8` everywhere (not a mix of `-9.8 / -9.81 / -10`).
+- [ ] **Gravity magnitude.** `-9.81` everywhere (not a mix of `-9.8 / -9.81 / -10`). Set it
+      explicitly instead of relying on the engine default, because the defaults differ:
+      Oimo (`new OIMO.World()`) and Rhodonite's built-in Rapier world
+      (`RapierPhysicsStrategy.initialize(RAPIER)`) use `-9.8`; pass `gravity: [0, -9.81, 0]`,
+      resp. a world property as the second argument. PlayCanvas's rigidbody system already
+      defaults to `-9.81`. A value far from `9.81` in an unscaled world usually hides another bug:
+      GLBoost + ammo.js used `-100` because its loop advanced `1/60` s only every 60 ms; the fix
+      was the loop interval, not the gravity.
 - [ ] **Body count.** Same `PIECE_COUNT` (e.g. 300).
 - [ ] **Spawn region.** Same `x,z ∈ ±7.5`, `y ∈ 15..30`.
 - [ ] **Recycle threshold.** Same `y < -15`.

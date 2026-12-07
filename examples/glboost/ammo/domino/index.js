@@ -267,7 +267,7 @@ Plane.prototype.move = function () {
 };
 
 function initPhysicsWorld() {
-    let gravity = new Ammo.btVector3(0, -100, 0);
+    let gravity = new Ammo.btVector3(0, -9.81, 0);
 
     let collisionConfiguration = new Ammo.btDefaultCollisionConfiguration();
     let dispatcher = new Ammo.btCollisionDispatcher(collisionConfiguration);
@@ -330,7 +330,7 @@ window.addEventListener("load", function () {
 
         renderer.clearCanvas();
         renderer.draw(expression);
-        setTimeout(rendering, deltaT);
+        setTimeout(rendering, 1000 / deltaT);
     }
 
     rendering();

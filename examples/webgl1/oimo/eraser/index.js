@@ -256,7 +256,7 @@ let world = new OIMO.World({
     worldscale: 1,
     random: true,
     info: false,
-    gravity: [0, -9.8, 0]
+    gravity: [0, -9.81, 0]
 });
 
 // Spawn x,z in +/-6 and y in 14..28, matching the other eraser samples.

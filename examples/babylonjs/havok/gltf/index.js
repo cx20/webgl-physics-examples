@@ -108,7 +108,7 @@ const createScene = function() {
 
     const importPromise = BABYLON.SceneLoader.ImportMeshAsync(null, "https://rawcdn.githack.com/cx20/gltf-test/1f6515ce/sampleModels/Duck/glTF/", "Duck.gltf", scene);
     importPromise.then(function (result) {
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), new BABYLON.HavokPlugin());
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), new BABYLON.HavokPlugin());
     setupPhysicsDebugWireframe(scene);
         scene.getPhysicsEngine().setTimeStep(1 / 30);
         

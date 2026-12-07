@@ -429,7 +429,7 @@ function initPhysics() {
     const world = HK.HP_World_Create();
     checkResult(world[0], 'HP_World_Create');
     worldId = world[1];
-    checkResult(HK.HP_World_SetGravity(worldId, [0, -9.8, 0]), 'HP_World_SetGravity');
+    checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
     ground = { size: [20, 2, 20], pos: [0, -2, 0] };

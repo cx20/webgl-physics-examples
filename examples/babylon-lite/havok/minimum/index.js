@@ -88,7 +88,7 @@ async function main() {
 
     // Havok physics — WASM loads automatically from the same CDN path
     const hknp = await HavokPhysics();
-    const world = createHavokWorld(scene, hknp, { x: 0, y: -9.8, z: 0 });
+    const world = createHavokWorld(scene, hknp, { x: 0, y: -9.81, z: 0 });
 
     // Dynamic rigid body for the box
     const cubeAggregate = createPhysicsAggregate(world, cube, PhysicsShapeType.BOX, {

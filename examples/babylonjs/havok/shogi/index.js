@@ -267,7 +267,7 @@ function randomSpawn() {
 
 function createScene() {
     const scene = new BABYLON.Scene(engine);
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), new BABYLON.HavokPlugin());
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), new BABYLON.HavokPlugin());
     setupPhysicsDebugWireframe(scene);
     scene.clearColor = new BABYLON.Color4(0.17, 0.18, 0.22, 1.0);
 

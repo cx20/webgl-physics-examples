@@ -104,7 +104,7 @@ const load = async function() {
         worldscale: 1,
         random: true,
         info: false,
-        gravity: [0, -9.8, 0]
+        gravity: [0, -9.81, 0]
     });
 
     // Create ground (physics) - Oimo.js size is full width, not half

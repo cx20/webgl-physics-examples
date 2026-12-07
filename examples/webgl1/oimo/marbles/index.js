@@ -721,7 +721,7 @@ function initPhysics(templates) {
         worldscale: 1,
         random: true,
         info: false,
-        gravity: [0, -9.8, 0]
+        gravity: [0, -9.81, 0]
     });
 
     groundBody = world.add({

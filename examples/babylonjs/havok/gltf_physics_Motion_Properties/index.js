@@ -147,7 +147,7 @@ async function createScene() {
     scene.clearColor = new BABYLON.Color4(0.97, 0.97, 0.98, 1.0);
 
     const hk = new BABYLON.HavokPlugin();
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), hk);
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), hk);
     setupPhysicsDebugWireframe(scene);
     const camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 2, Math.PI / 2.2, 15, new BABYLON.Vector3(0, 0, 0), scene);
     camera.attachControl(canvas, true);

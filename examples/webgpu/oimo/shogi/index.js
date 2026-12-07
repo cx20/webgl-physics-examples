@@ -333,7 +333,7 @@ async function init() {
 
     // Physics
     world = new OIMO.World();
-    world.gravity = new OIMO.Vec3(0, -0.98, 0);
+    world.gravity = new OIMO.Vec3(0, -9.81, 0);
 
     world.add({
         type: 'box',

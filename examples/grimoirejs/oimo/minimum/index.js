@@ -11,7 +11,7 @@ gr.register(() => {
         attributes: {
         },
         $awake: function() {
-            this.world = new OIMO.World();
+            this.world = new OIMO.World({gravity: [0, -9.81, 0]});
         },
         $update: function() {
             this.world.step();

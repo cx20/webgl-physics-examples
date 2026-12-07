@@ -85,7 +85,7 @@ async function init() {
     initLights();
 
     // Rapier の物理ワールド初期化
-    world = new RAPIER.World({ x: 0, y: -10, z: 0 });
+    world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
     // initGround を Rapier の初期化後に呼び出す
     initGround();

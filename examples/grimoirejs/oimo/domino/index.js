@@ -82,7 +82,7 @@ gr.register(() => {
         attributes: {
         },
         $awake: function() {
-            this.world = new OIMO.World({timestep: 1/60});
+            this.world = new OIMO.World({timestep: 1/60, gravity: [0, -9.81, 0]});
         },
         $update: function() {
             this.world.step();
