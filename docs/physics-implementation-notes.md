@@ -77,6 +77,19 @@ variable — it keeps stacking stable and makes samples reproducible.
   WebGL1 / WebGL2 glTF‑physics samples did this and quietly ran on their sphere / box fallback
   shapes — a "mesh shapes may not be supported" warning there means the call is wrong, not the
   Havok build.
+- **Havok's debug geometry is inset by the convex radius.** `HP_Shape_CreateDebugDisplayGeometry`
+  returns a box or convex hull shrunk on every side (a `1 × 1 × 1` box comes back as `±0.485`, a
+  unit‑cube hull as `±0.491`; spheres are exact). A wireframe built from it lies just *inside* a
+  render mesh of the collider's real size and is hidden by it — which is why box colliders show
+  no wireframe in the raw WebGL / WebGPU `gltf_physics_Basic_Shapes` samples. For a box, draw the
+  outline from the size you created the shape with instead.
+- **Collider wireframe boxes: do not scale twice, and centre them on the collider.** In the raw
+  WebGL / WebGPU glTF‑physics samples the collider `size` already includes the node's world
+  scale, so the overlay matrix is the body's **rotation + translation only**
+  (`node.debugTransformMatrix`), then `translate(debugCenter)`, then `scale(debugSize)`. Using
+  `node.worldMatrix` applied the scale a second time (a scaled bar got a wireframe far longer
+  than itself), and a mesh / convex‑hull collider needs its own bounding‑box centre
+  (`debugCenter`) because its vertices are not centred on the node origin.
 - **cannon‑es friction over‑grips slopes.** A `ContactMaterial`’s friction is ignored if the two
   `Material`s already set per‑material friction; and the default model makes boxes grip slopes far
   more than other engines. Scenes with ramps need a `FRICTION_SCALE` fudge to match. (See
