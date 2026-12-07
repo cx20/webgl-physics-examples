@@ -516,6 +516,8 @@ async function buildModel(url) {
         worldScale: vec3.fromValues(1, 1, 1),
         bodyId: null,
         debugSize: null,
+        debugCenter: [0, 0, 0],
+        debugTransformMatrix: mat4.create(),
         initialPosition: null,
         initialRotation: null,
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null
@@ -1046,6 +1048,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
         minZ = Math.min(minZ, allPositions[i + 2]); maxZ = Math.max(maxZ, allPositions[i + 2]);
     }
     let size = [maxX - minX, maxY - minY, maxZ - minZ];
+    let center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
     let volume = Math.max((maxX - minX) * (maxY - minY) * (maxZ - minZ), 0.0001);
 
     if (shapeId == null) {
@@ -1064,6 +1067,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
             checkResult(created[0], 'HP_Shape_CreateSphere (fallback)');
             shapeId = created[1];
             size = [avgRadius * 2, avgRadius * 2, avgRadius * 2];
+            center = [0, 0, 0];
             volume = (4.0 / 3.0) * Math.PI * avgRadius * avgRadius * avgRadius;
         } else {
             // Use box with size = bounding box size
@@ -1072,6 +1076,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
             checkResult(created[0], 'HP_Shape_CreateBox (fallback)');
             shapeId = created[1];
             size = bboxSize;
+            center = [0, 0, 0];
             volume = bboxVolume;
         }
         console.warn(`  [FALLBACK] Created fallback shape with shapeId=${shapeId}`);
@@ -1085,7 +1090,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
     }
     applyPhysicsMaterial(shapeId, materialDef);
 
-    return { shapeId, size };
+    return { shapeId, size, center };
 }
 
 function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
@@ -1221,7 +1226,7 @@ function initPhysics() {
             continue;
         }
 
-        const { shapeId, size } = shapeResult;
+        const { shapeId, size, center } = shapeResult;
 
         const position = vec3.create();
         const rotation = quat.create();
@@ -1231,6 +1236,7 @@ function initPhysics() {
         node.initialPosition = [position[0], position[1], position[2]];
         node.initialRotation = [rotation[0], rotation[1], rotation[2], rotation[3]];
         node.debugSize = size;
+        node.debugCenter = center || [0, 0, 0];
 
         const motionType = !motionDef
             ? HK.MotionType.STATIC
@@ -1256,12 +1262,14 @@ function updatePhysicsTransforms() {
 
         const position = pResult[1];
         const rotation = qResult[1];
-        mat4.fromRotationTranslationScale(
-            node.worldMatrix,
-            quat.fromValues(rotation[0], rotation[1], rotation[2], rotation[3]),
-            vec3.fromValues(position[0], position[1], position[2]),
-            node.worldScale
-        );
+        const rot = quat.fromValues(rotation[0], rotation[1], rotation[2], rotation[3]);
+        const pos = vec3.fromValues(position[0], position[1], position[2]);
+        mat4.fromRotationTranslationScale(node.worldMatrix, rot, pos, node.worldScale);
+
+        // Debug transform: rotation + translation only (scale is already baked into shape geometry)
+        if (node.debugTransformMatrix) {
+            mat4.fromRotationTranslation(node.debugTransformMatrix, rot, pos);
+        }
     }
 }
 
@@ -1295,7 +1303,9 @@ function drawPhysicsDebug() {
 
     gl.disable(gl.CULL_FACE);
     for (const node of physicsNodes) {
-        const model = mat4.clone(node.worldMatrix);
+        // Rotation + translation only: debugSize and debugCenter already include the node scale.
+        const model = mat4.clone(node.debugTransformMatrix);
+        mat4.translate(model, model, node.debugCenter);
         mat4.scale(model, model, node.debugSize);
         gl.uniformMatrix4fv(lineUniforms.model, false, model);
         gl.uniform4fv(lineUniforms.color, node.physicsExt.motion ? [1.0, 0.35, 0.2, 1.0] : [0.2, 0.9, 0.35, 1.0]);

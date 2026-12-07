@@ -558,6 +558,8 @@ async function buildDuckModel(url) {
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null,
         bodyId: null,
         debugSize: [1, 1, 1],
+        debugCenter: [0, 0, 0],
+        debugTransformMatrix: mat4.create(),
         debugLineUniformBuffer: null,
         debugLineBindGroup: null,
         initialPosition: null,
@@ -1070,6 +1072,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
         minZ = Math.min(minZ, allPositions[i + 2]); maxZ = Math.max(maxZ, allPositions[i + 2]);
     }
     let size = [maxX - minX, maxY - minY, maxZ - minZ];
+    let center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
     let volume = Math.max((maxX - minX) * (maxY - minY) * (maxZ - minZ), 0.0001);
 
     if (shapeId == null) {
@@ -1088,6 +1091,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
             checkResult(created[0], 'HP_Shape_CreateSphere (fallback)');
             shapeId = created[1];
             size = [avgRadius * 2, avgRadius * 2, avgRadius * 2];
+            center = [0, 0, 0];
             volume = (4.0 / 3.0) * Math.PI * avgRadius * avgRadius * avgRadius;
         } else {
             // Use box with size = bounding box size
@@ -1096,6 +1100,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
             checkResult(created[0], 'HP_Shape_CreateBox (fallback)');
             shapeId = created[1];
             size = bboxSize;
+            center = [0, 0, 0];
             volume = bboxVolume;
         }
         console.warn(`  [FALLBACK] Created fallback shape with shapeId=${shapeId}`);
@@ -1109,7 +1114,7 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
     }
     applyPhysicsMaterial(shapeId, materialDef);
 
-    return { shapeId, size };
+    return { shapeId, size, center };
 }
 
 function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
@@ -1246,7 +1251,7 @@ function initPhysics() {
             continue;
         }
 
-        const { shapeId, size } = shapeResult;
+        const { shapeId, size, center } = shapeResult;
 
         if (node.physicsExt.collider.collisionFilter !== undefined) {
             applyCollisionFilter(shapeId, filterDefs[node.physicsExt.collider.collisionFilter], systemBitMap);
@@ -1260,6 +1265,7 @@ function initPhysics() {
         node.initialPosition = [p[0], p[1], p[2]];
         node.initialRotation = [q[0], q[1], q[2], q[3]];
         node.debugSize = size;
+        node.debugCenter = center || [0, 0, 0];
         createDebugLineUniforms(node);
 
         const motionType = !motionDef
@@ -1286,13 +1292,19 @@ function updatePhysicsTransforms() {
 
         const p = pResult[1];
         const q = qResult[1];
+        const rot = quat.fromValues(q[0], q[1], q[2], q[3]);
+        const pos = vec3.fromValues(p[0], p[1], p[2]);
 
         mat4.fromRotationTranslationScale(
             node.worldMatrix,
-            quat.fromValues(q[0], q[1], q[2], q[3]),
-            vec3.fromValues(p[0], p[1], p[2]),
+            rot,
+            pos,
             node.worldScale
         );
+
+        if (node.debugTransformMatrix) {
+            mat4.fromRotationTranslation(node.debugTransformMatrix, rot, pos);
+        }
     }
 }
 
@@ -1412,7 +1424,9 @@ function render(timeMs) {
         pass.setIndexBuffer(debugBoxMesh.indexBuffer, 'uint16');
 
         for (const node of physicsNodes) {
-            const debugModel = mat4.clone(node.worldMatrix);
+            // Rotation + translation only: debugSize and debugCenter already include the node scale.
+            const debugModel = mat4.clone(node.debugTransformMatrix);
+            mat4.translate(debugModel, debugModel, node.debugCenter);
             mat4.scale(debugModel, debugModel, node.debugSize);
             writeLineUniforms(
                 node.debugLineUniformBuffer,

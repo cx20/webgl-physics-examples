@@ -549,6 +549,8 @@ async function buildDuckModel(url) {
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null,
         bodyId: null,
         debugSize: [1, 1, 1],
+        debugCenter: [0, 0, 0],
+        debugTransformMatrix: mat4.create(),
         debugLineUniformBuffer: null,
         debugLineBindGroup: null,
         initialPosition: null,
@@ -865,13 +867,19 @@ function updatePhysicsTransforms() {
 
         const p = pResult[1];
         const q = qResult[1];
+        const rot = quat.fromValues(q[0], q[1], q[2], q[3]);
+        const pos = vec3.fromValues(p[0], p[1], p[2]);
 
         mat4.fromRotationTranslationScale(
             node.worldMatrix,
-            quat.fromValues(q[0], q[1], q[2], q[3]),
-            vec3.fromValues(p[0], p[1], p[2]),
+            rot,
+            pos,
             node.worldScale
         );
+
+        if (node.debugTransformMatrix) {
+            mat4.fromRotationTranslation(node.debugTransformMatrix, rot, pos);
+        }
     }
 }
 
@@ -988,7 +996,9 @@ function render(timeMs) {
         pass.setIndexBuffer(debugBoxMesh.indexBuffer, 'uint16');
 
         for (const node of physicsNodes) {
-            const debugModel = mat4.clone(node.worldMatrix);
+            // Rotation + translation only: debugSize and debugCenter already include the node scale.
+            const debugModel = mat4.clone(node.debugTransformMatrix);
+            mat4.translate(debugModel, debugModel, node.debugCenter);
             mat4.scale(debugModel, debugModel, node.debugSize);
             writeLineUniforms(
                 node.debugLineUniformBuffer,

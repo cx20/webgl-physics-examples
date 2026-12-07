@@ -513,6 +513,8 @@ async function buildModel(url) {
         worldScale: vec3.fromValues(1, 1, 1),
         bodyId: null,
         debugSize: null,
+        debugCenter: [0, 0, 0],
+        debugTransformMatrix: mat4.create(),
         initialPosition: null,
         initialRotation: null,
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null
@@ -884,12 +886,14 @@ function updatePhysicsTransforms() {
 
         const position = pResult[1];
         const rotation = qResult[1];
-        mat4.fromRotationTranslationScale(
-            node.worldMatrix,
-            quat.fromValues(rotation[0], rotation[1], rotation[2], rotation[3]),
-            vec3.fromValues(position[0], position[1], position[2]),
-            node.worldScale
-        );
+        const rot = quat.fromValues(rotation[0], rotation[1], rotation[2], rotation[3]);
+        const pos = vec3.fromValues(position[0], position[1], position[2]);
+        mat4.fromRotationTranslationScale(node.worldMatrix, rot, pos, node.worldScale);
+
+        // Debug transform: rotation + translation only (scale is already baked into shape geometry)
+        if (node.debugTransformMatrix) {
+            mat4.fromRotationTranslation(node.debugTransformMatrix, rot, pos);
+        }
     }
 }
 
@@ -923,7 +927,9 @@ function drawPhysicsDebug() {
 
     gl.disable(gl.CULL_FACE);
     for (const node of physicsNodes) {
-        const model = mat4.clone(node.worldMatrix);
+        // Rotation + translation only: debugSize and debugCenter already include the node scale.
+        const model = mat4.clone(node.debugTransformMatrix);
+        mat4.translate(model, model, node.debugCenter);
         mat4.scale(model, model, node.debugSize);
         gl.uniformMatrix4fv(lineUniforms.model, false, model);
         gl.uniform4fv(lineUniforms.color, node.physicsExt.motion ? [1.0, 0.35, 0.2, 1.0] : [0.2, 0.9, 0.35, 1.0]);
