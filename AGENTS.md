@@ -26,9 +26,9 @@ browser — no build step).
 examples/<renderer>/<engine>/<scene>/   →  index.html, index.js, style.css
 ```
 
-- **Renderers** (15): `ashes`, `babylonjs`, `claygl`, `czpg`, `filament`, `glboost`,
-  `grimoirejs`, `hilo3d`, `playcanvas`, `rhodonite`, `threejs`, `webgl1`, `webgl2`, `webgpu`,
-  `xenogl`.
+- **Renderers** (16): `ashes`, `babylon-lite`, `babylonjs`, `claygl`, `czpg`, `filament`,
+  `glboost`, `grimoirejs`, `hilo3d`, `playcanvas`, `rhodonite`, `threejs`, `webgl1`, `webgl2`,
+  `webgpu`, `xenogl`.
 - **Engines** (10): `ammo`, `ammo_legacy`, `cannon`, `cannon-es`, `havok`, `oimo`,
   `oimophysics`, `physx`, `rapier`, and the bespoke GPU solver `wgsl_compute`.
 
