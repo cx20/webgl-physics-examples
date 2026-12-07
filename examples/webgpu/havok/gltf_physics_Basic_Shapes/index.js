@@ -36,6 +36,7 @@ const physicsNodes = [];
 const dynamicNodes = [];
 
 let debugBoxMesh;
+let debugCylinderMesh;
 let debugLineUniformBuffer;
 let debugLineBindGroup;
 
@@ -424,6 +425,59 @@ function createDebugLineMesh() {
     };
 }
 
+// Unit cylinder outline (diameter 1, height 1, along Y): two rings and eight side lines. The
+// rings are circumscribed about the circle (vertices at 0.5 / cos(PI / segments)) so that their
+// chords touch the real surface instead of dipping below it, where the render mesh hides them.
+function createDebugCylinderLineMesh() {
+    const segments = 32;
+    const ringRadius = 0.5 / Math.cos(Math.PI / segments);
+    const positions = new Float32Array(segments * 2 * 3);
+    const lineIndices = [];
+    for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2;
+        const x = Math.cos(angle) * ringRadius;
+        const z = Math.sin(angle) * ringRadius;
+        positions.set([x, 0.5, z], i * 3);
+        positions.set([x, -0.5, z], (segments + i) * 3);
+        const next = (i + 1) % segments;
+        lineIndices.push(i, next, segments + i, segments + next);
+        if (i % (segments / 8) === 0) lineIndices.push(i, segments + i);
+    }
+    const indices = new Uint16Array(lineIndices);
+
+    const positionBuffer = device.createBuffer({
+        size: positions.byteLength,
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
+    });
+    device.queue.writeBuffer(positionBuffer, 0, positions);
+
+    const indexBuffer = device.createBuffer({
+        size: indices.byteLength,
+        usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST
+    });
+    device.queue.writeBuffer(indexBuffer, 0, indices);
+
+    return {
+        positionBuffer,
+        indexBuffer,
+        indexCount: indices.length
+    };
+}
+
+// Uniform buffer + bind group for one outline. Every outline needs its own: a shared buffer
+// would hold only the last queue.writeBuffer() of the frame.
+function createDebugLineUniforms() {
+    const uniformBuffer = device.createBuffer({
+        size: 144,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    const bindGroup = device.createBindGroup({
+        layout: linePipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+    });
+    return { uniformBuffer, bindGroup };
+}
+
 function getNodeLocalMatrix(node) {
     const m = mat4.create();
     if (node.matrix) {
@@ -542,6 +596,7 @@ async function buildModel(url) {
         bodyId: null,
         debugSize: [1, 1, 1],
         debugShapeType: null,
+        debugChildOutlines: null,
         initialPosition: null,
         initialRotation: null
     }));
@@ -1208,6 +1263,7 @@ function initPhysics() {
         const containerResult = HK.HP_Shape_CreateContainer();
         checkResult(containerResult[0], 'HP_Shape_CreateContainer');
         const containerShapeId = containerResult[1];
+        const debugChildOutlines = [];
 
         const parentPos = vec3.create();
         const parentRot = quat.create();
@@ -1249,6 +1305,14 @@ function initPhysics() {
                     [1, 1, 1]
                 ]
             );
+
+            // Box and cylinder children are outlined from their size (see buildPhysicsDebugMeshes).
+            if (childShapeResult.shapeType === 'box' || childShapeResult.shapeType === 'cylinder') {
+                debugChildOutlines.push({
+                    shapeType: childShapeResult.shapeType,
+                    localMatrix: mat4.fromRotationTranslationScale(mat4.create(), localRot, localPos, childShapeResult.size)
+                });
+            }
         }
 
         const position = [parentPos[0], parentPos[1], parentPos[2]];
@@ -1256,6 +1320,7 @@ function initPhysics() {
         node.initialPosition = position;
         node.initialRotation = rotation;
         node.debugSize = [1, 1, 1];
+        node.debugChildOutlines = debugChildOutlines;
 
         const motionDef = node.physicsExt.motion;
         const motionType = motionDef.isKinematic ? HK.MotionType.KINEMATIC : HK.MotionType.DYNAMIC;
@@ -1321,18 +1386,17 @@ function buildPhysicsDebugMeshes() {
         return;
     }
     for (const node of physicsNodes) {
-        // Havok returns a box inset by its convex radius, so its debug geometry lies just inside
-        // the render mesh and is hidden. Box colliders are outlined from their size instead.
-        if (node.debugShapeType === 'box') {
+        for (const child of node.debugChildOutlines || []) {
+            Object.assign(child, createDebugLineUniforms());
+        }
+
+        // Havok returns boxes and cylinders inset by their convex radius, so their debug geometry
+        // lies just inside the render mesh and is hidden. They are outlined from their size instead.
+        if (node.debugShapeType === 'box' || node.debugShapeType === 'cylinder') {
+            const outlineUniforms = createDebugLineUniforms();
             node.debugTransformMatrix = mat4.create();
-            node.debugLineUniformBuffer = device.createBuffer({
-                size: 144,
-                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-            });
-            node.debugLineBindGroup = device.createBindGroup({
-                layout: linePipeline.getBindGroupLayout(0),
-                entries: [{ binding: 0, resource: { buffer: node.debugLineUniformBuffer } }]
-            });
+            node.debugLineUniformBuffer = outlineUniforms.uniformBuffer;
+            node.debugLineBindGroup = outlineUniforms.bindGroup;
             continue;
         }
 
@@ -1556,14 +1620,29 @@ function render(timeMs) {
             } else {
                 const debugModel = mat4.clone(node.debugTransformMatrix || node.worldMatrix);
                 mat4.scale(debugModel, debugModel, node.debugSize);
-                // One uniform buffer per box: a shared one would hold only the last write.
+                // One uniform buffer per outline: a shared one would hold only the last write.
                 const uniformBuffer = node.debugLineUniformBuffer || debugLineUniformBuffer;
                 const bindGroup = node.debugLineBindGroup || debugLineBindGroup;
+                const outline = node.debugShapeType === 'cylinder' ? debugCylinderMesh : debugBoxMesh;
                 writeLineUniforms(uniformBuffer, debugModel, color);
                 pass.setBindGroup(0, bindGroup);
-                pass.setVertexBuffer(0, debugBoxMesh.positionBuffer);
-                pass.setIndexBuffer(debugBoxMesh.indexBuffer, 'uint16');
-                pass.drawIndexed(debugBoxMesh.indexCount, 1, 0, 0, 0);
+                pass.setVertexBuffer(0, outline.positionBuffer);
+                pass.setIndexBuffer(outline.indexBuffer, 'uint16');
+                pass.drawIndexed(outline.indexCount, 1, 0, 0, 0);
+            }
+
+            // Box and cylinder children of a compound body
+            if (node.debugChildOutlines && node.debugTransformMatrix) {
+                for (const child of node.debugChildOutlines) {
+                    if (!child.bindGroup) continue;
+                    const childModel = mat4.multiply(mat4.create(), node.debugTransformMatrix, child.localMatrix);
+                    const outline = child.shapeType === 'cylinder' ? debugCylinderMesh : debugBoxMesh;
+                    writeLineUniforms(child.uniformBuffer, childModel, color);
+                    pass.setBindGroup(0, child.bindGroup);
+                    pass.setVertexBuffer(0, outline.positionBuffer);
+                    pass.setIndexBuffer(outline.indexBuffer, 'uint16');
+                    pass.drawIndexed(outline.indexCount, 1, 0, 0, 0);
+                }
             }
         }
     }
@@ -1676,6 +1755,7 @@ async function main() {
     });
 
     debugBoxMesh = createDebugLineMesh();
+    debugCylinderMesh = createDebugCylinderLineMesh();
     debugLineUniformBuffer = device.createBuffer({
         size: 144,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
