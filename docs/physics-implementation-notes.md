@@ -605,7 +605,10 @@ values are from *Falling Shogi*; the principle is general.)
 - [ ] **World scale / units.** If one sample models at `1/10` scale, **everything** must scale —
       including **gravity**. Falling speed for a height `h` is `t = sqrt(2h/g)`; a `1/10`‑scale
       world with unchanged `g = 9.81` falls `~sqrt(10) ≈ 3×` too fast. Scale gravity by the length
-      scale (`g → g * 0.1`) so the motion matches.
+      scale (`g → g * 0.1`) so the motion matches. "Everything" includes **hard‑coded spawn
+      offsets**: when Hilo3d + Oimo domino was rescaled, `-60 + x * DOT_SIZE` kept its `-60` and
+      the pieces spawned far outside the ground. Write offsets as multiples of the unit size
+      (`-7.5 * DOT_SIZE + x * DOT_SIZE`) so they follow a rescale.
 - [ ] **Gravity magnitude.** `-9.81` everywhere (not a mix of `-9.8 / -9.81 / -10`). Set it
       explicitly instead of relying on the engine default, because the defaults differ:
       Oimo (`new OIMO.World()`) and Rhodonite's built-in Rapier world
