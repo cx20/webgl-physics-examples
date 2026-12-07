@@ -37,8 +37,6 @@ const dynamicNodes = [];
 let eyePos = vec3.create();
 
 let debugBoxMesh;
-let debugLineUniformBuffer;
-let debugLineBindGroup;
 
 function isPowerOf2(value) {
     return (value & (value - 1)) === 0;
@@ -492,6 +490,20 @@ function writeTriangleUniforms(buffer, modelMatrix, baseColor, eyePos, metallic,
     device.queue.writeBuffer(buffer, 160, new Float32Array([roughness]));
 }
 
+// Every wireframe box gets its own uniform buffer. queue.writeBuffer() calls made while a pass is
+// being encoded are all applied before the pass runs, so one shared buffer would draw every box
+// with the last node's matrix and colour.
+function createDebugLineUniforms(node) {
+    node.debugLineUniformBuffer = device.createBuffer({
+        size: 144,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    node.debugLineBindGroup = device.createBindGroup({
+        layout: linePipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: node.debugLineUniformBuffer } }]
+    });
+}
+
 function writeLineUniforms(buffer, modelMatrix, color) {
     device.queue.writeBuffer(buffer, 0, viewProj);
     device.queue.writeBuffer(buffer, 64, modelMatrix);
@@ -546,6 +558,8 @@ async function buildDuckModel(url) {
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null,
         bodyId: null,
         debugSize: [1, 1, 1],
+        debugLineUniformBuffer: null,
+        debugLineBindGroup: null,
         initialPosition: null,
         initialRotation: null
     }));
@@ -1246,6 +1260,7 @@ function initPhysics() {
         node.initialPosition = [p[0], p[1], p[2]];
         node.initialRotation = [q[0], q[1], q[2], q[3]];
         node.debugSize = size;
+        createDebugLineUniforms(node);
 
         const motionType = !motionDef
             ? HK.MotionType.STATIC
@@ -1393,7 +1408,6 @@ function render(timeMs) {
 
     if (showWireframe) {
         pass.setPipeline(linePipeline);
-        pass.setBindGroup(0, debugLineBindGroup);
         pass.setVertexBuffer(0, debugBoxMesh.positionBuffer);
         pass.setIndexBuffer(debugBoxMesh.indexBuffer, 'uint16');
 
@@ -1401,10 +1415,11 @@ function render(timeMs) {
             const debugModel = mat4.clone(node.worldMatrix);
             mat4.scale(debugModel, debugModel, node.debugSize);
             writeLineUniforms(
-                debugLineUniformBuffer,
+                node.debugLineUniformBuffer,
                 debugModel,
                 node.physicsExt.motion ? [1.0, 0.35, 0.2, 1.0] : [0.0, 1.0, 0.0, 1.0]
             );
+            pass.setBindGroup(0, node.debugLineBindGroup);
             pass.drawIndexed(debugBoxMesh.indexCount, 1, 0, 0, 0);
         }
     }
@@ -1517,14 +1532,6 @@ async function main() {
     });
 
     debugBoxMesh = createDebugLineMesh();
-    debugLineUniformBuffer = device.createBuffer({
-        size: 144,
-        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-    });
-    debugLineBindGroup = device.createBindGroup({
-        layout: linePipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: debugLineUniformBuffer } }]
-    });
 
     duckModel = await buildDuckModel(MODEL_URL);
 
