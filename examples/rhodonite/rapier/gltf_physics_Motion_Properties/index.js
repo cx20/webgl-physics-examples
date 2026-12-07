@@ -233,7 +233,7 @@ function lookAtQuaternion(eye, target, up) {
 }
 
 function initPhysics() {
-  world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
+  world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = FIXED_TIMESTEP;
 }
 

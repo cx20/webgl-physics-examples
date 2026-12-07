@@ -319,7 +319,7 @@ function createBody(shapeId, motionType, position, rotation, setMass) {
 function initPhysics() {
     const world = HK.HP_World_Create();
     worldId = world[1];
-    HK.HP_World_SetGravity(worldId, [0, -9.8, 0]);
+    HK.HP_World_SetGravity(worldId, [0, -9.81, 0]);
     HK.HP_World_SetIdealStepTime(worldId, 1 / 200);
 
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);

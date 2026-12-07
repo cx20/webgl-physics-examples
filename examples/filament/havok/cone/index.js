@@ -363,7 +363,7 @@ async function main() {
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
-  checkResult(HK.HP_World_SetGravity(worldId, [0, -9.8, 0]), 'HP_World_SetGravity');
+  checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
   // Ground collider + grass renderable; four wall colliders. Each static body also gets a LINES

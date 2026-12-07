@@ -67,7 +67,7 @@ function getRgbColor( c )
 
 function initOimo() {
     world = new OIMO.World();
-    world.gravity = new OIMO.Vec3(0, -9.80665, 0);
+    world.gravity = new OIMO.Vec3(0, -9.81, 0);
     
     let groundShapec = new OIMO.ShapeConfig();
     groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(15, 0.2, 15));

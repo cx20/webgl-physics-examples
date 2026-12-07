@@ -709,7 +709,7 @@ function frame(timeMs) {
     const simFloats = new Float32Array(simData);
     const simUints = new Uint32Array(simData);
     simFloats[0] = dt / SUBSTEPS;
-    simFloats[1] = 9.8;
+    simFloats[1] = 9.81;
     simFloats[2] = GROUND_Y;
     simUints[3] = bodyRecords.length;
     simUints[4] = staticTriangleCount;

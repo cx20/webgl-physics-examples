@@ -83,7 +83,7 @@ const load = async function() {
     world = new OIMO.World({
       timestep: 1 / 60,
       iterations: 8,
-      gravity: [0, -9.8, 0]
+      gravity: [0, -9.81, 0]
     });
     world.add({
       type: 'box',

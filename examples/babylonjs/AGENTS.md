@@ -42,7 +42,7 @@ examples/babylonjs/{ammo,cannon,havok,oimo,wgsl_compute}/<scene>/
   "animated" so it **falls slowly / not at all**. The proven pattern across these samples is to
   leave `disablePreStep = false` and not re-orient on recycle.
 - **World scale**: if a sample uses a `PHYSICS_SCALE` (e.g. `1/10`), scale **gravity** too
-  (`-9.8 * PHYSICS_SCALE`) or pieces fall `~√10×` too fast. Prefer modelling in the same units as
+  (`-9.81 * PHYSICS_SCALE`) or pieces fall `~√10×` too fast. Prefer modelling in the same units as
   the other samples (no scaling) so parameters can be copied directly.
 
 ### ammo / cannon / oimo

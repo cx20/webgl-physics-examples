@@ -74,7 +74,7 @@ function initWorld() {
         worldscale: 1,
         random: true,
         info: false,
-        gravity: [0, -9.8, 0]
+        gravity: [0, -9.81, 0]
     });
 
 window.addEventListener('keydown', event => {

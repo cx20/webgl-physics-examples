@@ -65,7 +65,7 @@ function init() {
 
     // initialize cannon.js's world
     world = new CANNON.World();
-    world.gravity.set(0, -10, 0);
+    world.gravity.set(0, -9.81, 0);
     world.broadphase = new CANNON.NaiveBroadphase();
     world.solver.iterations = 10;
     world.defaultContactMaterial.frictionEquationStiffness = 100; // See: https://github.com/pmndrs/cannon-es/issues/94#issuecomment-890584298

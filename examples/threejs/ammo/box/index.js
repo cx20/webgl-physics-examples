@@ -202,7 +202,7 @@ class Plane {
 }
 
 function initWorld() {
-    let gravity = new Ammo.btVector3(0, -9.8, 0);
+    let gravity = new Ammo.btVector3(0, -9.81, 0);
 
     let collisionConfiguration = new Ammo.btDefaultCollisionConfiguration();
     let dispatcher = new Ammo.btCollisionDispatcher(collisionConfiguration);

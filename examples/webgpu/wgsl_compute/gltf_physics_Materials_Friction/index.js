@@ -353,7 +353,7 @@ function buildSimParams(obj, floorAxes) {
     const fp = FLOOR.pos;
     const data = new Float32Array(SIM_PARAMS_SIZE / 4);
     data[0] = 0; // dt — written each frame
-    data[1] = 9.8;
+    data[1] = 9.81;
     data[2] = obj.restitution;
     data[3] = obj.friction;
     data[4] = obj.hx;

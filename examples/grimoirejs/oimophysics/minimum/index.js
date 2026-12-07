@@ -12,7 +12,7 @@ gr.register(() => {
         },
         $awake: function() {
             this.world = new OIMO.World();
-            this.world.gravity = new OIMO.Vec3(0, -9.80665, 0);
+            this.world.gravity = new OIMO.Vec3(0, -9.81, 0);
         },
         $update: function() {
             this.world.step(1/60);

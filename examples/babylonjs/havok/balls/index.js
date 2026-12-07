@@ -101,7 +101,7 @@ async function init() {
 const createScene = function() {
 
     scene = new BABYLON.Scene(engine);
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), new BABYLON.HavokPlugin());
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), new BABYLON.HavokPlugin());
     setupPhysicsDebugWireframe(scene);
     scene.getPhysicsEngine().setTimeStep(scene.getAnimationRatio());
 

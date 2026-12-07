@@ -846,7 +846,7 @@ function initPhysics() {
     checkResult(world[0], 'HP_World_Create');
     worldId = world[1];
 
-    checkResult(HK.HP_World_SetGravity(worldId, [0, -9.8, 0]), 'HP_World_SetGravity');
+    checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
     const shapeDefs = (duckModel.gltf.extensions && duckModel.gltf.extensions.KHR_implicit_shapes && duckModel.gltf.extensions.KHR_implicit_shapes.shapes) || [];

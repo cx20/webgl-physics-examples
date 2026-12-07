@@ -190,7 +190,7 @@ let world = new OIMO.World({
         worldscale: 1, // scale full world 
         random: true,  // randomize sample
         info: false,   // calculate statistic or not
-        gravity: [0,-9.8,0] 
+        gravity: [0,-9.81,0] 
     });
 
 //let ground = new OIMO.Body({size:[100, 0.2, 100], pos:[0, -0.1, 0], world:world});

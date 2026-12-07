@@ -104,7 +104,7 @@ function animate(timeMs) {
     const h = duckHalfExtents;
     const inertiaInv = 1.0 / Math.max(h[0] * h[0] + h[2] * h[2], 0.001);
     device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([
-        dt / SUBSTEPS, 9.8, GROUND_Y, 0.22,
+        dt / SUBSTEPS, 9.81, GROUND_Y, 0.22,
         h[0], h[1], h[2], 0.0,
         0.55, 1.0, inertiaInv, 0.0,
     ]));

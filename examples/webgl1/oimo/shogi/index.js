@@ -322,7 +322,7 @@ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shogiIdxBuf);
 
 // physics
 let world = new OIMO.World();
-world.gravity = new OIMO.Vec3(0, -0.98, 0);
+world.gravity = new OIMO.Vec3(0, -9.81, 0);
 
 let genPosition = function () {
     let p = new OIMO.Vec3(Math.random() - 0.5, Math.random() + 1 , Math.random() - 0.5);

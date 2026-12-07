@@ -118,7 +118,7 @@ const load = async function() {
     await RAPIER.init();
 
     // Initialize physics world
-    world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
+    world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
     // Create ground (physics). Oimo box "size" is full width; Rapier cuboid takes half-extents.
     const groundSize = [7.5, 0.2, 7.5];

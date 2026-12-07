@@ -645,7 +645,7 @@ fn fs() -> @location(0) vec4<f32> { return vec4<f32>(0.1, 1.0, 0.35, 1.0); }
         ],
     }));
 
-    const GRAVITY = 9.8;
+    const GRAVITY = 9.81;
 
     const hint = document.getElementById('hint');
     const fpsEl = document.getElementById('fps');

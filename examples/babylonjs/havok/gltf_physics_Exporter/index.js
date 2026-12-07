@@ -53,7 +53,7 @@ function createScene() {
     scene.clearColor = new BABYLON.Color3(1, 1, 1);
 
     const hk = new BABYLON.HavokPlugin();
-    scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), hk);
+    scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), hk);
     scene.getPhysicsEngine().setTimeStep(scene.getAnimationRatio());
 
     const camera = new BABYLON.ArcRotateCamera('Camera', 0, 0, 10, new BABYLON.Vector3(0, 0, 0), scene);

@@ -301,7 +301,7 @@ function frame(timeMs) {
     writeCamera(timeMs);
     device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([
         dt / SUBSTEPS,
-        9.8,
+        9.81,
         GROUND_Y,
         BASKET_HALF,
         BASKET_TOP,

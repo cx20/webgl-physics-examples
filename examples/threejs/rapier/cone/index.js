@@ -63,7 +63,7 @@ async function init() {
     controls.autoRotate = true;
 
     // Rapier physics world
-    world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
+    world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
     // Ground
     const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2, 0);

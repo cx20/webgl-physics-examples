@@ -770,7 +770,7 @@ fn fs(@location(0) color : vec3<f32>) -> @location(0) vec4<f32> { return vec4<f3
         const dt = Math.min(engine.getDeltaTime() / 1000, 1 / 30);
         const time = (performance.now() - startTime) / 1000;
         device.queue.writeBuffer(simUbo, 0, new Float32Array([
-            dt / SUBSTEPS, 9.8, GROUND_Y, BASKET_HALF, BASKET_TOP, 0.998, time, GROUND_HALF,
+            dt / SUBSTEPS, 9.81, GROUND_Y, BASKET_HALF, BASKET_TOP, 0.998, time, GROUND_HALF,
         ]));
 
         const ce = device.createCommandEncoder();

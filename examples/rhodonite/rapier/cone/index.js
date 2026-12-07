@@ -125,7 +125,7 @@ const load = async function() {
   // (raw world / rigid-body API), mirroring how the Havok version used the Havok low-level API.
   RAPIER = (await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs')).default;
   await RAPIER.init();
-  world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
+  world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
   const sampler = new Rn.Sampler(engine, {
     magFilter: Rn.TextureParameter.Linear,

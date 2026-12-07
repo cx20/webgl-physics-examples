@@ -95,7 +95,7 @@ async function main() {
     });
 
     const hknp = await HavokPhysics();
-    const world = createHavokWorld(scene, hknp, { x: 0, y: -9.8, z: 0 });
+    const world = createHavokWorld(scene, hknp, { x: 0, y: -9.81, z: 0 });
 
     // Ground: a 20 x 0.5 x 20 slab whose top sits at y = 0.
     const groundMat = createStandardMaterial();

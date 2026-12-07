@@ -258,7 +258,7 @@ fn main() {
     scene.onBeforeRenderObservable.add(() => {
         const dt = Math.min(engine.getDeltaTime() / 1000, 1 / 30);
         device.queue.writeBuffer(simUbo, 0, new Float32Array([
-            dt / SUBSTEPS, 9.8, GROUND_Y, 0.22,
+            dt / SUBSTEPS, 9.81, GROUND_Y, 0.22,
             halfExtents.x, halfExtents.y, halfExtents.z, 0,
             0.55, MASS, inertiaInv, 0,
         ]));
