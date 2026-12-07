@@ -516,6 +516,7 @@ async function buildModel(url) {
         worldScale: vec3.fromValues(1, 1, 1),
         bodyId: null,
         debugSize: null,
+        debugShapeType: null,
         initialPosition: null,
         initialRotation: null,
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null
@@ -1090,6 +1091,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
 
     let shapeId;
     let size;
+    let shapeType = shapeDef.type;
     let volume = 0.0001;
 
     if (shapeDef.type === 'box' && shapeDef.box) {
@@ -1149,6 +1151,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
             const created = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, s);
             checkResult(created[0], 'HP_Shape_CreateBox');
             shapeId = created[1];
+            shapeType = 'box';
         }
         size = [scaledCylRadius * 2, scaledCylHalfHeight * 2, scaledCylRadius * 2];
         volume = Math.max(Math.PI * scaledCylRadius * scaledCylRadius * scaledCylHalfHeight * 2, 0.0001);
@@ -1165,7 +1168,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
 
     applyPhysicsMaterial(shapeId, materialDef);
 
-    return { shapeId, size };
+    return { shapeId, size, shapeType };
 }
 
 // Collect descendant nodes that have a collider but no motion (compound children).
@@ -1300,7 +1303,7 @@ function initPhysics() {
 
         if (!shapeResult) continue;
 
-        const { shapeId, size } = shapeResult;
+        const { shapeId, size, shapeType } = shapeResult;
 
         const position = vec3.create();
         const rotation = quat.create();
@@ -1310,6 +1313,7 @@ function initPhysics() {
         node.initialPosition = [position[0], position[1], position[2]];
         node.initialRotation = [rotation[0], rotation[1], rotation[2], rotation[3]];
         node.debugSize = size;
+        node.debugShapeType = shapeType;
 
         const motionType = !motionDef
             ? HK.MotionType.STATIC
@@ -1330,6 +1334,13 @@ function buildPhysicsDebugMeshes() {
         return;
     }
     for (const node of physicsNodes) {
+        // Havok returns a box inset by its convex radius, so its debug geometry lies just inside
+        // the render mesh and is hidden. Box colliders are outlined from their size instead.
+        if (node.debugShapeType === 'box') {
+            node.debugTransformMatrix = mat4.create();
+            continue;
+        }
+
         const shapeRes = HK.HP_Body_GetShape(node.bodyId);
         if (!shapeRes) continue;
         const shapeHandle = shapeRes[1];
@@ -1451,7 +1462,7 @@ function drawPhysicsDebug() {
             if (showWireframe) gl.drawElements(gl.LINES, node.debugGLMesh.count, node.debugGLMesh.indexType, 0);
         } else {
             // Fallback: bounding-box wireframe
-            const model = mat4.clone(node.worldMatrix);
+            const model = node.debugTransformMatrix ? mat4.clone(node.debugTransformMatrix) : mat4.clone(node.worldMatrix);
             mat4.scale(model, model, node.debugSize);
             gl.bindBuffer(gl.ARRAY_BUFFER, debugBoxMesh.positionBuffer);
             gl.enableVertexAttribArray(lineAttribs.position);
