@@ -149,9 +149,9 @@ function addBox() {
     for (let x = 0; x < 16; x++) {
         for (let z = 0; z < 16; z++) {
             i = x + z * 16;
-            let x1 = -60+x*(DOT_SIZE);
+            let x1 = -7.5 * DOT_SIZE + x * DOT_SIZE;
             let y1 = y*(DOT_SIZE);
-            let z1 = -70+z*(DOT_SIZE)*1.2;
+            let z1 = -8.75 * DOT_SIZE + z * DOT_SIZE * 1.2;
             let c = getRgbColor(dataSet[i]);
 
             meshBox = new Hilo3d.Mesh({
@@ -200,9 +200,9 @@ function addBox2() {
         x = 0;
         y = 5;
         z = i;
-        let x1 = -62+x*(DOT_SIZE);
+        let x1 = -7.75 * DOT_SIZE + x * DOT_SIZE;
         let y1 = y*(DOT_SIZE);
-        let z1 = -70+z*(DOT_SIZE)*1.2;
+        let z1 = -8.75 * DOT_SIZE + z * DOT_SIZE * 1.2;
         
         meshBox = new Hilo3d.Mesh({
             scaleX: w,
