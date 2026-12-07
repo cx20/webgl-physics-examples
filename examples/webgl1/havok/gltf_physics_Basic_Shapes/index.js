@@ -34,6 +34,7 @@ let cameraHeight = 7;
 
 let whiteTexture;
 let debugBoxMesh;
+let debugCylinderMesh;
 
 let modelAsset = null;
 const physicsNodes = [];
@@ -487,6 +488,41 @@ function createDebugWireframeBoxMesh() {
     };
 }
 
+// Unit cylinder outline (diameter 1, height 1, along Y): two rings and eight side lines. The
+// rings are circumscribed about the circle (vertices at 0.5 / cos(PI / segments)) so that their
+// chords touch the real surface instead of dipping below it, where the render mesh hides them.
+function createDebugWireframeCylinderMesh() {
+    const segments = 32;
+    const ringRadius = 0.5 / Math.cos(Math.PI / segments);
+    const positions = new Float32Array(segments * 2 * 3);
+    const lineIndices = [];
+    for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2;
+        const x = Math.cos(angle) * ringRadius;
+        const z = Math.sin(angle) * ringRadius;
+        positions.set([x, 0.5, z], i * 3);
+        positions.set([x, -0.5, z], (segments + i) * 3);
+        const next = (i + 1) % segments;
+        lineIndices.push(i, next, segments + i, segments + next);
+        if (i % (segments / 8) === 0) lineIndices.push(i, segments + i);
+    }
+    const indices = new Uint16Array(lineIndices);
+
+    const positionBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+
+    const indexBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+
+    return {
+        positionBuffer,
+        indexBuffer,
+        count: indices.length
+    };
+}
+
 function getNodeLocalMatrix(node) {
     const matrix = mat4.create();
     if (node.matrix) {
@@ -517,6 +553,7 @@ async function buildModel(url) {
         bodyId: null,
         debugSize: null,
         debugShapeType: null,
+        debugChildOutlines: null,
         initialPosition: null,
         initialRotation: null,
         physicsExt: node.extensions ? node.extensions.KHR_physics_rigid_bodies : null
@@ -1220,6 +1257,7 @@ function initPhysics() {
         const containerResult = HK.HP_Shape_CreateContainer();
         checkResult(containerResult[0], 'HP_Shape_CreateContainer');
         const containerShapeId = containerResult[1];
+        const debugChildOutlines = [];
 
         const parentPos = vec3.create();
         const parentRot = quat.create();
@@ -1262,6 +1300,14 @@ function initPhysics() {
                     [1, 1, 1]
                 ]
             );
+
+            // Box and cylinder children are outlined from their size (see buildPhysicsDebugMeshes).
+            if (childShapeResult.shapeType === 'box' || childShapeResult.shapeType === 'cylinder') {
+                debugChildOutlines.push({
+                    shapeType: childShapeResult.shapeType,
+                    localMatrix: mat4.fromRotationTranslationScale(mat4.create(), localRot, localPos, childShapeResult.size)
+                });
+            }
         }
 
         const position = [parentPos[0], parentPos[1], parentPos[2]];
@@ -1269,6 +1315,7 @@ function initPhysics() {
         node.initialPosition = position;
         node.initialRotation = rotation;
         node.debugSize = [1, 1, 1];
+        node.debugChildOutlines = debugChildOutlines;
 
         const motionDef = node.physicsExt.motion;
         const motionType = motionDef.isKinematic ? HK.MotionType.KINEMATIC : HK.MotionType.DYNAMIC;
@@ -1334,9 +1381,9 @@ function buildPhysicsDebugMeshes() {
         return;
     }
     for (const node of physicsNodes) {
-        // Havok returns a box inset by its convex radius, so its debug geometry lies just inside
-        // the render mesh and is hidden. Box colliders are outlined from their size instead.
-        if (node.debugShapeType === 'box') {
+        // Havok returns boxes and cylinders inset by their convex radius, so their debug geometry
+        // lies just inside the render mesh and is hidden. They are outlined from their size instead.
+        if (node.debugShapeType === 'box' || node.debugShapeType === 'cylinder') {
             node.debugTransformMatrix = mat4.create();
             continue;
         }
@@ -1447,6 +1494,18 @@ function drawPhysicsDebug() {
     gl.uniformMatrix4fv(lineUniforms.viewProj, false, viewProj);
     gl.disable(gl.CULL_FACE);
 
+    // Size-based outline: the unit box or unit cylinder, scaled by the model matrix.
+    const drawOutline = (shapeType, model, color) => {
+        const mesh = shapeType === 'cylinder' ? debugCylinderMesh : debugBoxMesh;
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.positionBuffer);
+        gl.enableVertexAttribArray(lineAttribs.position);
+        gl.vertexAttribPointer(lineAttribs.position, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+        gl.uniformMatrix4fv(lineUniforms.model, false, model);
+        gl.uniform4fv(lineUniforms.color, color);
+        if (showWireframe) gl.drawElements(gl.LINES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    };
+
     for (const node of physicsNodes) {
         const isDynamic = !!node.physicsExt.motion;
         const color = isDynamic ? [1.0, 0.35, 0.2, 1.0] : [0.2, 0.9, 0.35, 1.0];
@@ -1461,16 +1520,18 @@ function drawPhysicsDebug() {
             gl.uniform4fv(lineUniforms.color, color);
             if (showWireframe) gl.drawElements(gl.LINES, node.debugGLMesh.count, node.debugGLMesh.indexType, 0);
         } else {
-            // Fallback: bounding-box wireframe
+            // Box / cylinder outline (or the bounding box when no debug geometry is available)
             const model = node.debugTransformMatrix ? mat4.clone(node.debugTransformMatrix) : mat4.clone(node.worldMatrix);
             mat4.scale(model, model, node.debugSize);
-            gl.bindBuffer(gl.ARRAY_BUFFER, debugBoxMesh.positionBuffer);
-            gl.enableVertexAttribArray(lineAttribs.position);
-            gl.vertexAttribPointer(lineAttribs.position, 3, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, debugBoxMesh.indexBuffer);
-            gl.uniformMatrix4fv(lineUniforms.model, false, model);
-            gl.uniform4fv(lineUniforms.color, color);
-            if (showWireframe) gl.drawElements(gl.LINES, debugBoxMesh.count, gl.UNSIGNED_SHORT, 0);
+            drawOutline(node.debugShapeType, model, color);
+        }
+
+        // Box and cylinder children of a compound body
+        if (node.debugChildOutlines && node.debugTransformMatrix) {
+            for (const child of node.debugChildOutlines) {
+                const model = mat4.multiply(mat4.create(), node.debugTransformMatrix, child.localMatrix);
+                drawOutline(child.shapeType, model, color);
+            }
         }
     }
 
@@ -1578,6 +1639,7 @@ window.addEventListener('keydown', event => {
 
     whiteTexture = createSolidTexture(255, 255, 255, 255);
     debugBoxMesh = createDebugWireframeBoxMesh();
+    debugCylinderMesh = createDebugWireframeCylinderMesh();
 
     modelAsset = await buildModel(MODEL_URL);
 

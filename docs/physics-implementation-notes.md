@@ -78,13 +78,17 @@ variable — it keeps stacking stable and makes samples reproducible.
   shapes — a "mesh shapes may not be supported" warning there means the call is wrong, not the
   Havok build.
 - **Havok's debug geometry is inset by the convex radius.** `HP_Shape_CreateDebugDisplayGeometry`
-  returns a box or convex hull shrunk on every side (a `1 × 1 × 1` box comes back as `±0.485`, a
-  unit‑cube hull as `±0.491`; spheres are exact). A wireframe built from it lies just *inside* a
-  render mesh of the collider's real size and is hidden by it. For a box, draw the outline from
-  the size you created the shape with instead: the raw WebGL / WebGPU `gltf_physics_Basic_Shapes`
-  and `gltf_physics_Materials_Friction` samples skip the debug geometry when
-  `node.debugShapeType === 'box'`. Drawing the lines without the depth test also reveals them,
-  but in a scene with a dense static mesh (the `Basic_Shapes` terrain) its wires then cover every
+  returns a box, cylinder or convex hull shrunk on every side (a `1 × 1 × 1` box comes back as
+  `±0.485`, a cylinder loses `0.015` of radius and of each end, a unit‑cube hull comes back as
+  `±0.491`; spheres and capsules are exact). A wireframe built from it lies just *inside* a
+  render mesh of the collider's real size and is hidden by it. For a box or cylinder, draw the
+  outline from the size you created the shape with instead: the raw WebGL / WebGPU
+  `gltf_physics_Basic_Shapes` samples skip the debug geometry for those two types
+  (`node.debugShapeType`) and also outline the box / cylinder children of a compound body
+  (`node.debugChildOutlines`); `gltf_physics_Materials_Friction` does it for boxes. The cylinder
+  outline's rings are circumscribed about the circle, because inscribed chords dip below the
+  surface and get hidden again. Drawing the lines without the depth test also reveals them, but
+  in a scene with a dense static mesh (the `Basic_Shapes` terrain) its wires then cover every
   body.
 - **Collider wireframe boxes: do not scale twice, and centre them on the collider.** In the raw
   WebGL / WebGPU glTF‑physics samples the collider `size` already includes the node's world
