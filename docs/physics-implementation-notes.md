@@ -603,6 +603,24 @@ it handles every shape uniformly:
   descendant collider nodes into a `consumed` set, then skip them in the main loop. Decorative /
   trigger descendants (the headlights) just ride along visually.
 
+### 5.5 Raw WebGPU (`webgpu/*`) — one uniform buffer per draw
+
+`device.queue.writeBuffer()` does not run in step with the draws of the pass being encoded: every
+write made before `queue.submit()` is applied first, and only then does the pass execute. So this
+loop draws **all** objects with the last object's uniforms:
+
+```js
+for (const node of physicsNodes) {
+    writeLineUniforms(sharedUniformBuffer, model, color);   // queue.writeBuffer(...)
+    pass.drawIndexed(...);
+}
+```
+
+Five `webgpu/havok/gltf_physics_*` samples drew their collider wireframes this way and showed a
+single box. Give each drawn object its own uniform buffer and bind group, created once (see
+`createDebugLineUniforms(node)` there), and call `pass.setBindGroup` per draw. The WebGL versions
+of the same loop are fine, because `gl.uniform*` takes effect immediately.
+
 ---
 
 ## 6. Cross‑implementation consistency checklist
