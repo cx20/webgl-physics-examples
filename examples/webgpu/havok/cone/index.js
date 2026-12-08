@@ -1,4 +1,4 @@
-const HAVOK_WASM_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/HavokPhysics.wasm';
+import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
 const CONE_COUNT = 160;
@@ -658,14 +658,7 @@ async function main() {
     });
 
 
-    HK = await HavokPhysics({
-        locateFile: function (path) {
-            if (path && path.endsWith('.wasm')) {
-                return HAVOK_WASM_URL;
-            }
-            return path;
-        }
-    });
+    HK = await HavokPhysics();
     initPhysics();
     initRenderItems();
     requestAnimationFrame(render);

@@ -1,4 +1,4 @@
-const HAVOK_WASM_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/HavokPhysics.wasm';
+import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
 const CONE_COUNT = 120;
@@ -669,14 +669,7 @@ window.addEventListener('keydown', event => {
     coneTexture = await loadTexture(CONE_TEXTURE);
     whiteTexture = createSolidTexture(255, 255, 255, 255);
 
-    HK = await HavokPhysics({
-        locateFile: function (path) {
-            if (path && path.endsWith('.wasm')) {
-                return HAVOK_WASM_URL;
-            }
-            return path;
-        }
-    });
+    HK = await HavokPhysics();
     initPhysics();
     requestAnimationFrame(render);
 }
