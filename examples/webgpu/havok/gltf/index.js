@@ -1,4 +1,4 @@
-const HAVOK_WASM_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/HavokPhysics.wasm';
+import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
 const DUCK_GLTF_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
@@ -823,14 +823,7 @@ async function main() {
     }
 
     device = await adapter.requestDevice();
-    HK = await HavokPhysics({
-        locateFile: function (path) {
-            if (path && path.endsWith('.wasm')) {
-                return HAVOK_WASM_URL;
-            }
-            return path;
-        }
-    });
+    HK = await HavokPhysics();
     context = canvas.getContext('webgpu');
     format = navigator.gpu.getPreferredCanvasFormat();
 

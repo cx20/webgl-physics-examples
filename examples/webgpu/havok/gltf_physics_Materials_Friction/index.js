@@ -1,4 +1,4 @@
-const HAVOK_WASM_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/HavokPhysics.wasm';
+import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Friction/Materials_Friction.glb';
@@ -1158,14 +1158,7 @@ async function main() {
     }
 
     device = await adapter.requestDevice();
-    HK = await HavokPhysics({
-        locateFile: function (path) {
-            if (path && path.endsWith('.wasm')) {
-                return HAVOK_WASM_URL;
-            }
-            return path;
-        }
-    });
+    HK = await HavokPhysics();
     context = canvas.getContext('webgpu');
     format = navigator.gpu.getPreferredCanvasFormat();
 

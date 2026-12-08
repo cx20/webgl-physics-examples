@@ -1,4 +1,4 @@
-const HAVOK_WASM_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/HavokPhysics.wasm';
+import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
 const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/Duck.gltf';
@@ -887,12 +887,7 @@ async function main() {
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, envCubeTexture || blackCubeTexture);
 
-    HK = await HavokPhysics({
-        locateFile: function (path) {
-            if (path && path.endsWith('.wasm')) return HAVOK_WASM_URL;
-            return path;
-        }
-    });
+    HK = await HavokPhysics();
 
     const coinPositions = await loadDuckCoinPositions();
     initPhysics(coinPositions);

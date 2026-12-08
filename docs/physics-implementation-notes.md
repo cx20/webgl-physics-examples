@@ -137,11 +137,14 @@ variable — it keeps stacking stable and makes samples reproducible.
     (bump both entries together). Four glTF-physics ammo samples (`Filtering`, `JointTypes`,
     `Motion_Properties`, `Triggers`) additionally load ammo.js from the gltf-test
     `libs/playcanvas/dev/ammo/` folder via `PC_ROOT` (see the next bullet).
-  - Havok has two sources, chosen by how the sample loads its libraries. Samples with an import
-    map (`babylon-lite`, `threejs`, `playcanvas`, `rhodonite`) map `@babylonjs/havok` to
-    `esm.sh/@babylonjs/havok@1.3.14/lib/esm/HavokPhysics_es.js` and
-    `import HavokPhysics from '@babylonjs/havok'`. Samples that load libraries with `<script>`
-    tags (`babylonjs`, `filament`, `glboost`, `webgl1`, `webgl2`, `webgpu`) load
+  - Havok has two sources, chosen by how the sample's `index.js` is loaded. Where it is an ES
+    module (`<script type="module">`: all of `babylon-lite`, `threejs`, `playcanvas`, `rhodonite`,
+    and the `balls`, `coins`, `cone`, `gltf`, `gltf_physics_*` and `marbles` samples of `webgl1`,
+    `webgl2`, `webgpu`), the import map maps `@babylonjs/havok` to
+    `esm.sh/@babylonjs/havok@1.3.14/lib/esm/HavokPhysics_es.js` and the sample does
+    `import HavokPhysics from '@babylonjs/havok'` and calls `HavokPhysics()` with no `locateFile`.
+    Where it is a classic script (`babylonjs`, `filament`, `glboost`, and the remaining `webgl1`,
+    `webgl2`, `webgpu` samples), the page loads
     `gltf-test/libs/babylonjs/dev/HavokPhysics_umd.js` (see the next bullet). Either build fetches
     `HavokPhysics.wasm` from next to its script. Do not use `cdn.babylonjs.com/havok/`: it has no
     version in the URL. Keep the two sources on the same release: when gltf-test's `dev` moves to
