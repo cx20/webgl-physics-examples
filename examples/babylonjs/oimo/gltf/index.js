@@ -113,7 +113,17 @@ const createScene = function() {
         const mesh = result.meshes[0];
         mesh.scaling = new BABYLON.Vector3(20, 20, 20);
         mesh.position.y = 30;
-        mesh.physicsImpostor = new BABYLON.PhysicsImpostor(mesh, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 1, friction: 0.0, restitution: 1.0}, scene);
+
+        // The glTF root has no geometry, so an impostor on it would be a zero-size box: the duck
+        // would have no collision volume and could come to rest inside the ground. Wrap it in an
+        // invisible box sized to its bounds and give the physics body to that box instead.
+        const boundingInfo = mesh.getHierarchyBoundingVectors();
+        const boundingSize = boundingInfo.max.subtract(boundingInfo.min);
+        const meshParent = BABYLON.MeshBuilder.CreateBox("center", {width: boundingSize.x, height: boundingSize.y, depth: boundingSize.z}, scene);
+        meshParent.isVisible = false;
+        meshParent.position = BABYLON.Vector3.Center(boundingInfo.min, boundingInfo.max);
+        mesh.setParent(meshParent);
+        meshParent.physicsImpostor = new BABYLON.PhysicsImpostor(meshParent, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 1, friction: 0.0, restitution: 1.0}, scene);
 
         const light1 = new BABYLON.DirectionalLight("dir01", new BABYLON.Vector3(0, 0, 1), scene);
         light1.groundColor = new BABYLON.Color3(1, 0, 0);
@@ -126,7 +136,7 @@ const createScene = function() {
         //When click event is raised
         window.addEventListener("click", function () {
             const pickResult = scene.pick(scene.pointerX, scene.pointerY);
-            mesh.physicsImpostor.setLinearVelocity(new BABYLON.Vector3(0,10,0));
+            meshParent.physicsImpostor.setLinearVelocity(new BABYLON.Vector3(0,10,0));
         })
     });
         

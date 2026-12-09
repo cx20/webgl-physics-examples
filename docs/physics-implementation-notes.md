@@ -480,6 +480,17 @@ moving. **Remove the instrumentation (and the `COPY_SRC`) before committing.**
 - **Custom collider extents**: `new BABYLON.PhysicsAggregate(mesh, BOX, { ..., extents })` lets you
   give a box a collider size different from the mesh bounding box. `extents` are **full**
   dimensions.
+- **Never put the body on a loaded glTF's root.** `result.meshes[0]` of `ImportMeshAsync` is the
+  `__root__` node, which has no geometry, so its bounding box is empty. A `PhysicsImpostor` (or a
+  `PhysicsAggregate` without `extents`) on it becomes a **zero‑size box**: the model has no
+  collision volume, only its origin collides. With Oimo.js and ammo.js the model happens to stay
+  upright, so nothing looks wrong; with Cannon.js the point body rotates on impact and the model
+  comes to rest on its side or upside down, **inside the ground**, differently on every run.
+  Wrap the model instead: create an invisible box sized from
+  `mesh.getHierarchyBoundingVectors()`, place it at the centre of those bounds,
+  `mesh.setParent(box)` and give the body to the box (the `gltf` samples of
+  `babylonjs/{ammo,cannon,oimo,havok}` do this). The box `scene.forceShowBoundingBoxes` draws is the mesh's bounding box, not the
+  collider — check the collider with `impostor.getObjectExtents()`.
 
 ### 5.2 Babylon.js + WGSL (shared device)
 
