@@ -159,7 +159,12 @@ variable — it keeps stacking stable and makes samples reproducible.
     (`libs/filament/dev/filament.js`, all `filament/*` samples), the Havok UMD build and the
     PlayCanvas ammo.js files above. The price is that a new upstream release can change or break these samples without
     any commit here — when one misbehaves, check which build `dev` currently serves (Rhodonite
-    prints its version in the console banner).
+    prints its version in the console banner). It happened with Rhodonite v0.28.0, which renamed
+    `Rn.ProcessApproach` to `Rn.RenderBackend` and the `Rn.Engine.init()` option `approach` to
+    `backend`: every `rhodonite/*` sample threw `Cannot read properties of undefined (reading
+    'WebGL2')` and rendered nothing until it was changed to
+    `Rn.Engine.init({ backend: Rn.RenderBackend.WebGL2, canvas })` (`dev` holds v0.28.2 as of
+    2026-12-11).
 - **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws
   `is not a constructor` on current Babylon.js; call `BABYLON.MeshBuilder.CreateBox(name, {size}, scene)`
   without `new`.
@@ -508,7 +513,7 @@ differs, so the WGSL vertex shader emits `vec4(clip.x, -clip.y, clip.z, clip.w)`
   Havok constraint/trigger API and the wireframe overlay have their own patterns. (See
   `reference_rhodonite_havok_gltf_physics`.)
 - **Rhodonite's importer has its own `KHR_physics_rigid_bodies` support** (a built-in Rapier
-  backend; present in v0.27.1 and unchanged in v0.28.0), and there is
+  backend; present in v0.27.1 and unchanged in v0.28.2), and there is
   no loader option to turn it off. `GltfImporter.importFromUrl` on
   a glTF-physics model therefore logs `KHR_physics_rigid_bodies: … must reference exactly one
   implicit shape` and `… Rapier is not loaded or not initialized; N physics binding(s) were
