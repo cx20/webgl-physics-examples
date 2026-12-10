@@ -364,7 +364,7 @@ async function load() {
 
   const canvas = document.getElementById('world');
   engine = await Rn.Engine.init({
-    approach: Rn.ProcessApproach.WebGL2,
+    backend: Rn.RenderBackend.WebGL2,
     canvas,
   });
 

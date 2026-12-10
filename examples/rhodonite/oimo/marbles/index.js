@@ -20,7 +20,7 @@ canvas.height = window.innerHeight;
 
 (async () => {
   engine = await Rn.Engine.init({
-    approach: Rn.ProcessApproach.WebGL2,
+    backend: Rn.RenderBackend.WebGL2,
     canvas,
   });
 
