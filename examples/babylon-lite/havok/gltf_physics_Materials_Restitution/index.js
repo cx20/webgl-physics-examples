@@ -267,11 +267,12 @@ async function main() {
         // override the shape material here.
         const combine = hknp.MaterialCombine;
         hknp.HP_Shape_SetMaterial(aggregate.shape._hkShape, [friction, friction, restitution, combine.MAXIMUM, combine.MAXIMUM]);
-        showPhysicsBody(viewer, aggregate.body);
         bodies.push(aggregate.body);
     }
 
-    let showWireframe = true;
+    // Off by default: the white debug lines hide the textured bodies (W toggles).
+    let showWireframe = false;
+    if (showWireframe) for (const body of bodies) showPhysicsBody(viewer, body);
     window.addEventListener('keydown', (e) => {
         if (e.repeat) return;
         if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {

@@ -280,7 +280,6 @@ async function main() {
             const body = createPhysicsBody(world, anchor, PhysicsMotionType.DYNAMIC);
             setPhysicsBodyShape(world, body, container);
             setPhysicsBodyMassProperties(world, body, { mass: motion.mass ?? 1 });
-            showPhysicsBody(viewer, body);
             bodies.push(body);
             continue;
         }
@@ -295,11 +294,12 @@ async function main() {
         const body = createPhysicsBody(world, anchor, motion ? PhysicsMotionType.DYNAMIC : PhysicsMotionType.STATIC);
         setPhysicsBodyShape(world, body, shape);
         if (motion) setPhysicsBodyMassProperties(world, body, { mass: motion.mass ?? 1 });
-        showPhysicsBody(viewer, body);
         bodies.push(body);
     }
 
-    let showWireframe = true;
+    // Off by default: the white debug lines hide the textured bodies (W toggles).
+    let showWireframe = false;
+    if (showWireframe) for (const body of bodies) showPhysicsBody(viewer, body);
     window.addEventListener('keydown', (e) => {
         if (e.repeat) return;
         if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {

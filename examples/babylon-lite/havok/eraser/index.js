@@ -205,8 +205,9 @@ async function main() {
     });
 
     const viewer = createPhysicsViewer(scene, world);
-    let showWireframe = true;
-    for (const body of allBodies) showPhysicsBody(viewer, body);
+    // Off by default: the white debug lines hide the textured bodies (W toggles).
+    let showWireframe = false;
+    if (showWireframe) for (const body of allBodies) showPhysicsBody(viewer, body);
 
     window.addEventListener('keydown', (e) => {
         if (e.repeat) return;

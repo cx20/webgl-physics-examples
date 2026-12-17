@@ -42,7 +42,8 @@ function registerPhysicsExtensions() {
 
     physicsExtensionsRegistered = true;
 }
-let showWireframe = true;
+// Off by default: the white debug lines hide the textured bodies (W toggles).
+let showWireframe = false;
 let physicsViewer = null;
 const trackedBodies = [];
 const trackedImpostors = [];
