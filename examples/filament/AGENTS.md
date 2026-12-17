@@ -36,6 +36,11 @@ the camera is driven by hand, and the physics result is written onto Filament tr
 - The wireframe collider overlay is drawn as its own line geometry; keep it in sync with the OBB
   sizes.
 - **Havok** `HP_Shape_CreateBox` takes **full** side lengths.
+- **Never load a precompiled `.filamat`.** It only works with the Filament version that compiled
+  it, and the samples follow gltf-test's `dev` build. Emit the scene as an in-code GLB and load
+  it through gltfio (copy `buildSceneGlb` from a sibling). See physics notes §5.3.
+- **Wind triangles counter-clockwise seen from outside**; do not rely on `doubleSided` to hide a
+  reversed winding — Filament then flips the normal and the face is lit from the wrong side.
 
 ## Build / Run
 
@@ -44,5 +49,8 @@ No build step — `index.html` loads the Filament WASM + JS. `node --check index
 ## Troubleshooting
 
 - *Blank screen / crash on start* → a punctual light at FL1; remove it or use IBL.
+- *Blank screen, canvas 300x150, a bare number in the console* → a `.filamat` compiled for another
+  Filament version; build the materials through gltfio instead.
+- *Ground or bodies look dark / unlit* → reversed triangle winding (see Gotchas).
 - *Pieces sink through the floor* → thicken the physics box; align its top with the visible quad.
 - *Pieces drift from their meshes* → node→entity index mapping is off.

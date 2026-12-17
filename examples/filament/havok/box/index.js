@@ -1,18 +1,23 @@
-// Filament + Havok — Stacked Boxes sample.
+// Filament + Havok — Stacked Boxes sample (PBR).
 //
 // 256 coloured cubes (a 16x16 bitmap picture) fall and pile up on a grass ground, simulated by
-// Havok and rendered by Filament. Geometry and materials are built by hand: cube.filamat (vertex-
-// colour unlit material) gives each cube a flat colour, texture.filamat textures the grass floor.
+// Havok and rendered by Filament with lit, physically-based materials.
 //
-// Collider wireframes are rendered in the same Filament pass as LINES renderables using
-// `cube.filamat` (an unlit vertex-colour material) — no second canvas, no compositor stutter.
-// Press W to toggle them in / out of the scene.
+// The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one cube
+// mesh per picture colour (the colour is the material's baseColorFactor) referenced by 256 nodes,
+// plus a grass-textured ground quad. gltfio's own PBR materials are used, so the sample loads no
+// precompiled .filamat (a .filamat only works with the Filament version that compiled it). The
+// papermill IBL and a directional sun light the scene. Each cube node is matched to a Havok box
+// body and synced every frame.
 //
-// A compiled .filamat is tied to a Filament version, so this sample uses the matching `dev` build
-// (see index.html). Libraries are globals: Filament, HavokPhysics, gl-matrix.
+// Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
+// (orange = cubes, green = ground), so they render in the same Filament pass — no second canvas.
+// Press W to toggle the wireframe entities in / out of the scene.
+//
+// Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
+// (vec3 / quat / mat4).
 
-const FILAMAT_CUBE_URL = 'https://cx20.github.io/webgl-test/examples/filament/cube/cube.filamat';
-const FILAMAT_TEX_URL = 'https://cx20.github.io/webgl-test/examples/filament/texture/texture.filamat';
+const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
 const dataSet = [
@@ -50,21 +55,29 @@ const colorHash = {
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const BOX_SIZE = 1;
+const BOX_ROUGHNESS = 0.6;
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [30, 0.4, 30], pos: [0, 0, 0] };
-const WIREFRAME_OUTSET = 1.005;
+const GROUND_TILES = 12;
+const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the cube faces
 
-const COLOR_DYNAMIC = [255, 128, 51, 255];  // orange
-const COLOR_STATIC = [51, 255, 102, 255];   // green
+const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = cube colliders
+const COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];  // green  = ground
 
 let HK = null;
 let worldId = null;
 
 let engine = null;
 let scene = null;
+let asset = null;
 let showWireframe = true;
-const boxes = []; // { entity, wireframeEntity, bodyId, curPos, curRot }
-const staticWireframeEntities = [];
+const boxes = [];                    // { entity, wireframeEntity, bodyId }
+const staticWireframeEntities = [];  // ground
+
+// glTF baseColorFactor is linear; the picture colours are sRGB.
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
 
 // ---- Havok helpers ----
 function enumToNumber(value) {
@@ -83,112 +96,225 @@ function checkResult(result, label) {
   console.warn('[Havok] ' + label + ' returned:', result);
 }
 
-// ---- Geometry ----
-const CUBE_POSITIONS = new Float32Array([
-  -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
-  -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5,
-  0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5,
-  -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, -0.5, -0.5, -0.5,
-  0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, -0.5, -0.5,
-  -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, -0.5, -0.5, -0.5,
-]);
-const CUBE_INDICES = new Uint16Array([
-  0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11,
-  12, 13, 14, 12, 14, 15, 16, 17, 18, 16, 18, 19, 20, 21, 22, 20, 22, 23,
-]);
-
-function buildColorCubeVB(eng, rgb) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(24).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.COLOR, 1, AT.UBYTE4, 0, 0)
-    .normalized(VA.COLOR)
-    .build(eng);
-  vb.setBufferAt(eng, 0, CUBE_POSITIONS);
-  const r = Math.round(rgb[0] * 255), g = Math.round(rgb[1] * 255), b = Math.round(rgb[2] * 255);
-  const col = new Uint8Array(24 * 4);
-  for (let i = 0; i < 24; i++) { col[i * 4] = r; col[i * 4 + 1] = g; col[i * 4 + 2] = b; col[i * 4 + 3] = 255; }
-  vb.setBufferAt(eng, 1, col);
-  return vb;
-}
-
-function makePlaneGeometry(size, tiles) {
-  const h = size / 2;
+// ---- Geometry (triangle meshes) ----
+// Box of the given full size, 24 vertices so every face has its own flat normal. Each face lists
+// its corners counter-clockwise seen from outside, so back-face culling keeps the outside.
+function buildBoxGeometry(sx, sy, sz) {
+  const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+  const faces = [
+    { n: [0, 0, 1],  c: [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]] },
+    { n: [0, 0, -1], c: [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]] },
+    { n: [0, 1, 0],  c: [[-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [-hx, hy, -hz]] },
+    { n: [0, -1, 0], c: [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]] },
+    { n: [1, 0, 0],  c: [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz]] },
+    { n: [-1, 0, 0], c: [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]] },
+  ];
+  const positions = [], normals = [], indices = [];
+  faces.forEach((f, fi) => {
+    for (const c of f.c) { positions.push(c[0], c[1], c[2]); normals.push(f.n[0], f.n[1], f.n[2]); }
+    const o = fi * 4;
+    indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  });
   return {
-    positions: new Float32Array([-h, 0, -h, h, 0, -h, h, 0, h, -h, 0, h]),
-    uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    indices: new Uint32Array(indices),
+    min: [-hx, -hy, -hz],
+    max: [hx, hy, hz],
   };
 }
 
-function buildUvVB(eng, positions, uvs, vertexCount) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.UV0, 1, AT.FLOAT2, 0, 0)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  vb.setBufferAt(eng, 1, uvs);
-  return vb;
+// Horizontal quad at height y, facing up (+Y), with the texture repeated 'tiles' times.
+function buildQuadGeometry(halfX, halfZ, y, tiles) {
+  return {
+    positions: new Float32Array([-halfX, y, halfZ, halfX, y, halfZ, halfX, y, -halfZ, -halfX, y, -halfZ]),
+    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    uvs: new Float32Array([0, tiles, tiles, tiles, tiles, 0, 0, 0]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    min: [-halfX, y, -halfZ],
+    max: [halfX, y, halfZ],
+  };
 }
 
-function buildIB(eng, indices) {
-  const ib = Filament.IndexBuffer.Builder()
-    .indexCount(indices.length)
-    .bufferType(Filament.IndexBuffer$IndexType.USHORT)
-    .build(eng);
-  ib.setBuffer(eng, indices);
-  return ib;
-}
-
-// ---- LINES wireframes (cube.filamat: POSITION + COLOR per vertex) ----
-const LINE_BOX_INDICES = new Uint16Array([
+// ---- Geometry (LINES wireframes) ----
+// 12 edges of an axis-aligned box, as line-segment index pairs over the 8 corners.
+const LINE_BOX_INDICES = new Uint32Array([
   0, 1, 1, 2, 2, 3, 3, 0,
   4, 5, 5, 6, 6, 7, 7, 4,
   0, 4, 1, 5, 2, 6, 3, 7,
 ]);
-function buildLineBoxPositions(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
-  return new Float32Array([
+function buildLineBox(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
+  const positions = new Float32Array([
     cx - hx, cy - hy, cz - hz,  cx + hx, cy - hy, cz - hz,  cx + hx, cy + hy, cz - hz,  cx - hx, cy + hy, cz - hz,
     cx - hx, cy - hy, cz + hz,  cx + hx, cy - hy, cz + hz,  cx + hx, cy + hy, cz + hz,  cx - hx, cy + hy, cz + hz,
   ]);
+  return {
+    positions,
+    indices: LINE_BOX_INDICES,
+    min: [cx - hx, cy - hy, cz - hz],
+    max: [cx + hx, cy + hy, cz + hz],
+  };
 }
 
-function buildLineVB(eng, positions, color4) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vertexCount = positions.length / 3;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.COLOR, 1, AT.UBYTE4, 0, 0)
-    .normalized(VA.COLOR)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  const col = new Uint8Array(vertexCount * 4);
-  for (let i = 0; i < vertexCount; i++) {
-    col[i * 4] = color4[0]; col[i * 4 + 1] = color4[1]; col[i * 4 + 2] = color4[2]; col[i * 4 + 3] = color4[3];
+// ---- In-code GLB assembly ----
+function alignTo4(n) { return (n + 3) & ~3; }
+
+// Builds the full scene GLB: one cube mesh per picture colour + ground + LINES wireframes. Triangle
+// meshes carry POSITION + NORMAL (+ TEXCOORD_0 for the textured ground); LINES meshes carry only
+// POSITION (the wireframes are unlit).
+function buildSceneGlb(boxSpecs, grassImage) {
+  const accessors = [];
+  const bufferViews = [];
+  const binChunks = [];
+  let binOffset = 0;
+
+  function addBufferView(typedArray, target) {
+    const padded = alignTo4(binOffset);
+    if (padded > binOffset) { binChunks.push(new Uint8Array(padded - binOffset)); binOffset = padded; }
+    const bytes = new Uint8Array(typedArray.buffer, typedArray.byteOffset, typedArray.byteLength);
+    const index = bufferViews.length;
+    const bv = { buffer: 0, byteOffset: binOffset, byteLength: bytes.byteLength };
+    if (target !== undefined) bv.target = target;
+    bufferViews.push(bv);
+    binChunks.push(bytes);
+    binOffset += bytes.byteLength;
+    return index;
   }
-  vb.setBufferAt(eng, 1, col);
-  return vb;
+
+  function addTriMesh(g) {
+    const out = {};
+    const posBV = addBufferView(g.positions, 34962);
+    out.POSITION = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const nrmBV = addBufferView(g.normals, 34962);
+    out.NORMAL = accessors.length;
+    accessors.push({ bufferView: nrmBV, componentType: 5126, count: g.normals.length / 3, type: 'VEC3' });
+    if (g.uvs) {
+      const uvBV = addBufferView(g.uvs, 34962);
+      out.TEXCOORD_0 = accessors.length;
+      accessors.push({ bufferView: uvBV, componentType: 5126, count: g.uvs.length / 2, type: 'VEC2' });
+    }
+    const idxBV = addBufferView(g.indices, 34963);
+    out.indices = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return out;
+  }
+  function addLineMesh(g) {
+    const posBV = addBufferView(g.positions, 34962);
+    const posAcc = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const idxBV = addBufferView(g.indices, 34963);
+    const idxAcc = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return { POSITION: posAcc, indices: idxAcc };
+  }
+
+  const meshes = [];
+  const materials = [];
+
+  // ---- PBR cube meshes: the same accessors, one material (= colour) per mesh ----
+  const cubeAccs = addTriMesh(buildBoxGeometry(BOX_SIZE, BOX_SIZE, BOX_SIZE));
+  const cubeMeshIndexByKey = {};
+  for (const [key, rgb] of Object.entries(colorHash)) {
+    materials.push({
+      name: 'box_' + key,
+      pbrMetallicRoughness: {
+        baseColorFactor: [srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]), 1.0],
+        metallicFactor: 0.0, roughnessFactor: BOX_ROUGHNESS,
+      },
+    });
+    meshes.push({ primitives: [{ attributes: { POSITION: cubeAccs.POSITION, NORMAL: cubeAccs.NORMAL }, indices: cubeAccs.indices, material: materials.length - 1 }] });
+    cubeMeshIndexByKey[key] = meshes.length - 1;
+  }
+
+  // ---- Ground PBR (grass quad on the top face of the ground collider) ----
+  const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  materials.push({
+    name: 'ground',
+    pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
+  });
+  meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
+  const groundMeshIndex = meshes.length - 1;
+
+  // ---- Unlit wireframe materials ----
+  const boxWireMatIndex = materials.length;
+  materials.push({ name: 'boxWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_DYNAMIC } });
+  const staticWireMatIndex = materials.length;
+  materials.push({ name: 'staticWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_STATIC } });
+
+  // ---- LINES wireframes: one shared cube outline, one ground outline (size + position baked) ----
+  const wireHalf = BOX_SIZE / 2 * WIREFRAME_OUTSET;
+  const boxWireAccs = addLineMesh(buildLineBox(wireHalf, wireHalf, wireHalf));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: boxWireAccs.POSITION }, indices: boxWireAccs.indices, material: boxWireMatIndex }] });
+  const boxWireMeshIndex = meshes.length - 1;
+
+  const ghx = GROUND.size[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND.size[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND.size[2] / 2 * WIREFRAME_OUTSET;
+  const groundWireAccs = addLineMesh(buildLineBox(ghx, ghy, ghz, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: groundWireAccs.POSITION }, indices: groundWireAccs.indices, material: staticWireMatIndex }] });
+  const groundWireMeshIndex = meshes.length - 1;
+
+  // ---- Nodes ----
+  const nodes = [];
+  boxSpecs.forEach((b, i) => nodes.push({ name: 'box' + i, mesh: cubeMeshIndexByKey[b.colorKey], translation: b.position }));
+  nodes.push({ name: 'ground', mesh: groundMeshIndex });
+  boxSpecs.forEach((b, i) => nodes.push({ name: 'boxWireframe' + i, mesh: boxWireMeshIndex, translation: b.position }));
+  nodes.push({ name: 'staticWireframe0', mesh: groundWireMeshIndex });
+
+  // ---- Embedded image (grass) ----
+  const grassBV = addBufferView(grassImage.bytes, undefined);
+
+  const gltf = {
+    asset: { version: '2.0', generator: 'filament-havok-box' },
+    extensionsUsed: ['KHR_materials_unlit'],
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes, meshes, materials, accessors, bufferViews,
+    images: [{ bufferView: grassBV, mimeType: grassImage.mimeType }],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    textures: [{ sampler: 0, source: 0 }],
+    buffers: [{ byteLength: binOffset }],
+  };
+
+  let jsonBytes = new TextEncoder().encode(JSON.stringify(gltf));
+  const jsonPad = alignTo4(jsonBytes.length) - jsonBytes.length;
+  if (jsonPad) {
+    const t = new Uint8Array(jsonBytes.length + jsonPad);
+    t.set(jsonBytes); t.fill(0x20, jsonBytes.length);
+    jsonBytes = t;
+  }
+
+  const binBuf = new Uint8Array(alignTo4(binOffset));
+  let o = 0;
+  for (const ch of binChunks) { binBuf.set(ch, o); o += ch.byteLength; }
+
+  const totalLen = 12 + 8 + jsonBytes.length + 8 + binBuf.length;
+  const glb = new Uint8Array(totalLen);
+  const dv = new DataView(glb.buffer);
+  let p = 0;
+  dv.setUint32(p, 0x46546C67, true); p += 4; // 'glTF'
+  dv.setUint32(p, 2, true); p += 4;
+  dv.setUint32(p, totalLen, true); p += 4;
+  dv.setUint32(p, jsonBytes.length, true); p += 4;
+  dv.setUint32(p, 0x4E4F534A, true); p += 4; // 'JSON'
+  glb.set(jsonBytes, p); p += jsonBytes.length;
+  dv.setUint32(p, binBuf.length, true); p += 4;
+  dv.setUint32(p, 0x004E4942, true); p += 4; // 'BIN\0'
+  glb.set(binBuf, p);
+  return glb;
 }
 
-function buildLineRenderable(vb, ib, matInstance, halfExtent) {
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.LINES, vb, ib)
-    .build(engine, entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-  return entity;
+// ---- Scene setup ----
+function createStaticBox(size, pos) {
+  const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  const b = HK.HP_Body_Create();
+  HK.HP_Body_SetShape(b[1], s[1]);
+  HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
+  HK.HP_Body_SetPosition(b[1], pos);
+  HK.HP_Body_SetOrientation(b[1], IDENTITY_QUATERNION);
+  HK.HP_World_AddBody(worldId, b[1], false);
 }
 
-// ---- Body creation (builds the matching PBR + wireframe renderables) ----
-function addBox(coneScene, vb, ib, matInstance, shapeId, pos, wireVB, wireIB, wireMatInstance) {
+function addBoxBody(shapeId, entity, wireframeEntity, pos) {
   const cb = HK.HP_Body_Create();
   const bodyId = cb[1];
   HK.HP_Body_SetShape(bodyId, shapeId);
@@ -198,29 +324,16 @@ function addBox(coneScene, vb, ib, matInstance, shapeId, pos, wireVB, wireIB, wi
   HK.HP_Body_SetPosition(bodyId, pos);
   HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, bodyId, false);
-
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [BOX_SIZE / 2, BOX_SIZE / 2, BOX_SIZE / 2] })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, vb, ib)
-    .build(engine, entity);
-  coneScene.addEntity(entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-
-  const wireframeEntity = buildLineRenderable(wireVB, wireIB, wireMatInstance, [BOX_SIZE / 2, BOX_SIZE / 2, BOX_SIZE / 2]);
-  coneScene.addEntity(wireframeEntity);
-
-  boxes.push({ entity, wireframeEntity, bodyId, curPos: pos.slice(), curRot: [0, 0, 0, 1] });
+  boxes.push({ entity, wireframeEntity, bodyId });
 }
 
 function randomRespawn() {
   return [-5 + Math.random() * 10, 20 + Math.random() * 10, -5 + Math.random() * 10];
 }
 
-let tmpMat = null, tmpQuat = null, tmpVec = null, tmpScale = null;
+// Scratch buffers reused by stepAndSync so the per-frame transform updates don't allocate. They
+// are filled in from main() once gl-matrix is available.
+let tmpMat = null, tmpQuat = null, tmpVec = null;
 
 function stepAndSync() {
   checkResult(HK.HP_World_Step(worldId, FIXED_TIMESTEP), 'HP_World_Step');
@@ -235,21 +348,15 @@ function stepAndSync() {
       p = HK.HP_Body_GetPosition(b.bodyId)[1];
     }
     const r = HK.HP_Body_GetOrientation(b.bodyId)[1];
-    b.curPos[0] = p[0]; b.curPos[1] = p[1]; b.curPos[2] = p[2];
-    b.curRot[0] = r[0]; b.curRot[1] = r[1]; b.curRot[2] = r[2]; b.curRot[3] = r[3];
     quat.set(tmpQuat, r[0], r[1], r[2], r[3]);
     vec3.set(tmpVec, p[0], p[1], p[2]);
-    // PBR cube uses a unit-size mesh and scales by BOX_SIZE.
-    vec3.set(tmpScale, BOX_SIZE, BOX_SIZE, BOX_SIZE);
-    mat4.fromRotationTranslationScale(tmpMat, tmpQuat, tmpVec, tmpScale);
+    mat4.fromRotationTranslation(tmpMat, tmpQuat, tmpVec);
     if (b.entity) {
       const inst = tcm.getInstance(b.entity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
     }
-    // Wireframe is pre-sized so a non-scaling transform is correct.
     if (b.wireframeEntity) {
-      mat4.fromRotationTranslation(tmpMat, tmpQuat, tmpVec);
       const inst = tcm.getInstance(b.wireframeEntity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
@@ -258,7 +365,7 @@ function stepAndSync() {
   tcm.commitLocalTransformTransaction();
 }
 
-// ---- W-key wireframe toggle ----
+// ---- W-key wireframe toggle (adds / removes the wireframe entities from the scene) ----
 function setWireframeVisible(visible) {
   showWireframe = visible;
   const hint = document.getElementById('hint');
@@ -280,9 +387,16 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+async function fetchBytes(url) {
+  return new Uint8Array(await (await fetch(url)).arrayBuffer());
+}
+
 // ---- Filament app ----
-Filament.init([FILAMAT_CUBE_URL, FILAMAT_TEX_URL, GRASS_URL], () => {
+Filament.init([IBL_URL], () => {
+  window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
+  window.LightType = Filament.LightManager$Type;
+  window.ToneMapping = Filament.ColorGrading$ToneMapping;
   main().catch(e => console.error(e));
 });
 
@@ -290,96 +404,99 @@ async function main() {
   tmpMat = mat4.create();
   tmpQuat = quat.create();
   tmpVec = vec3.create();
-  tmpScale = vec3.create();
 
   const canvas = document.getElementsByTagName('canvas')[0];
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  // Boxes: one vertex-colour material (cube.filamat), with a per-colour cube vertex buffer.
-  const cubeMat = engine.createMaterial(FILAMAT_CUBE_URL);
-  const cubeInst = cubeMat.getDefaultInstance();
-  const wireMatInstance = cubeInst; // cube.filamat just samples vertex colour — same instance is fine
-  const cubeVBByKey = {};
-  for (const [key, rgb] of Object.entries(colorHash)) cubeVBByKey[key] = buildColorCubeVB(engine, rgb);
-  const cubeIB = buildIB(engine, CUBE_INDICES);
+  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
+  const ibl = engine.createIblFromKtx1(IBL_URL);
+  ibl.setIntensity(50000);
+  scene.setIndirectLight(ibl);
 
-  // Shared LINES box wireframe (unit cube outset slightly so it sits just outside the PBR cube).
-  const wireHalf = 0.5 * WIREFRAME_OUTSET;
-  const cubeWireVB = buildLineVB(engine, buildLineBoxPositions(wireHalf, wireHalf, wireHalf), COLOR_DYNAMIC);
-  const cubeWireIB = buildIB(engine, LINE_BOX_INDICES);
-
-  // Grass ground (texture.filamat).
-  const texMat = engine.createMaterial(FILAMAT_TEX_URL);
-  const groundInst = texMat.createInstance();
-  const linear = new Filament.TextureSampler(Filament.MinFilter.LINEAR, Filament.MagFilter.LINEAR, Filament.WrapMode.REPEAT);
-  groundInst.setTextureParameter('texture', engine.createTextureFromJpeg(GRASS_URL, { nomips: true }), linear);
-  const planeGeo = makePlaneGeometry(GROUND.size[0], 12);
-  const groundVB = buildUvVB(engine, planeGeo.positions, planeGeo.uvs, 4);
-  const groundIB = buildIB(engine, planeGeo.indices);
+  const sun = Filament.EntityManager.get().create();
+  Filament.LightManager.Builder(LightType.SUN)
+    .color([0.98, 0.92, 0.89])
+    .intensity(50000.0)
+    .direction([0.5, -1.0, -0.6])
+    .castShadows(true)
+    .build(engine, sun);
+  scene.addEntity(sun);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
+  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);
+  // Explicit LINEAR color grading; the default path trips a "uniform buffer too small" GL error
+  // at feature level 1.
+  const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
+  view.setColorGrading(colorGrading);
   renderer.setClearOptions({ clearColor: [0.1, 0.1, 0.15, 1.0], clear: true });
 
+  // Physics world + static ground.
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
-
-  // Ground collider (static box) + grass renderable on top.
-  const gs = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, GROUND.size);
-  const gb = HK.HP_Body_Create();
-  HK.HP_Body_SetShape(gb[1], gs[1]);
-  HK.HP_Body_SetMotionType(gb[1], HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(gb[1], GROUND.pos);
-  HK.HP_Body_SetOrientation(gb[1], IDENTITY_QUATERNION);
-  HK.HP_World_AddBody(worldId, gb[1], false);
-
-  const groundEntity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [GROUND.size[0] / 2, 0.1, GROUND.size[2] / 2] })
-    .material(0, groundInst)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, groundVB, groundIB)
-    .build(engine, groundEntity);
-  scene.addEntity(groundEntity);
-  {
-    const tcm = engine.getTransformManager();
-    const inst = tcm.getInstance(groundEntity);
-    tcm.setTransform(inst, mat4.fromTranslation(mat4.create(), vec3.fromValues(0, GROUND.pos[1] + GROUND.size[1] / 2, 0)));
-    inst.delete();
-    const rm = engine.getRenderableManager();
-    const ri = rm.getInstance(groundEntity);
-    if (ri) { rm.setCulling(ri, false); ri.delete(); }
-  }
-
-  // Ground LINES wireframe (size + position baked).
-  {
-    const ghx = GROUND.size[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND.size[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND.size[2] / 2 * WIREFRAME_OUTSET;
-    const vb = buildLineVB(engine, buildLineBoxPositions(ghx, ghy, ghz, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]), COLOR_STATIC);
-    const ib = buildIB(engine, LINE_BOX_INDICES);
-    const entity = buildLineRenderable(vb, ib, wireMatInstance, [ghx, ghy, ghz]);
-    scene.addEntity(entity);
-    staticWireframeEntities.push(entity);
-  }
-
-  const boxShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE])[1];
+  createStaticBox(GROUND.size, GROUND.pos);
 
   // 16x16 cubes forming the picture (a vertical wall that collapses into a pile).
+  const boxSpecs = [];
   for (let x = 0; x < 16; x++) {
     for (let y = 0; y < 16; y++) {
-      const colorKey = dataSet[y * 16 + x];
-      const px = -12 + x * BOX_SIZE * 1.5 + Math.random() * 0.1;
-      const py = (15 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1;
-      const pz = Math.random() * 0.1;
-      addBox(scene, cubeVBByKey[colorKey] || cubeVBByKey['無'], cubeIB, cubeInst, boxShape, [px, py, pz], cubeWireVB, cubeWireIB, wireMatInstance);
+      const key = dataSet[y * 16 + x];
+      boxSpecs.push({
+        colorKey: colorHash[key] ? key : '無',
+        position: [
+          -12 + x * BOX_SIZE * 1.5 + Math.random() * 0.1,
+          (15 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1,
+          Math.random() * 0.1,
+        ],
+      });
     }
   }
+  const boxShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE])[1];
+
+  const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
+  const glb = buildSceneGlb(boxSpecs, grassImage);
+  const assetLoader = engine.createAssetLoader();
+  asset = assetLoader.createAsset(glb);
+  await new Promise((resolve) => {
+    asset.loadResources(() => {
+      assetLoader.delete();
+      // Pop every renderable into the scene now so the W toggle can manage wireframes by name.
+      let e = asset.popRenderable();
+      while (e.getId() !== 0) { scene.addEntity(e); e = asset.popRenderable(); }
+      const rm = engine.getRenderableManager();
+      for (const ent of asset.getEntities()) {
+        const inst = rm.getInstance(ent);
+        if (inst) {
+          rm.setCastShadows(inst, true);
+          rm.setReceiveShadows(inst, true);
+          rm.setCulling(inst, false);
+          inst.delete();
+        }
+      }
+      resolve();
+    }, () => {}, '');
+  });
+
+  // Match each cube node to its Filament entity + wireframe entity, then create its Havok body.
+  for (let i = 0; i < boxSpecs.length; i++) {
+    const entity = asset.getEntitiesByName('box' + i)[0] || null;
+    const wireframeEntity = asset.getEntitiesByName('boxWireframe' + i)[0] || null;
+    addBoxBody(boxShape, entity, wireframeEntity, boxSpecs[i].position);
+  }
+  // Static wireframes don't move, but we still want them in the toggle set.
+  for (let i = 0; i < 1; i++) {
+    const ent = asset.getEntitiesByName('staticWireframe' + i)[0];
+    if (ent) staticWireframeEntities.push(ent);
+  }
+  console.log('[Filament+Havok] boxes ready:', boxes.length, 'static wires:', staticWireframeEntities.length);
 
   const camTarget = [0, 4, 0];
   let camTheta  = 0.5;   // azimuth (rad)
