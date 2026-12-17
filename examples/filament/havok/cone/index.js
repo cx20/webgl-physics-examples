@@ -1,30 +1,38 @@
-// Filament + Havok — Falling Cone sample.
+// Filament + Havok — Falling Cone sample (PBR).
 //
 // Many carrot-textured cones drop into a walled box and pile up, simulated by Havok and rendered
-// by Filament. The cone geometry + its textured material (texture.filamat) are built by hand; each
-// cone collides as a convex hull (apex + base ring). The four walls are collider-only.
+// by Filament with lit, physically-based materials. Each cone collides as a convex hull (apex +
+// base ring). The four walls are collider-only.
 //
-// Collider wireframes are rendered in the same Filament pass as LINES renderables using
-// `cube.filamat` (an unlit vertex-colour material) — no second canvas, no compositor stutter.
-// Press W to toggle them in / out of the scene.
+// The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one carrot-
+// textured cone mesh referenced by N nodes, plus a grass-textured ground quad. gltfio's own PBR
+// materials are used, so the sample loads no precompiled .filamat (a .filamat only works with the
+// Filament version that compiled it). The papermill IBL and a directional sun light the scene.
+// Each cone node is matched to a Havok body and synced every frame.
 //
-// A compiled .filamat is tied to a Filament version, so this sample uses the matching `dev` build
-// (see index.html). Libraries are globals: Filament, HavokPhysics, gl-matrix.
+// Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
+// (orange = cones, green = ground + walls), so they render in the same Filament pass — no second
+// canvas. Press W to toggle the wireframe entities in / out of the scene.
+//
+// Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
+// (vec3 / quat / mat4).
 
-const FILAMAT_TEX_URL = 'https://cx20.github.io/webgl-test/examples/filament/texture/texture.filamat';
-const FILAMAT_CUBE_URL = 'https://cx20.github.io/webgl-test/examples/filament/cube/cube.filamat';
+const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 const CARROT_URL = '../../../../assets/textures/carrot.jpg';
 
 const CONE_COUNT = 200;
 const CONE_HALF_HEIGHT = 2;
 const CONE_RADIUS = 1;
-const WIREFRAME_OUTSET = 1.005;
+const CONE_SEGMENTS = 20;
+const CONE_ROUGHNESS = 0.8;
+const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the textured surfaces
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [40, 4, 40], pos: [0, -2, 0] };
+const GROUND_TILES = 16;
 const WALLS = [
   { size: [10, 10, 1], pos: [0, 5, -5] },
   { size: [10, 10, 1], pos: [0, 5, 5] },
@@ -32,18 +40,18 @@ const WALLS = [
   { size: [1, 10, 10], pos: [5, 5, 0] },
 ];
 
-// Packed UBYTE4 colours that cube.filamat samples as the line colour.
-const COLOR_DYNAMIC = [255, 128, 51, 255];  // orange (linear-ish; cube.filamat is unlit so it's literally what we see)
-const COLOR_STATIC = [51, 255, 102, 255];   // green
+const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = cone colliders
+const COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];  // green  = ground + walls
 
 let HK = null;
 let worldId = null;
 
 let engine = null;
 let scene = null;
+let asset = null;
 let showWireframe = true;
-const cones = [];                    // { entity, wireframeEntity, bodyId, curPos, curRot }
-const staticWireframeEntities = [];  // ground + walls (no per-frame sync)
+const cones = [];                    // { entity, wireframeEntity, bodyId }
+const staticWireframeEntities = [];  // ground + walls
 
 // ---- Havok helpers ----
 function enumToNumber(value) {
@@ -100,60 +108,85 @@ function createConeShape() {
   return res[1];
 }
 
-// ---- Textured-cone geometry (POSITION + UV0; texture.filamat is unlit, normals dropped) ----
+// ---- Geometry (triangle meshes) ----
+// Cone with its apex at +halfHeight and its base at -halfHeight. The side uses one apex vertex per
+// segment so each strip gets its own normal; the base is a separate cap facing down. Triangles
+// are counter-clockwise seen from outside.
 function buildConeGeometry(halfHeight, radius, segments) {
-  const pos = [], uv = [], idx = [];
-  pos.push(0, halfHeight, 0); uv.push(0.5, 0);
+  const positions = [], normals = [], uvs = [], indices = [];
+  const slant = Math.hypot(2 * halfHeight, radius);
+  const nr = 2 * halfHeight / slant, ny = radius / slant; // side normal: radial part + up part
+  for (let i = 0; i < segments; i++) {
+    const a = ((i + 0.5) / segments) * Math.PI * 2;
+    positions.push(0, halfHeight, 0);
+    normals.push(nr * Math.cos(a), ny, nr * Math.sin(a));
+    uvs.push((i + 0.5) / segments, 0);
+  }
+  const ring = positions.length / 3;
   for (let i = 0; i <= segments; i++) {
     const a = (i / segments) * Math.PI * 2;
-    pos.push(radius * Math.cos(a), -halfHeight, radius * Math.sin(a));
-    uv.push(i / segments, 1);
+    positions.push(radius * Math.cos(a), -halfHeight, radius * Math.sin(a));
+    normals.push(nr * Math.cos(a), ny, nr * Math.sin(a));
+    uvs.push(i / segments, 1);
   }
-  for (let i = 0; i < segments; i++) idx.push(0, i + 2, i + 1);
-  const capCenter = pos.length / 3;
-  pos.push(0, -halfHeight, 0); uv.push(0.5, 0.5);
-  for (let i = 0; i <= segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pos.push(radius * Math.cos(a), -halfHeight, radius * Math.sin(a));
-    uv.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
-  }
-  for (let i = 0; i < segments; i++) idx.push(capCenter, capCenter + i + 1, capCenter + i + 2);
-  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint16Array(idx) };
-}
+  for (let i = 0; i < segments; i++) indices.push(i, ring + i + 1, ring + i);
 
-function makePlaneGeometry(size, tiles) {
-  const h = size / 2;
+  const capCenter = positions.length / 3;
+  positions.push(0, -halfHeight, 0);
+  normals.push(0, -1, 0);
+  uvs.push(0.5, 0.5);
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    positions.push(radius * Math.cos(a), -halfHeight, radius * Math.sin(a));
+    normals.push(0, -1, 0);
+    uvs.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
+  }
+  for (let i = 0; i < segments; i++) indices.push(capCenter, capCenter + i + 1, capCenter + i + 2);
+
   return {
-    positions: new Float32Array([-h, 0, -h, h, 0, -h, h, 0, h, -h, 0, h]),
-    uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint32Array(indices),
+    min: [-radius, -halfHeight, -radius],
+    max: [radius, halfHeight, radius],
   };
 }
 
-function buildVB(eng, positions, uvs, vertexCount) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.UV0, 1, AT.FLOAT2, 0, 0)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  vb.setBufferAt(eng, 1, uvs);
-  return vb;
+// Horizontal quad at height y, facing up (+Y), with the texture repeated 'tiles' times.
+function buildQuadGeometry(halfX, halfZ, y, tiles) {
+  return {
+    positions: new Float32Array([-halfX, y, halfZ, halfX, y, halfZ, halfX, y, -halfZ, -halfX, y, -halfZ]),
+    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    uvs: new Float32Array([0, tiles, tiles, tiles, tiles, 0, 0, 0]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    min: [-halfX, y, -halfZ],
+    max: [halfX, y, halfZ],
+  };
 }
 
-function buildIB(eng, indices) {
-  const ib = Filament.IndexBuffer.Builder()
-    .indexCount(indices.length)
-    .bufferType(Filament.IndexBuffer$IndexType.USHORT)
-    .build(eng);
-  ib.setBuffer(eng, indices);
-  return ib;
+// ---- Geometry (LINES wireframes) ----
+// 12 edges of an axis-aligned box, as line-segment index pairs over the 8 corners.
+const LINE_BOX_INDICES = new Uint32Array([
+  0, 1, 1, 2, 2, 3, 3, 0,
+  4, 5, 5, 6, 6, 7, 7, 4,
+  0, 4, 1, 5, 2, 6, 3, 7,
+]);
+function buildLineBox(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
+  const positions = new Float32Array([
+    cx - hx, cy - hy, cz - hz,  cx + hx, cy - hy, cz - hz,  cx + hx, cy + hy, cz - hz,  cx - hx, cy + hy, cz - hz,
+    cx - hx, cy - hy, cz + hz,  cx + hx, cy - hy, cz + hz,  cx + hx, cy + hy, cz + hz,  cx - hx, cy + hy, cz + hz,
+  ]);
+  return {
+    positions,
+    indices: LINE_BOX_INDICES,
+    min: [cx - hx, cy - hy, cz - hz],
+    max: [cx + hx, cy + hy, cz + hz],
+  };
 }
 
-// ---- LINES wireframes (cube.filamat: POSITION + COLOR per vertex) ----
 // Apex + base ring; the spokes and the ring loop form the cone outline.
-function buildConeLineGeometry(halfHeight, radius, segments = 16) {
+function buildLineCone(halfHeight, radius, segments = 16) {
   const positions = [0, halfHeight, 0];
   for (let i = 0; i < segments; i++) {
     const a = (i / segments) * Math.PI * 2;
@@ -161,59 +194,169 @@ function buildConeLineGeometry(halfHeight, radius, segments = 16) {
   }
   const indices = [];
   for (let i = 0; i < segments; i++) {
-    indices.push(0, 1 + i);                                // apex -> ring vertex
-    indices.push(1 + i, 1 + ((i + 1) % segments));         // ring loop edge
+    indices.push(0, 1 + i);                          // apex -> ring vertex
+    indices.push(1 + i, 1 + ((i + 1) % segments));   // ring loop edge
   }
-  return { positions: new Float32Array(positions), indices: new Uint16Array(indices) };
-}
-
-const LINE_BOX_INDICES = new Uint16Array([
-  0, 1, 1, 2, 2, 3, 3, 0,
-  4, 5, 5, 6, 6, 7, 7, 4,
-  0, 4, 1, 5, 2, 6, 3, 7,
-]);
-function buildLineBoxGeometry(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
   return {
-    positions: new Float32Array([
-      cx - hx, cy - hy, cz - hz,  cx + hx, cy - hy, cz - hz,  cx + hx, cy + hy, cz - hz,  cx - hx, cy + hy, cz - hz,
-      cx - hx, cy - hy, cz + hz,  cx + hx, cy - hy, cz + hz,  cx + hx, cy + hy, cz + hz,  cx - hx, cy + hy, cz + hz,
-    ]),
-    indices: LINE_BOX_INDICES,
+    positions: new Float32Array(positions),
+    indices: new Uint32Array(indices),
+    min: [-radius, -halfHeight, -radius],
+    max: [radius, halfHeight, radius],
   };
 }
 
-function buildLineVB(eng, positions, color4) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vertexCount = positions.length / 3;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.COLOR, 1, AT.UBYTE4, 0, 0)
-    .normalized(VA.COLOR)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  const col = new Uint8Array(vertexCount * 4);
-  for (let i = 0; i < vertexCount; i++) {
-    col[i * 4] = color4[0]; col[i * 4 + 1] = color4[1]; col[i * 4 + 2] = color4[2]; col[i * 4 + 3] = color4[3];
+// ---- In-code GLB assembly ----
+function alignTo4(n) { return (n + 3) & ~3; }
+
+// Builds the full scene GLB: the cone mesh + ground + LINES wireframes. Triangle meshes carry
+// POSITION + NORMAL + TEXCOORD_0; LINES meshes carry only POSITION (the wireframes are unlit).
+function buildSceneGlb(coneSpecs, carrotImage, grassImage) {
+  const accessors = [];
+  const bufferViews = [];
+  const binChunks = [];
+  let binOffset = 0;
+
+  function addBufferView(typedArray, target) {
+    const padded = alignTo4(binOffset);
+    if (padded > binOffset) { binChunks.push(new Uint8Array(padded - binOffset)); binOffset = padded; }
+    const bytes = new Uint8Array(typedArray.buffer, typedArray.byteOffset, typedArray.byteLength);
+    const index = bufferViews.length;
+    const bv = { buffer: 0, byteOffset: binOffset, byteLength: bytes.byteLength };
+    if (target !== undefined) bv.target = target;
+    bufferViews.push(bv);
+    binChunks.push(bytes);
+    binOffset += bytes.byteLength;
+    return index;
   }
-  vb.setBufferAt(eng, 1, col);
-  return vb;
+
+  function addTriMesh(g) {
+    const out = {};
+    const posBV = addBufferView(g.positions, 34962);
+    out.POSITION = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const nrmBV = addBufferView(g.normals, 34962);
+    out.NORMAL = accessors.length;
+    accessors.push({ bufferView: nrmBV, componentType: 5126, count: g.normals.length / 3, type: 'VEC3' });
+    if (g.uvs) {
+      const uvBV = addBufferView(g.uvs, 34962);
+      out.TEXCOORD_0 = accessors.length;
+      accessors.push({ bufferView: uvBV, componentType: 5126, count: g.uvs.length / 2, type: 'VEC2' });
+    }
+    const idxBV = addBufferView(g.indices, 34963);
+    out.indices = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return out;
+  }
+  function addLineMesh(g) {
+    const posBV = addBufferView(g.positions, 34962);
+    const posAcc = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const idxBV = addBufferView(g.indices, 34963);
+    const idxAcc = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return { POSITION: posAcc, indices: idxAcc };
+  }
+
+  const meshes = [];
+  const materials = [];
+
+  // ---- PBR cone mesh (carrot texture, clamped) ----
+  const coneAccs = addTriMesh(buildConeGeometry(CONE_HALF_HEIGHT, CONE_RADIUS, CONE_SEGMENTS));
+  materials.push({
+    name: 'cone',
+    pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: CONE_ROUGHNESS },
+  });
+  meshes.push({ primitives: [{ attributes: { POSITION: coneAccs.POSITION, NORMAL: coneAccs.NORMAL, TEXCOORD_0: coneAccs.TEXCOORD_0 }, indices: coneAccs.indices, material: materials.length - 1 }] });
+  const coneMeshIndex = meshes.length - 1;
+
+  // ---- Ground PBR (grass quad on the top face of the ground collider) ----
+  const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  materials.push({
+    name: 'ground',
+    pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
+  });
+  meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
+  const groundMeshIndex = meshes.length - 1;
+
+  // ---- Unlit wireframe materials ----
+  const coneWireMatIndex = materials.length;
+  materials.push({ name: 'coneWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_DYNAMIC } });
+  const staticWireMatIndex = materials.length;
+  materials.push({ name: 'staticWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_STATIC } });
+
+  // ---- LINES cone wireframe (one shared outline) ----
+  const coneWireAccs = addLineMesh(buildLineCone(CONE_HALF_HEIGHT * WIREFRAME_OUTSET, CONE_RADIUS * WIREFRAME_OUTSET));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: coneWireAccs.POSITION }, indices: coneWireAccs.indices, material: coneWireMatIndex }] });
+  const coneWireMeshIndex = meshes.length - 1;
+
+  // ---- LINES static wireframes (ground + walls, size + position baked) ----
+  const staticDefs = [{ size: GROUND.size, pos: GROUND.pos }, ...WALLS];
+  const staticWireMeshIndices = staticDefs.map((d) => {
+    const hx = d.size[0] / 2 * WIREFRAME_OUTSET, hy = d.size[1] / 2 * WIREFRAME_OUTSET, hz = d.size[2] / 2 * WIREFRAME_OUTSET;
+    const accs = addLineMesh(buildLineBox(hx, hy, hz, d.pos[0], d.pos[1], d.pos[2]));
+    meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: accs.POSITION }, indices: accs.indices, material: staticWireMatIndex }] });
+    return meshes.length - 1;
+  });
+
+  // ---- Nodes ----
+  const nodes = [];
+  coneSpecs.forEach((c, i) => nodes.push({ name: 'cone' + i, mesh: coneMeshIndex, translation: c.position }));
+  nodes.push({ name: 'ground', mesh: groundMeshIndex });
+  coneSpecs.forEach((c, i) => nodes.push({ name: 'coneWireframe' + i, mesh: coneWireMeshIndex, translation: c.position }));
+  staticWireMeshIndices.forEach((mi, i) => nodes.push({ name: 'staticWireframe' + i, mesh: mi }));
+
+  // ---- Embedded images (carrot + grass). Sampler 0 clamps (cone), sampler 1 repeats (ground). ----
+  const imgs = [], texs = [];
+  [carrotImage, grassImage].forEach((im, i) => {
+    const bv = addBufferView(im.bytes, undefined);
+    imgs.push({ bufferView: bv, mimeType: im.mimeType });
+    texs.push({ sampler: i, source: i });
+  });
+
+  const gltf = {
+    asset: { version: '2.0', generator: 'filament-havok-cone' },
+    extensionsUsed: ['KHR_materials_unlit'],
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes, meshes, materials, accessors, bufferViews,
+    images: imgs,
+    samplers: [
+      { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 },
+      { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
+    ],
+    textures: texs,
+    buffers: [{ byteLength: binOffset }],
+  };
+
+  let jsonBytes = new TextEncoder().encode(JSON.stringify(gltf));
+  const jsonPad = alignTo4(jsonBytes.length) - jsonBytes.length;
+  if (jsonPad) {
+    const t = new Uint8Array(jsonBytes.length + jsonPad);
+    t.set(jsonBytes); t.fill(0x20, jsonBytes.length);
+    jsonBytes = t;
+  }
+
+  const binBuf = new Uint8Array(alignTo4(binOffset));
+  let o = 0;
+  for (const ch of binChunks) { binBuf.set(ch, o); o += ch.byteLength; }
+
+  const totalLen = 12 + 8 + jsonBytes.length + 8 + binBuf.length;
+  const glb = new Uint8Array(totalLen);
+  const dv = new DataView(glb.buffer);
+  let p = 0;
+  dv.setUint32(p, 0x46546C67, true); p += 4; // 'glTF'
+  dv.setUint32(p, 2, true); p += 4;
+  dv.setUint32(p, totalLen, true); p += 4;
+  dv.setUint32(p, jsonBytes.length, true); p += 4;
+  dv.setUint32(p, 0x4E4F534A, true); p += 4; // 'JSON'
+  glb.set(jsonBytes, p); p += jsonBytes.length;
+  dv.setUint32(p, binBuf.length, true); p += 4;
+  dv.setUint32(p, 0x004E4942, true); p += 4; // 'BIN\0'
+  glb.set(binBuf, p);
+  return glb;
 }
 
-function buildLineRenderable(vb, ib, matInstance, halfExtent) {
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.LINES, vb, ib)
-    .build(engine, entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-  return entity;
-}
-
-// ---- Physics ----
+// ---- Scene setup ----
 function createStaticBox(size, pos) {
   const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
   const b = HK.HP_Body_Create();
@@ -228,7 +371,7 @@ function randomDrop(half) {
   return [-half + Math.random() * (2 * half), 20 + Math.random() * 10, -half + Math.random() * (2 * half)];
 }
 
-function addCone(coneScene, vb, ib, matInstance, shapeId, pos, wireVB, wireIB, wireMatInstance) {
+function addConeBody(shapeId, entity, wireframeEntity, pos) {
   const cb = HK.HP_Body_Create();
   const bodyId = cb[1];
   HK.HP_Body_SetShape(bodyId, shapeId);
@@ -238,51 +381,36 @@ function addCone(coneScene, vb, ib, matInstance, shapeId, pos, wireVB, wireIB, w
   HK.HP_Body_SetPosition(bodyId, pos);
   HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, bodyId, false);
-
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [CONE_RADIUS, CONE_HALF_HEIGHT, CONE_RADIUS] })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, vb, ib)
-    .build(engine, entity);
-  coneScene.addEntity(entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-
-  const wireframeEntity = buildLineRenderable(wireVB, wireIB, wireMatInstance, [CONE_RADIUS, CONE_HALF_HEIGHT, CONE_RADIUS]);
-  coneScene.addEntity(wireframeEntity);
-
-  cones.push({ entity, wireframeEntity, bodyId, curPos: pos.slice(), curRot: [0, 0, 0, 1] });
+  cones.push({ entity, wireframeEntity, bodyId });
 }
 
+// Scratch buffers reused by stepAndSync so the per-frame transform updates don't allocate. They
+// are filled in from main() once gl-matrix is available.
 let tmpMat = null, tmpQuat = null, tmpVec = null;
 
 function stepAndSync() {
   checkResult(HK.HP_World_Step(worldId, FIXED_TIMESTEP), 'HP_World_Step');
   const tcm = engine.getTransformManager();
   tcm.openLocalTransformTransaction();
-  for (const c of cones) {
-    let pos = HK.HP_Body_GetPosition(c.bodyId)[1];
-    if (pos[1] < RESET_Y_THRESHOLD) {
-      HK.HP_Body_SetPosition(c.bodyId, randomDrop(5));
-      HK.HP_Body_SetLinearVelocity(c.bodyId, [0, 0, 0]);
-      HK.HP_Body_SetAngularVelocity(c.bodyId, [0, 0, 0]);
-      pos = HK.HP_Body_GetPosition(c.bodyId)[1];
+  for (const b of cones) {
+    let p = HK.HP_Body_GetPosition(b.bodyId)[1];
+    if (p[1] < RESET_Y_THRESHOLD) {
+      HK.HP_Body_SetPosition(b.bodyId, randomDrop(5));
+      HK.HP_Body_SetLinearVelocity(b.bodyId, [0, 0, 0]);
+      HK.HP_Body_SetAngularVelocity(b.bodyId, [0, 0, 0]);
+      p = HK.HP_Body_GetPosition(b.bodyId)[1];
     }
-    const r = HK.HP_Body_GetOrientation(c.bodyId)[1];
-    c.curPos[0] = pos[0]; c.curPos[1] = pos[1]; c.curPos[2] = pos[2];
-    c.curRot[0] = r[0]; c.curRot[1] = r[1]; c.curRot[2] = r[2]; c.curRot[3] = r[3];
+    const r = HK.HP_Body_GetOrientation(b.bodyId)[1];
     quat.set(tmpQuat, r[0], r[1], r[2], r[3]);
-    vec3.set(tmpVec, pos[0], pos[1], pos[2]);
+    vec3.set(tmpVec, p[0], p[1], p[2]);
     mat4.fromRotationTranslation(tmpMat, tmpQuat, tmpVec);
-    if (c.entity) {
-      const inst = tcm.getInstance(c.entity);
+    if (b.entity) {
+      const inst = tcm.getInstance(b.entity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
     }
-    if (c.wireframeEntity) {
-      const inst = tcm.getInstance(c.wireframeEntity);
+    if (b.wireframeEntity) {
+      const inst = tcm.getInstance(b.wireframeEntity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
     }
@@ -296,9 +424,9 @@ function setWireframeVisible(visible) {
   const hint = document.getElementById('hint');
   if (hint) hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
   if (!scene) return;
-  for (const c of cones) {
-    if (!c.wireframeEntity) continue;
-    if (visible) scene.addEntity(c.wireframeEntity); else scene.remove(c.wireframeEntity);
+  for (const b of cones) {
+    if (!b.wireframeEntity) continue;
+    if (visible) scene.addEntity(b.wireframeEntity); else scene.remove(b.wireframeEntity);
   }
   for (const e of staticWireframeEntities) {
     if (visible) scene.addEntity(e); else scene.remove(e);
@@ -312,9 +440,16 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+async function fetchBytes(url) {
+  return new Uint8Array(await (await fetch(url)).arrayBuffer());
+}
+
 // ---- Filament app ----
-Filament.init([FILAMAT_TEX_URL, FILAMAT_CUBE_URL, GRASS_URL, CARROT_URL], () => {
+Filament.init([IBL_URL], () => {
+  window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
+  window.LightType = Filament.LightManager$Type;
+  window.ToneMapping = Filament.ColorGrading$ToneMapping;
   main().catch(e => console.error(e));
 });
 
@@ -327,82 +462,83 @@ async function main() {
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  const texMat = engine.createMaterial(FILAMAT_TEX_URL);
-  const cubeMat = engine.createMaterial(FILAMAT_CUBE_URL);
-  const wireMatInstance = cubeMat.getDefaultInstance(); // shared by every wireframe renderable
+  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
+  const ibl = engine.createIblFromKtx1(IBL_URL);
+  ibl.setIntensity(50000);
+  scene.setIndirectLight(ibl);
 
-  // Cone material + geometry (one shared mesh + one material instance for all cones).
-  const coneInst = texMat.createInstance();
-  const clamp = new Filament.TextureSampler(Filament.MinFilter.LINEAR, Filament.MagFilter.LINEAR, Filament.WrapMode.CLAMP_TO_EDGE);
-  coneInst.setTextureParameter('texture', engine.createTextureFromJpeg(CARROT_URL, { nomips: true }), clamp);
-  const coneGeo = buildConeGeometry(CONE_HALF_HEIGHT, CONE_RADIUS, 20);
-  const coneVB = buildVB(engine, coneGeo.positions, coneGeo.uvs, coneGeo.positions.length / 3);
-  const coneIB = buildIB(engine, coneGeo.indices);
-
-  // One shared LINES cone (apex + ring) per-cone wireframe.
-  const coneWireGeo = buildConeLineGeometry(CONE_HALF_HEIGHT * WIREFRAME_OUTSET, CONE_RADIUS * WIREFRAME_OUTSET);
-  const coneWireVB = buildLineVB(engine, coneWireGeo.positions, COLOR_DYNAMIC);
-  const coneWireIB = buildIB(engine, coneWireGeo.indices);
-
-  // Grass ground (textured, unlit) — visible part of the ground.
-  const repeat = new Filament.TextureSampler(Filament.MinFilter.LINEAR, Filament.MagFilter.LINEAR, Filament.WrapMode.REPEAT);
-  const groundInst = texMat.createInstance();
-  groundInst.setTextureParameter('texture', engine.createTextureFromJpeg(GRASS_URL, { nomips: true }), repeat);
-  const planeGeo = makePlaneGeometry(GROUND.size[0], 16);
-  const groundVB = buildVB(engine, planeGeo.positions, planeGeo.uvs, 4);
-  const groundIB = buildIB(engine, planeGeo.indices);
+  const sun = Filament.EntityManager.get().create();
+  Filament.LightManager.Builder(LightType.SUN)
+    .color([0.98, 0.92, 0.89])
+    .intensity(50000.0)
+    .direction([0.5, -1.0, -0.6])
+    .castShadows(true)
+    .build(engine, sun);
+  scene.addEntity(sun);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
+  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);
+  // Explicit LINEAR color grading; the default path trips a "uniform buffer too small" GL error
+  // at feature level 1.
+  const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
+  view.setColorGrading(colorGrading);
   renderer.setClearOptions({ clearColor: [0.13, 0.14, 0.16, 1.0], clear: true });
 
+  // Physics world + static ground / walls (walls are wireframe-only).
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
-
-  // Ground collider + grass renderable; four wall colliders. Each static body also gets a LINES
-  // wireframe renderable (size + position baked into its VB so no transform sync is needed).
   createStaticBox(GROUND.size, GROUND.pos);
   for (const wd of WALLS) createStaticBox(wd.size, wd.pos);
 
-  const groundEntity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [GROUND.size[0] / 2, 0.1, GROUND.size[2] / 2] })
-    .material(0, groundInst)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, groundVB, groundIB)
-    .build(engine, groundEntity);
-  scene.addEntity(groundEntity);
-  {
-    const tcm = engine.getTransformManager();
-    const inst = tcm.getInstance(groundEntity);
-    tcm.setTransform(inst, mat4.fromTranslation(mat4.create(), vec3.fromValues(0, GROUND.pos[1] + GROUND.size[1] / 2, 0)));
-    inst.delete();
-    const rm = engine.getRenderableManager();
-    const ri = rm.getInstance(groundEntity);
-    if (ri) { rm.setCulling(ri, false); ri.delete(); }
-  }
-
-  // One static-wire renderable per static box (size + position baked).
-  for (const def of [{ size: GROUND.size, pos: GROUND.pos }, ...WALLS]) {
-    const hx = def.size[0] / 2 * WIREFRAME_OUTSET, hy = def.size[1] / 2 * WIREFRAME_OUTSET, hz = def.size[2] / 2 * WIREFRAME_OUTSET;
-    const g = buildLineBoxGeometry(hx, hy, hz, def.pos[0], def.pos[1], def.pos[2]);
-    const vb = buildLineVB(engine, g.positions, COLOR_STATIC);
-    const ib = buildIB(engine, g.indices);
-    const entity = buildLineRenderable(vb, ib, wireMatInstance, [hx, hy, hz]);
-    scene.addEntity(entity);
-    staticWireframeEntities.push(entity);
-  }
-
+  const coneSpecs = [];
+  for (let i = 0; i < CONE_COUNT; i++) coneSpecs.push({ position: randomDrop(3.5) });
   const coneShape = createConeShape();
-  for (let i = 0; i < CONE_COUNT; i++) {
-    addCone(scene, coneVB, coneIB, coneInst, coneShape, randomDrop(3.5), coneWireVB, coneWireIB, wireMatInstance);
+
+  const carrotImage = { bytes: await fetchBytes(CARROT_URL), mimeType: 'image/jpeg' };
+  const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
+  const glb = buildSceneGlb(coneSpecs, carrotImage, grassImage);
+  const assetLoader = engine.createAssetLoader();
+  asset = assetLoader.createAsset(glb);
+  await new Promise((resolve) => {
+    asset.loadResources(() => {
+      assetLoader.delete();
+      // Pop every renderable into the scene now so the W toggle can manage wireframes by name.
+      let e = asset.popRenderable();
+      while (e.getId() !== 0) { scene.addEntity(e); e = asset.popRenderable(); }
+      const rm = engine.getRenderableManager();
+      for (const ent of asset.getEntities()) {
+        const inst = rm.getInstance(ent);
+        if (inst) {
+          rm.setCastShadows(inst, true);
+          rm.setReceiveShadows(inst, true);
+          rm.setCulling(inst, false);
+          inst.delete();
+        }
+      }
+      resolve();
+    }, () => {}, '');
+  });
+
+  // Match each cone node to its Filament entity + wireframe entity, then create its Havok body.
+  for (let i = 0; i < coneSpecs.length; i++) {
+    const entity = asset.getEntitiesByName('cone' + i)[0] || null;
+    const wireframeEntity = asset.getEntitiesByName('coneWireframe' + i)[0] || null;
+    addConeBody(coneShape, entity, wireframeEntity, coneSpecs[i].position);
   }
+  // Static wireframes don't move, but we still want them in the toggle set.
+  for (let i = 0; i < 1 + WALLS.length; i++) {
+    const ent = asset.getEntitiesByName('staticWireframe' + i)[0];
+    if (ent) staticWireframeEntities.push(ent);
+  }
+  console.log('[Filament+Havok] cones ready:', cones.length, 'static wires:', staticWireframeEntities.length);
 
   const camTarget = [0, 2, 0];
   let camTheta  = 0.5;   // azimuth (rad)

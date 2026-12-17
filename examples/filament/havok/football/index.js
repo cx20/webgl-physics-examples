@@ -1,19 +1,24 @@
-// Filament + Havok — Falling Football sample.
+// Filament + Havok — Falling Football sample (PBR).
 //
-// 256 balls (a 16x16 bitmap picture) fall and pile up, simulated by Havok and rendered by Filament.
-// Each ball is a sphere textured with the football image tinted by its picture colour. The provided
-// texture.filamat can't multiply texture * colour, so a per-colour "tinted football" texture is
-// baked at load time on a canvas (football.png x colour) and bound to a material instance.
+// 256 balls (a 16x16 bitmap picture) fall and pile up, simulated by Havok and rendered by Filament
+// with lit, physically-based materials. Each ball is a sphere textured with the football image
+// tinted by its picture colour.
 //
-// Collider wireframes are rendered in the same Filament pass as LINES renderables using
-// `cube.filamat` (an unlit vertex-colour material) — no second canvas, no compositor stutter.
-// Press W to toggle them in / out of the scene.
+// The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one sphere
+// mesh per picture colour (football texture x baseColorFactor) referenced by 256 nodes, plus a
+// grass-textured ground quad. gltfio's own PBR materials are used, so the sample loads no
+// precompiled .filamat (a .filamat only works with the Filament version that compiled it). The
+// papermill IBL and a directional sun light the scene. Each ball node is matched to a Havok sphere
+// body and synced every frame.
 //
-// A compiled .filamat is tied to a Filament version, so this sample uses the matching `dev` build
-// (see index.html). Libraries are globals: Filament, HavokPhysics, gl-matrix.
+// Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
+// (orange = balls, green = ground), so they render in the same Filament pass — no second canvas.
+// Press W to toggle the wireframe entities in / out of the scene.
+//
+// Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
+// (vec3 / quat / mat4).
 
-const FILAMAT_TEX_URL = 'https://cx20.github.io/webgl-test/examples/filament/texture/texture.filamat';
-const FILAMAT_CUBE_URL = 'https://cx20.github.io/webgl-test/examples/filament/cube/cube.filamat';
+const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const FOOTBALL_URL = '../../../../assets/textures/football.png';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
@@ -53,21 +58,31 @@ const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const BALL_SIZE = 1;
 const BALL_RADIUS = BALL_SIZE / 2;
+const BALL_ROUGHNESS = 0.8;
+const SPHERE_SEGMENTS = 20;
+const SPHERE_RINGS = 14;
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [40, 0.4, 40], pos: [0, 0, 0] };
-const WIREFRAME_OUTSET = 1.005;
+const GROUND_TILES = 16;
+const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the textured surfaces
 
-const COLOR_DYNAMIC = [255, 128, 51, 255];
-const COLOR_STATIC = [51, 255, 102, 255];
+const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = ball colliders
+const COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];  // green  = ground
 
 let HK = null;
 let worldId = null;
 
 let engine = null;
 let scene = null;
+let asset = null;
 let showWireframe = true;
-const balls = [];                    // { entity, wireframeEntity, bodyId, curPos, curRot }
-const staticWireframeEntities = [];
+const balls = [];                    // { entity, wireframeEntity, bodyId }
+const staticWireframeEntities = [];  // ground
+
+// glTF baseColorFactor is linear; the picture colours are sRGB.
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
 
 // ---- Havok helpers ----
 function enumToNumber(value) {
@@ -86,98 +101,71 @@ function checkResult(result, label) {
   console.warn('[Havok] ' + label + ' returned:', result);
 }
 
-// ---- Geometry ----
-function makeSphereGeometry(segments, rings) {
-  const pos = [], uv = [], idx = [];
+// ---- Geometry (triangle meshes) ----
+// UV-sphere of the given radius. Normals = unit position (needed for lighting); triangles are
+// counter-clockwise seen from outside.
+function buildSphereGeometry(radius, segments, rings) {
+  const positions = [], normals = [], uvs = [], indices = [];
   for (let y = 0; y <= rings; y++) {
     const v = y / rings, theta = v * Math.PI, st = Math.sin(theta), ct = Math.cos(theta);
     for (let x = 0; x <= segments; x++) {
       const u = x / segments, phi = u * 2 * Math.PI;
-      pos.push(st * Math.cos(phi), ct, st * Math.sin(phi));
-      uv.push(u, v);
+      const nx = st * Math.cos(phi), ny = ct, nz = st * Math.sin(phi);
+      positions.push(nx * radius, ny * radius, nz * radius);
+      normals.push(nx, ny, nz);
+      uvs.push(u, v);
     }
   }
   for (let y = 0; y < rings; y++) {
     for (let x = 0; x < segments; x++) {
       const a = y * (segments + 1) + x, b = a + segments + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
     }
   }
-  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint16Array(idx) };
-}
-
-function makePlaneGeometry(size, tiles) {
-  const h = size / 2;
   return {
-    positions: new Float32Array([-h, 0, -h, h, 0, -h, h, 0, h, -h, 0, h]),
-    uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint32Array(indices),
+    min: [-radius, -radius, -radius],
+    max: [radius, radius, radius],
   };
 }
 
-function buildVB(eng, positions, uvs, vertexCount) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.UV0, 1, AT.FLOAT2, 0, 0)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  vb.setBufferAt(eng, 1, uvs);
-  return vb;
+// Horizontal quad at height y, facing up (+Y), with the texture repeated 'tiles' times.
+function buildQuadGeometry(halfX, halfZ, y, tiles) {
+  return {
+    positions: new Float32Array([-halfX, y, halfZ, halfX, y, halfZ, halfX, y, -halfZ, -halfX, y, -halfZ]),
+    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    uvs: new Float32Array([0, tiles, tiles, tiles, tiles, 0, 0, 0]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    min: [-halfX, y, -halfZ],
+    max: [halfX, y, halfZ],
+  };
 }
 
-function buildIB(eng, indices) {
-  const ib = Filament.IndexBuffer.Builder()
-    .indexCount(indices.length)
-    .bufferType(Filament.IndexBuffer$IndexType.USHORT)
-    .build(eng);
-  ib.setBuffer(eng, indices);
-  return ib;
-}
-
-function tintedFootballTexture(eng, img, rgb) {
-  const cv = document.createElement('canvas');
-  cv.width = img.naturalWidth || img.width;
-  cv.height = img.naturalHeight || img.height;
-  const ctx = cv.getContext('2d');
-  ctx.drawImage(img, 0, 0);
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(img, 0, 0);
-  ctx.globalCompositeOperation = 'source-over';
-  const b64 = cv.toDataURL('image/png').split(',')[1];
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return eng.createTextureFromPng(bytes, { nomips: true });
-}
-
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = url;
-  });
-}
-
-// ---- LINES wireframes (cube.filamat: POSITION + COLOR per vertex) ----
-const LINE_BOX_INDICES = new Uint16Array([
+// ---- Geometry (LINES wireframes) ----
+// 12 edges of an axis-aligned box, as line-segment index pairs over the 8 corners.
+const LINE_BOX_INDICES = new Uint32Array([
   0, 1, 1, 2, 2, 3, 3, 0,
   4, 5, 5, 6, 6, 7, 7, 4,
   0, 4, 1, 5, 2, 6, 3, 7,
 ]);
-function buildLineBoxPositions(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
-  return new Float32Array([
+function buildLineBox(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
+  const positions = new Float32Array([
     cx - hx, cy - hy, cz - hz,  cx + hx, cy - hy, cz - hz,  cx + hx, cy + hy, cz - hz,  cx - hx, cy + hy, cz - hz,
     cx - hx, cy - hy, cz + hz,  cx + hx, cy - hy, cz + hz,  cx + hx, cy + hy, cz + hz,  cx - hx, cy + hy, cz + hz,
   ]);
+  return {
+    positions,
+    indices: LINE_BOX_INDICES,
+    min: [cx - hx, cy - hy, cz - hz],
+    max: [cx + hx, cy + hy, cz + hz],
+  };
 }
 
-function buildSphereLineGeometry(radius, segments = 16) {
+// Three great circles (XY / XZ / YZ planes), each 'segments' line segments.
+function buildLineSphere(radius, segments = 16) {
   const positions = [];
   for (let plane = 0; plane < 3; plane++) {
     for (let i = 0; i < segments; i++) {
@@ -190,44 +178,181 @@ function buildSphereLineGeometry(radius, segments = 16) {
     }
   }
   const positionArr = new Float32Array(positions);
-  const indices = new Uint16Array(positionArr.length / 3);
+  const indices = new Uint32Array(positionArr.length / 3);
   for (let i = 0; i < indices.length; i++) indices[i] = i;
-  return { positions: positionArr, indices };
+  return {
+    positions: positionArr,
+    indices,
+    min: [-radius, -radius, -radius],
+    max: [radius, radius, radius],
+  };
 }
 
-function buildLineVB(eng, positions, color4) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vertexCount = positions.length / 3;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.COLOR, 1, AT.UBYTE4, 0, 0)
-    .normalized(VA.COLOR)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  const col = new Uint8Array(vertexCount * 4);
-  for (let i = 0; i < vertexCount; i++) {
-    col[i * 4] = color4[0]; col[i * 4 + 1] = color4[1]; col[i * 4 + 2] = color4[2]; col[i * 4 + 3] = color4[3];
+// ---- In-code GLB assembly ----
+function alignTo4(n) { return (n + 3) & ~3; }
+
+// Builds the full scene GLB: one football mesh per picture colour + ground + LINES wireframes.
+// Triangle meshes carry POSITION + NORMAL + TEXCOORD_0; LINES meshes carry only POSITION (the
+// wireframes are unlit, no UVs needed).
+function buildSceneGlb(ballSpecs, footballImage, grassImage) {
+  const accessors = [];
+  const bufferViews = [];
+  const binChunks = [];
+  let binOffset = 0;
+
+  function addBufferView(typedArray, target) {
+    const padded = alignTo4(binOffset);
+    if (padded > binOffset) { binChunks.push(new Uint8Array(padded - binOffset)); binOffset = padded; }
+    const bytes = new Uint8Array(typedArray.buffer, typedArray.byteOffset, typedArray.byteLength);
+    const index = bufferViews.length;
+    const bv = { buffer: 0, byteOffset: binOffset, byteLength: bytes.byteLength };
+    if (target !== undefined) bv.target = target;
+    bufferViews.push(bv);
+    binChunks.push(bytes);
+    binOffset += bytes.byteLength;
+    return index;
   }
-  vb.setBufferAt(eng, 1, col);
-  return vb;
+
+  function addTriMesh(g) {
+    const out = {};
+    const posBV = addBufferView(g.positions, 34962);
+    out.POSITION = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const nrmBV = addBufferView(g.normals, 34962);
+    out.NORMAL = accessors.length;
+    accessors.push({ bufferView: nrmBV, componentType: 5126, count: g.normals.length / 3, type: 'VEC3' });
+    if (g.uvs) {
+      const uvBV = addBufferView(g.uvs, 34962);
+      out.TEXCOORD_0 = accessors.length;
+      accessors.push({ bufferView: uvBV, componentType: 5126, count: g.uvs.length / 2, type: 'VEC2' });
+    }
+    const idxBV = addBufferView(g.indices, 34963);
+    out.indices = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return out;
+  }
+  function addLineMesh(g) {
+    const posBV = addBufferView(g.positions, 34962);
+    const posAcc = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const idxBV = addBufferView(g.indices, 34963);
+    const idxAcc = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return { POSITION: posAcc, indices: idxAcc };
+  }
+
+  const meshes = [];
+  const materials = [];
+
+  // ---- PBR ball meshes: the same accessors, one material (= tint colour) per mesh. glTF
+  // multiplies baseColorTexture by baseColorFactor, which is exactly the tinted football. ----
+  const ballAccs = addTriMesh(buildSphereGeometry(BALL_RADIUS, SPHERE_SEGMENTS, SPHERE_RINGS));
+  const ballMeshIndexByKey = {};
+  for (const [key, rgb] of Object.entries(colorHash)) {
+    materials.push({
+      name: 'ball_' + key,
+      pbrMetallicRoughness: {
+        baseColorTexture: { index: 0 },
+        baseColorFactor: [srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]), 1.0],
+        metallicFactor: 0.0, roughnessFactor: BALL_ROUGHNESS,
+      },
+    });
+    meshes.push({ primitives: [{ attributes: { POSITION: ballAccs.POSITION, NORMAL: ballAccs.NORMAL, TEXCOORD_0: ballAccs.TEXCOORD_0 }, indices: ballAccs.indices, material: materials.length - 1 }] });
+    ballMeshIndexByKey[key] = meshes.length - 1;
+  }
+
+  // ---- Ground PBR (grass quad on the top face of the ground collider) ----
+  const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  materials.push({
+    name: 'ground',
+    pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
+  });
+  meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
+  const groundMeshIndex = meshes.length - 1;
+
+  // ---- Unlit wireframe materials ----
+  const ballWireMatIndex = materials.length;
+  materials.push({ name: 'ballWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_DYNAMIC } });
+  const staticWireMatIndex = materials.length;
+  materials.push({ name: 'staticWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_STATIC } });
+
+  // ---- LINES wireframes: one shared ball outline, one ground outline (size + position baked) ----
+  const ballWireAccs = addLineMesh(buildLineSphere(BALL_RADIUS * WIREFRAME_OUTSET));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: ballWireAccs.POSITION }, indices: ballWireAccs.indices, material: ballWireMatIndex }] });
+  const ballWireMeshIndex = meshes.length - 1;
+
+  const ghx = GROUND.size[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND.size[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND.size[2] / 2 * WIREFRAME_OUTSET;
+  const groundWireAccs = addLineMesh(buildLineBox(ghx, ghy, ghz, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: groundWireAccs.POSITION }, indices: groundWireAccs.indices, material: staticWireMatIndex }] });
+  const groundWireMeshIndex = meshes.length - 1;
+
+  // ---- Nodes ----
+  const nodes = [];
+  ballSpecs.forEach((b, i) => nodes.push({ name: 'ball' + i, mesh: ballMeshIndexByKey[b.colorKey], translation: b.position }));
+  nodes.push({ name: 'ground', mesh: groundMeshIndex });
+  ballSpecs.forEach((b, i) => nodes.push({ name: 'ballWireframe' + i, mesh: ballWireMeshIndex, translation: b.position }));
+  nodes.push({ name: 'staticWireframe0', mesh: groundWireMeshIndex });
+
+  // ---- Embedded images (football + grass) ----
+  const imgs = [], texs = [];
+  [footballImage, grassImage].forEach((im, i) => {
+    const bv = addBufferView(im.bytes, undefined);
+    imgs.push({ bufferView: bv, mimeType: im.mimeType });
+    texs.push({ sampler: 0, source: i });
+  });
+
+  const gltf = {
+    asset: { version: '2.0', generator: 'filament-havok-football' },
+    extensionsUsed: ['KHR_materials_unlit'],
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes, meshes, materials, accessors, bufferViews,
+    images: imgs,
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    textures: texs,
+    buffers: [{ byteLength: binOffset }],
+  };
+
+  let jsonBytes = new TextEncoder().encode(JSON.stringify(gltf));
+  const jsonPad = alignTo4(jsonBytes.length) - jsonBytes.length;
+  if (jsonPad) {
+    const t = new Uint8Array(jsonBytes.length + jsonPad);
+    t.set(jsonBytes); t.fill(0x20, jsonBytes.length);
+    jsonBytes = t;
+  }
+
+  const binBuf = new Uint8Array(alignTo4(binOffset));
+  let o = 0;
+  for (const ch of binChunks) { binBuf.set(ch, o); o += ch.byteLength; }
+
+  const totalLen = 12 + 8 + jsonBytes.length + 8 + binBuf.length;
+  const glb = new Uint8Array(totalLen);
+  const dv = new DataView(glb.buffer);
+  let p = 0;
+  dv.setUint32(p, 0x46546C67, true); p += 4; // 'glTF'
+  dv.setUint32(p, 2, true); p += 4;
+  dv.setUint32(p, totalLen, true); p += 4;
+  dv.setUint32(p, jsonBytes.length, true); p += 4;
+  dv.setUint32(p, 0x4E4F534A, true); p += 4; // 'JSON'
+  glb.set(jsonBytes, p); p += jsonBytes.length;
+  dv.setUint32(p, binBuf.length, true); p += 4;
+  dv.setUint32(p, 0x004E4942, true); p += 4; // 'BIN\0'
+  glb.set(binBuf, p);
+  return glb;
 }
 
-function buildLineRenderable(vb, ib, matInstance, halfExtent) {
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.LINES, vb, ib)
-    .build(engine, entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-  return entity;
+// ---- Scene setup ----
+function createStaticBox(size, pos) {
+  const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  const b = HK.HP_Body_Create();
+  HK.HP_Body_SetShape(b[1], s[1]);
+  HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
+  HK.HP_Body_SetPosition(b[1], pos);
+  HK.HP_Body_SetOrientation(b[1], IDENTITY_QUATERNION);
+  HK.HP_World_AddBody(worldId, b[1], false);
 }
 
-// ---- Body creation (PBR + wireframe) ----
-function addBall(ballScene, vb, ib, matInstance, shapeId, pos, wireVB, wireIB, wireMatInstance) {
+function addBallBody(shapeId, entity, wireframeEntity, pos) {
   const cb = HK.HP_Body_Create();
   const bodyId = cb[1];
   HK.HP_Body_SetShape(bodyId, shapeId);
@@ -237,29 +362,16 @@ function addBall(ballScene, vb, ib, matInstance, shapeId, pos, wireVB, wireIB, w
   HK.HP_Body_SetPosition(bodyId, pos);
   HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, bodyId, false);
-
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS] })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, vb, ib)
-    .build(engine, entity);
-  ballScene.addEntity(entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-
-  const wireframeEntity = buildLineRenderable(wireVB, wireIB, wireMatInstance, [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS]);
-  ballScene.addEntity(wireframeEntity);
-
-  balls.push({ entity, wireframeEntity, bodyId, curPos: pos.slice(), curRot: [0, 0, 0, 1] });
+  balls.push({ entity, wireframeEntity, bodyId });
 }
 
 function randomRespawn() {
   return [-5 + Math.random() * 10, 20 + Math.random() * 10, -5 + Math.random() * 10];
 }
 
-let tmpMat = null, tmpQuat = null, tmpVec = null, tmpScale = null;
+// Scratch buffers reused by stepAndSync so the per-frame transform updates don't allocate. They
+// are filled in from main() once gl-matrix is available.
+let tmpMat = null, tmpQuat = null, tmpVec = null;
 
 function stepAndSync() {
   checkResult(HK.HP_World_Step(worldId, FIXED_TIMESTEP), 'HP_World_Step');
@@ -274,19 +386,15 @@ function stepAndSync() {
       p = HK.HP_Body_GetPosition(b.bodyId)[1];
     }
     const r = HK.HP_Body_GetOrientation(b.bodyId)[1];
-    b.curPos[0] = p[0]; b.curPos[1] = p[1]; b.curPos[2] = p[2];
-    b.curRot[0] = r[0]; b.curRot[1] = r[1]; b.curRot[2] = r[2]; b.curRot[3] = r[3];
     quat.set(tmpQuat, r[0], r[1], r[2], r[3]);
     vec3.set(tmpVec, p[0], p[1], p[2]);
-    vec3.set(tmpScale, BALL_RADIUS, BALL_RADIUS, BALL_RADIUS);
-    mat4.fromRotationTranslationScale(tmpMat, tmpQuat, tmpVec, tmpScale);
+    mat4.fromRotationTranslation(tmpMat, tmpQuat, tmpVec);
     if (b.entity) {
       const inst = tcm.getInstance(b.entity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
     }
     if (b.wireframeEntity) {
-      // Sphere wire is a unit sphere too, so the same scaled transform applies.
       const inst = tcm.getInstance(b.wireframeEntity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
@@ -295,7 +403,7 @@ function stepAndSync() {
   tcm.commitLocalTransformTransaction();
 }
 
-// ---- W-key wireframe toggle ----
+// ---- W-key wireframe toggle (adds / removes the wireframe entities from the scene) ----
 function setWireframeVisible(visible) {
   showWireframe = visible;
   const hint = document.getElementById('hint');
@@ -317,9 +425,16 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+async function fetchBytes(url) {
+  return new Uint8Array(await (await fetch(url)).arrayBuffer());
+}
+
 // ---- Filament app ----
-Filament.init([FILAMAT_TEX_URL, FILAMAT_CUBE_URL, GRASS_URL], () => {
+Filament.init([IBL_URL], () => {
+  window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
+  window.LightType = Filament.LightManager$Type;
+  window.ToneMapping = Filament.ColorGrading$ToneMapping;
   main().catch(e => console.error(e));
 });
 
@@ -327,104 +442,100 @@ async function main() {
   tmpMat = mat4.create();
   tmpQuat = quat.create();
   tmpVec = vec3.create();
-  tmpScale = vec3.create();
 
   const canvas = document.getElementsByTagName('canvas')[0];
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  const texMat = engine.createMaterial(FILAMAT_TEX_URL);
-  const cubeMat = engine.createMaterial(FILAMAT_CUBE_URL);
-  const wireMatInstance = cubeMat.getDefaultInstance();
-  const linear = new Filament.TextureSampler(Filament.MinFilter.LINEAR, Filament.MagFilter.LINEAR, Filament.WrapMode.REPEAT);
+  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
+  const ibl = engine.createIblFromKtx1(IBL_URL);
+  ibl.setIntensity(50000);
+  scene.setIndirectLight(ibl);
 
-  // Unit sphere wireframe shared by all balls (radius=outset; per-body scale = BALL_RADIUS).
-  const sphereWireGeo = buildSphereLineGeometry(WIREFRAME_OUTSET);
-  const sphereWireVB = buildLineVB(engine, sphereWireGeo.positions, COLOR_DYNAMIC);
-  const sphereWireIB = buildIB(engine, sphereWireGeo.indices);
-
-  // Per-colour football material instances (football.png x colour).
-  const footballImg = await loadImage(FOOTBALL_URL);
-  const ballInstByKey = {};
-  for (const [key, rgb] of Object.entries(colorHash)) {
-    const inst = texMat.createInstance();
-    inst.setTextureParameter('texture', tintedFootballTexture(engine, footballImg, rgb), linear);
-    ballInstByKey[key] = inst;
-  }
-
-  // Grass ground
-  const groundInst = texMat.createInstance();
-  groundInst.setTextureParameter('texture', engine.createTextureFromJpeg(GRASS_URL, { nomips: true }), linear);
-  const planeGeo = makePlaneGeometry(GROUND.size[0], 16);
-  const groundVB = buildVB(engine, planeGeo.positions, planeGeo.uvs, 4);
-  const groundIB = buildIB(engine, planeGeo.indices);
-
-  const sphereGeo = makeSphereGeometry(20, 14);
-  const sphereVB = buildVB(engine, sphereGeo.positions, sphereGeo.uvs, sphereGeo.positions.length / 3);
-  const sphereIB = buildIB(engine, sphereGeo.indices);
+  const sun = Filament.EntityManager.get().create();
+  Filament.LightManager.Builder(LightType.SUN)
+    .color([0.98, 0.92, 0.89])
+    .intensity(50000.0)
+    .direction([0.5, -1.0, -0.6])
+    .castShadows(true)
+    .build(engine, sun);
+  scene.addEntity(sun);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
+  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);
+  // Explicit LINEAR color grading; the default path trips a "uniform buffer too small" GL error
+  // at feature level 1.
+  const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
+  view.setColorGrading(colorGrading);
   renderer.setClearOptions({ clearColor: [0.1, 0.1, 0.15, 1.0], clear: true });
 
+  // Physics world + static ground.
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
-
-  // Ground collider (static box) + grass renderable on top.
-  const gs = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, GROUND.size);
-  const gb = HK.HP_Body_Create();
-  HK.HP_Body_SetShape(gb[1], gs[1]);
-  HK.HP_Body_SetMotionType(gb[1], HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(gb[1], GROUND.pos);
-  HK.HP_Body_SetOrientation(gb[1], IDENTITY_QUATERNION);
-  HK.HP_World_AddBody(worldId, gb[1], false);
-
-  const groundEntity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [GROUND.size[0] / 2, 0.1, GROUND.size[2] / 2] })
-    .material(0, groundInst)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, groundVB, groundIB)
-    .build(engine, groundEntity);
-  scene.addEntity(groundEntity);
-  {
-    const tcm = engine.getTransformManager();
-    const inst = tcm.getInstance(groundEntity);
-    tcm.setTransform(inst, mat4.fromTranslation(mat4.create(), vec3.fromValues(0, GROUND.pos[1] + GROUND.size[1] / 2, 0)));
-    inst.delete();
-    const rm = engine.getRenderableManager();
-    const ri = rm.getInstance(groundEntity);
-    if (ri) { rm.setCulling(ri, false); ri.delete(); }
-  }
-
-  // Ground LINES wireframe (size + position baked).
-  {
-    const ghx = GROUND.size[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND.size[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND.size[2] / 2 * WIREFRAME_OUTSET;
-    const vb = buildLineVB(engine, buildLineBoxPositions(ghx, ghy, ghz, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]), COLOR_STATIC);
-    const ib = buildIB(engine, LINE_BOX_INDICES);
-    const entity = buildLineRenderable(vb, ib, wireMatInstance, [ghx, ghy, ghz]);
-    scene.addEntity(entity);
-    staticWireframeEntities.push(entity);
-  }
-
-  const ballShape = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS)[1];
+  createStaticBox(GROUND.size, GROUND.pos);
 
   // 16x16 balls forming the picture.
+  const ballSpecs = [];
   for (let x = 0; x < 16; x++) {
     for (let y = 0; y < 16; y++) {
-      const colorKey = dataSet[y * 16 + x];
-      const px = -10 + x * BALL_SIZE * 1.5 + Math.random() * 0.1;
-      const py = (15 - y) * BALL_SIZE * 1.2 + 2 + Math.random() * 0.1;
-      const pz = Math.random() * 0.1;
-      addBall(scene, sphereVB, sphereIB, ballInstByKey[colorKey] || ballInstByKey['無'], ballShape, [px, py, pz], sphereWireVB, sphereWireIB, wireMatInstance);
+      const key = dataSet[y * 16 + x];
+      ballSpecs.push({
+        colorKey: colorHash[key] ? key : '無',
+        position: [
+          -10 + x * BALL_SIZE * 1.5 + Math.random() * 0.1,
+          (15 - y) * BALL_SIZE * 1.2 + 2 + Math.random() * 0.1,
+          Math.random() * 0.1,
+        ],
+      });
     }
   }
+  const ballShape = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS)[1];
+
+  const footballImage = { bytes: await fetchBytes(FOOTBALL_URL), mimeType: 'image/png' };
+  const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
+  const glb = buildSceneGlb(ballSpecs, footballImage, grassImage);
+  const assetLoader = engine.createAssetLoader();
+  asset = assetLoader.createAsset(glb);
+  await new Promise((resolve) => {
+    asset.loadResources(() => {
+      assetLoader.delete();
+      // Pop every renderable into the scene now so the W toggle can manage wireframes by name.
+      let e = asset.popRenderable();
+      while (e.getId() !== 0) { scene.addEntity(e); e = asset.popRenderable(); }
+      const rm = engine.getRenderableManager();
+      for (const ent of asset.getEntities()) {
+        const inst = rm.getInstance(ent);
+        if (inst) {
+          rm.setCastShadows(inst, true);
+          rm.setReceiveShadows(inst, true);
+          rm.setCulling(inst, false);
+          inst.delete();
+        }
+      }
+      resolve();
+    }, () => {}, '');
+  });
+
+  // Match each ball node to its Filament entity + wireframe entity, then create its Havok body.
+  for (let i = 0; i < ballSpecs.length; i++) {
+    const entity = asset.getEntitiesByName('ball' + i)[0] || null;
+    const wireframeEntity = asset.getEntitiesByName('ballWireframe' + i)[0] || null;
+    addBallBody(ballShape, entity, wireframeEntity, ballSpecs[i].position);
+  }
+  // Static wireframes don't move, but we still want them in the toggle set.
+  for (let i = 0; i < 1; i++) {
+    const ent = asset.getEntitiesByName('staticWireframe' + i)[0];
+    if (ent) staticWireframeEntities.push(ent);
+  }
+  console.log('[Filament+Havok] balls ready:', balls.length, 'static wires:', staticWireframeEntities.length);
 
   const camTarget = [0, 4, 0];
   let camTheta  = 0.5;   // azimuth (rad)

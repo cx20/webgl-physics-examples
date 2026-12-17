@@ -165,6 +165,8 @@ variable — it keeps stacking stable and makes samples reproducible.
     'WebGL2')` and rendered nothing until it was changed to
     `Rn.Engine.init({ backend: Rn.RenderBackend.WebGL2, canvas })` (`dev` holds v0.28.2 as of
     2026-12-11).
+    It also happened with Filament v1.82.0 (2026-12-17): four `filament/havok` samples loaded
+    precompiled `.filamat` materials built for v1.81.0 and rendered nothing — see §5.3.
 - **Babylon.js factory functions are not constructors.** `new BABYLON.Mesh.CreateBox(...)` throws
   `is not a constructor` on current Babylon.js; call `BABYLON.MeshBuilder.CreateBox(name, {size}, scene)`
   without `new`.
@@ -520,6 +522,23 @@ differs, so the WGSL vertex shader emits `vec4(clip.x, -clip.y, clip.z, clip.w)`
   `popRenderable`, colour grading, and the node→entity map. (See
   `reference_filament_havok_gltf_physics`.) Static geometry is often a flat **quad** for the floor
   while the physics body is a thin **box** — keep their top surfaces aligned.
+- **Filament: do not load a precompiled `.filamat`.** A compiled material carries a material
+  version (the `MAT_VERS` chunk at the start of the file) that must equal the `MATERIAL_VERSION`
+  of the Filament build that loads it, and that number follows the release (76 in v1.76.0, 81 in
+  v1.81.x, 82 in v1.82.0). On a mismatch `engine.createMaterial()` throws a C++ exception:
+  the console shows only a bare number (the exception pointer) from `main().catch()`, the canvas
+  stays at 300x150 and nothing is drawn. Because the samples follow gltf-test's `dev` build
+  (§2.2), a hosted `.filamat` breaks on every Filament bump until it is recompiled with the
+  matching `matc`. No `filament/havok` sample loads one: the primitive scenes emit an **in-code
+  glTF (GLB)** and load it through gltfio, whose materials ship inside the Filament build itself —
+  solid colours are `baseColorFactor` (linear — convert the sRGB values), tinted textures are
+  `baseColorTexture` x `baseColorFactor`, and collider wireframes are `mode: 1` (LINES)
+  primitives with `KHR_materials_unlit`.
+- **Filament: wind triangles counter-clockwise seen from outside.** gltfio culls back faces, and
+  for a `doubleSided` material Filament flips the normal of a back-facing fragment. A ground quad
+  wound the wrong way with `doubleSided: true` is therefore shaded as if seen from below (dark, no
+  sun, no shadows), and a sphere wound the wrong way shows its far inside surface. Check each
+  mesh: `cross(p1 - p0, p2 - p0)` must point the same way as the vertex normals.
 - **Rhodonite**: entity names carry a `_(NN)` suffix and the `gltfNodeIndex` is unreliable; the
   Havok constraint/trigger API and the wireframe overlay have their own patterns. (See
   `reference_rhodonite_havok_gltf_physics`.)

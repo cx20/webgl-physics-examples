@@ -1,19 +1,23 @@
-// Filament + Havok — Domino sample.
+// Filament + Havok — Domino sample (PBR).
 //
 // A 16x16 grid of coloured dominoes (a bitmap picture) is knocked over by a row of balls,
-// simulated by Havok and rendered by Filament. Geometry (cube + sphere) and materials are built
-// by hand in Filament: the compiled `texture.filamat` (unlit textured material) is reused with a
-// tiny 1x1 solid-colour texture per domino colour, so every domino samples a flat colour.
+// simulated by Havok and rendered by Filament with lit, physically-based materials.
 //
-// Collider wireframes are rendered in the same Filament pass as LINES renderables using
-// `cube.filamat` (an unlit vertex-colour material) — no second canvas, no compositor stutter.
-// Press W to toggle them in / out of the scene.
+// The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one domino
+// mesh per picture colour (the colour is the material's baseColorFactor) referenced by 256 nodes,
+// a football-textured sphere for the 16 balls, and a grass-textured ground quad. gltfio's own PBR
+// materials are used, so the sample loads no precompiled .filamat (a .filamat only works with the
+// Filament version that compiled it). The papermill IBL and a directional sun light the scene.
+// Each node is matched to a Havok body and synced every frame.
 //
-// A compiled .filamat is tied to a Filament version, so this sample uses the matching `dev` build
-// (see index.html). Libraries are globals: Filament, HavokPhysics, gl-matrix.
+// Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
+// (orange = dominoes + balls, green = ground), so they render in the same Filament pass — no
+// second canvas. Press W to toggle the wireframe entities in / out of the scene.
+//
+// Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
+// (vec3 / quat / mat4).
 
-const FILAMAT_CUBE_URL = 'https://cx20.github.io/webgl-test/examples/filament/cube/cube.filamat';
-const FILAMAT_TEX_URL = 'https://cx20.github.io/webgl-test/examples/filament/texture/texture.filamat';
+const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const FOOTBALL_URL = '../../../../assets/textures/football.png';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
@@ -54,21 +58,32 @@ const BOX_SIZE = 2;
 const DOMINO_W = BOX_SIZE * 0.15;
 const DOMINO_H = BOX_SIZE * 1.5;
 const DOMINO_D = BOX_SIZE * 1.0;
+const DOMINO_ROUGHNESS = 0.6;
 const BALL_RADIUS = BOX_SIZE / 2;
+const BALL_ROUGHNESS = 0.8;
+const SPHERE_SEGMENTS = 20;
+const SPHERE_RINGS = 14;
 const GROUND = { size: [100, 0.2, 100], pos: [0, 0, 0] };
-const WIREFRAME_OUTSET = 1.005;
+const GROUND_TILES = 20;
+const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the surfaces
 
-const COLOR_DYNAMIC = [255, 128, 51, 255];
-const COLOR_STATIC = [51, 255, 102, 255];
+const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = domino + ball colliders
+const COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];  // green  = ground
 
 let HK = null;
 let worldId = null;
 
 let engine = null;
 let scene = null;
+let asset = null;
 let showWireframe = true;
-const bodies = []; // { entity, wireframeEntity, bodyId, scale, kind, curPos, curRot }
-const staticWireframeEntities = [];
+const bodies = [];                   // { entity, wireframeEntity, bodyId }
+const staticWireframeEntities = [];  // ground
+
+// glTF baseColorFactor is linear; the picture colours are sRGB.
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
 
 // ---- Havok helpers ----
 function enumToNumber(value) {
@@ -87,99 +102,98 @@ function checkResult(result, label) {
   console.warn('[Havok] ' + label + ' returned:', result);
 }
 
-// ---- Geometry ----
-const CUBE_POSITIONS = new Float32Array([
-  -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
-  -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5,
-  0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5,
-  -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, -0.5, -0.5, -0.5,
-  0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, -0.5, -0.5,
-  -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, -0.5, -0.5, -0.5,
-]);
-const CUBE_INDICES = new Uint16Array([
-  0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11,
-  12, 13, 14, 12, 14, 15, 16, 17, 18, 16, 18, 19, 20, 21, 22, 20, 22, 23,
-]);
+// ---- Geometry (triangle meshes) ----
+// Box of the given full size, 24 vertices so every face has its own flat normal. Each face lists
+// its corners counter-clockwise seen from outside, so back-face culling keeps the outside.
+function buildBoxGeometry(sx, sy, sz) {
+  const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+  const faces = [
+    { n: [0, 0, 1],  c: [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]] },
+    { n: [0, 0, -1], c: [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]] },
+    { n: [0, 1, 0],  c: [[-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [-hx, hy, -hz]] },
+    { n: [0, -1, 0], c: [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]] },
+    { n: [1, 0, 0],  c: [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz]] },
+    { n: [-1, 0, 0], c: [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]] },
+  ];
+  const positions = [], normals = [], indices = [];
+  faces.forEach((f, fi) => {
+    for (const c of f.c) { positions.push(c[0], c[1], c[2]); normals.push(f.n[0], f.n[1], f.n[2]); }
+    const o = fi * 4;
+    indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  });
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    indices: new Uint32Array(indices),
+    min: [-hx, -hy, -hz],
+    max: [hx, hy, hz],
+  };
+}
 
-function makeSphereGeometry(segments, rings) {
-  const pos = [], uv = [], idx = [];
+// UV-sphere of the given radius. Normals = unit position (needed for lighting); triangles are
+// counter-clockwise seen from outside.
+function buildSphereGeometry(radius, segments, rings) {
+  const positions = [], normals = [], uvs = [], indices = [];
   for (let y = 0; y <= rings; y++) {
     const v = y / rings, theta = v * Math.PI, st = Math.sin(theta), ct = Math.cos(theta);
     for (let x = 0; x <= segments; x++) {
       const u = x / segments, phi = u * 2 * Math.PI;
-      pos.push(st * Math.cos(phi), ct, st * Math.sin(phi));
-      uv.push(u, v);
+      const nx = st * Math.cos(phi), ny = ct, nz = st * Math.sin(phi);
+      positions.push(nx * radius, ny * radius, nz * radius);
+      normals.push(nx, ny, nz);
+      uvs.push(u, v);
     }
   }
   for (let y = 0; y < rings; y++) {
     for (let x = 0; x < segments; x++) {
       const a = y * (segments + 1) + x, b = a + segments + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
     }
   }
-  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint16Array(idx) };
-}
-
-function buildColorCubeVB(eng, rgb) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(24).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.COLOR, 1, AT.UBYTE4, 0, 0)
-    .normalized(VA.COLOR)
-    .build(eng);
-  vb.setBufferAt(eng, 0, CUBE_POSITIONS);
-  const r = Math.round(rgb[0] * 255), g = Math.round(rgb[1] * 255), b = Math.round(rgb[2] * 255);
-  const col = new Uint8Array(24 * 4);
-  for (let i = 0; i < 24; i++) { col[i * 4] = r; col[i * 4 + 1] = g; col[i * 4 + 2] = b; col[i * 4 + 3] = 255; }
-  vb.setBufferAt(eng, 1, col);
-  return vb;
-}
-
-function makePlaneGeometry(size, tiles) {
-  const h = size / 2;
   return {
-    positions: new Float32Array([-h, 0, -h, h, 0, -h, h, 0, h, -h, 0, h]),
-    uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint32Array(indices),
+    min: [-radius, -radius, -radius],
+    max: [radius, radius, radius],
   };
 }
 
-function buildVB(eng, positions, uvs, vertexCount) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.UV0, 1, AT.FLOAT2, 0, 0)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  vb.setBufferAt(eng, 1, uvs);
-  return vb;
+// Horizontal quad at height y, facing up (+Y), with the texture repeated 'tiles' times.
+function buildQuadGeometry(halfX, halfZ, y, tiles) {
+  return {
+    positions: new Float32Array([-halfX, y, halfZ, halfX, y, halfZ, halfX, y, -halfZ, -halfX, y, -halfZ]),
+    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    uvs: new Float32Array([0, tiles, tiles, tiles, tiles, 0, 0, 0]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    min: [-halfX, y, -halfZ],
+    max: [halfX, y, halfZ],
+  };
 }
 
-function buildIB(eng, indices) {
-  const ib = Filament.IndexBuffer.Builder()
-    .indexCount(indices.length)
-    .bufferType(Filament.IndexBuffer$IndexType.USHORT)
-    .build(eng);
-  ib.setBuffer(eng, indices);
-  return ib;
-}
-
-// ---- LINES wireframes (cube.filamat: POSITION + COLOR per vertex) ----
-const LINE_BOX_INDICES = new Uint16Array([
+// ---- Geometry (LINES wireframes) ----
+// 12 edges of an axis-aligned box, as line-segment index pairs over the 8 corners.
+const LINE_BOX_INDICES = new Uint32Array([
   0, 1, 1, 2, 2, 3, 3, 0,
   4, 5, 5, 6, 6, 7, 7, 4,
   0, 4, 1, 5, 2, 6, 3, 7,
 ]);
-function buildLineBoxPositions(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
-  return new Float32Array([
+function buildLineBox(hx, hy, hz, cx = 0, cy = 0, cz = 0) {
+  const positions = new Float32Array([
     cx - hx, cy - hy, cz - hz,  cx + hx, cy - hy, cz - hz,  cx + hx, cy + hy, cz - hz,  cx - hx, cy + hy, cz - hz,
     cx - hx, cy - hy, cz + hz,  cx + hx, cy - hy, cz + hz,  cx + hx, cy + hy, cz + hz,  cx - hx, cy + hy, cz + hz,
   ]);
+  return {
+    positions,
+    indices: LINE_BOX_INDICES,
+    min: [cx - hx, cy - hy, cz - hz],
+    max: [cx + hx, cy + hy, cz + hz],
+  };
 }
 
-function buildSphereLineGeometry(radius, segments = 16) {
+// Three great circles (XY / XZ / YZ planes), each 'segments' line segments.
+function buildLineSphere(radius, segments = 16) {
   const positions = [];
   for (let plane = 0; plane < 3; plane++) {
     for (let i = 0; i < segments; i++) {
@@ -192,77 +206,209 @@ function buildSphereLineGeometry(radius, segments = 16) {
     }
   }
   const positionArr = new Float32Array(positions);
-  const indices = new Uint16Array(positionArr.length / 3);
+  const indices = new Uint32Array(positionArr.length / 3);
   for (let i = 0; i < indices.length; i++) indices[i] = i;
-  return { positions: positionArr, indices };
+  return {
+    positions: positionArr,
+    indices,
+    min: [-radius, -radius, -radius],
+    max: [radius, radius, radius],
+  };
 }
 
-function buildLineVB(eng, positions, color4) {
-  const VA = Filament.VertexAttribute, AT = Filament.VertexBuffer$AttributeType;
-  const vertexCount = positions.length / 3;
-  const vb = Filament.VertexBuffer.Builder()
-    .vertexCount(vertexCount).bufferCount(2)
-    .attribute(VA.POSITION, 0, AT.FLOAT3, 0, 0)
-    .attribute(VA.COLOR, 1, AT.UBYTE4, 0, 0)
-    .normalized(VA.COLOR)
-    .build(eng);
-  vb.setBufferAt(eng, 0, positions);
-  const col = new Uint8Array(vertexCount * 4);
-  for (let i = 0; i < vertexCount; i++) {
-    col[i * 4] = color4[0]; col[i * 4 + 1] = color4[1]; col[i * 4 + 2] = color4[2]; col[i * 4 + 3] = color4[3];
+// ---- In-code GLB assembly ----
+function alignTo4(n) { return (n + 3) & ~3; }
+
+// Builds the full scene GLB: one domino mesh per picture colour + the ball + ground + LINES
+// wireframes. Triangle meshes carry POSITION + NORMAL (+ TEXCOORD_0 where textured); LINES meshes
+// carry only POSITION (the wireframes are unlit).
+function buildSceneGlb(dominoSpecs, ballSpecs, footballImage, grassImage) {
+  const accessors = [];
+  const bufferViews = [];
+  const binChunks = [];
+  let binOffset = 0;
+
+  function addBufferView(typedArray, target) {
+    const padded = alignTo4(binOffset);
+    if (padded > binOffset) { binChunks.push(new Uint8Array(padded - binOffset)); binOffset = padded; }
+    const bytes = new Uint8Array(typedArray.buffer, typedArray.byteOffset, typedArray.byteLength);
+    const index = bufferViews.length;
+    const bv = { buffer: 0, byteOffset: binOffset, byteLength: bytes.byteLength };
+    if (target !== undefined) bv.target = target;
+    bufferViews.push(bv);
+    binChunks.push(bytes);
+    binOffset += bytes.byteLength;
+    return index;
   }
-  vb.setBufferAt(eng, 1, col);
-  return vb;
+
+  function addTriMesh(g) {
+    const out = {};
+    const posBV = addBufferView(g.positions, 34962);
+    out.POSITION = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const nrmBV = addBufferView(g.normals, 34962);
+    out.NORMAL = accessors.length;
+    accessors.push({ bufferView: nrmBV, componentType: 5126, count: g.normals.length / 3, type: 'VEC3' });
+    if (g.uvs) {
+      const uvBV = addBufferView(g.uvs, 34962);
+      out.TEXCOORD_0 = accessors.length;
+      accessors.push({ bufferView: uvBV, componentType: 5126, count: g.uvs.length / 2, type: 'VEC2' });
+    }
+    const idxBV = addBufferView(g.indices, 34963);
+    out.indices = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return out;
+  }
+  function addLineMesh(g) {
+    const posBV = addBufferView(g.positions, 34962);
+    const posAcc = accessors.length;
+    accessors.push({ bufferView: posBV, componentType: 5126, count: g.positions.length / 3, type: 'VEC3', min: g.min, max: g.max });
+    const idxBV = addBufferView(g.indices, 34963);
+    const idxAcc = accessors.length;
+    accessors.push({ bufferView: idxBV, componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return { POSITION: posAcc, indices: idxAcc };
+  }
+
+  const meshes = [];
+  const materials = [];
+
+  // ---- PBR domino meshes: the same accessors, one material (= colour) per mesh ----
+  const dominoAccs = addTriMesh(buildBoxGeometry(DOMINO_W, DOMINO_H, DOMINO_D));
+  const dominoMeshIndexByKey = {};
+  for (const [key, rgb] of Object.entries(colorHash)) {
+    materials.push({
+      name: 'domino_' + key,
+      pbrMetallicRoughness: {
+        baseColorFactor: [srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]), 1.0],
+        metallicFactor: 0.0, roughnessFactor: DOMINO_ROUGHNESS,
+      },
+    });
+    meshes.push({ primitives: [{ attributes: { POSITION: dominoAccs.POSITION, NORMAL: dominoAccs.NORMAL }, indices: dominoAccs.indices, material: materials.length - 1 }] });
+    dominoMeshIndexByKey[key] = meshes.length - 1;
+  }
+
+  // ---- PBR ball mesh (football texture) ----
+  const ballAccs = addTriMesh(buildSphereGeometry(BALL_RADIUS, SPHERE_SEGMENTS, SPHERE_RINGS));
+  materials.push({
+    name: 'ball',
+    pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: BALL_ROUGHNESS },
+  });
+  meshes.push({ primitives: [{ attributes: { POSITION: ballAccs.POSITION, NORMAL: ballAccs.NORMAL, TEXCOORD_0: ballAccs.TEXCOORD_0 }, indices: ballAccs.indices, material: materials.length - 1 }] });
+  const ballMeshIndex = meshes.length - 1;
+
+  // ---- Ground PBR (grass quad on the top face of the ground collider) ----
+  const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  materials.push({
+    name: 'ground',
+    pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
+  });
+  meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
+  const groundMeshIndex = meshes.length - 1;
+
+  // ---- Unlit wireframe materials ----
+  const dynamicWireMatIndex = materials.length;
+  materials.push({ name: 'dynamicWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_DYNAMIC } });
+  const staticWireMatIndex = materials.length;
+  materials.push({ name: 'staticWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_STATIC } });
+
+  // ---- LINES wireframes: shared domino + ball outlines, one ground outline (position baked) ----
+  const dominoWireAccs = addLineMesh(buildLineBox(DOMINO_W / 2 * WIREFRAME_OUTSET, DOMINO_H / 2 * WIREFRAME_OUTSET, DOMINO_D / 2 * WIREFRAME_OUTSET));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: dominoWireAccs.POSITION }, indices: dominoWireAccs.indices, material: dynamicWireMatIndex }] });
+  const dominoWireMeshIndex = meshes.length - 1;
+
+  const ballWireAccs = addLineMesh(buildLineSphere(BALL_RADIUS * WIREFRAME_OUTSET));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: ballWireAccs.POSITION }, indices: ballWireAccs.indices, material: dynamicWireMatIndex }] });
+  const ballWireMeshIndex = meshes.length - 1;
+
+  const ghx = GROUND.size[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND.size[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND.size[2] / 2 * WIREFRAME_OUTSET;
+  const groundWireAccs = addLineMesh(buildLineBox(ghx, ghy, ghz, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]));
+  meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: groundWireAccs.POSITION }, indices: groundWireAccs.indices, material: staticWireMatIndex }] });
+  const groundWireMeshIndex = meshes.length - 1;
+
+  // ---- Nodes ----
+  const nodes = [];
+  dominoSpecs.forEach((d, i) => nodes.push({ name: 'domino' + i, mesh: dominoMeshIndexByKey[d.colorKey], translation: d.position }));
+  ballSpecs.forEach((b, i) => nodes.push({ name: 'ball' + i, mesh: ballMeshIndex, translation: b.position }));
+  nodes.push({ name: 'ground', mesh: groundMeshIndex });
+  dominoSpecs.forEach((d, i) => nodes.push({ name: 'dominoWireframe' + i, mesh: dominoWireMeshIndex, translation: d.position }));
+  ballSpecs.forEach((b, i) => nodes.push({ name: 'ballWireframe' + i, mesh: ballWireMeshIndex, translation: b.position }));
+  nodes.push({ name: 'staticWireframe0', mesh: groundWireMeshIndex });
+
+  // ---- Embedded images (football + grass) ----
+  const imgs = [], texs = [];
+  [footballImage, grassImage].forEach((im, i) => {
+    const bv = addBufferView(im.bytes, undefined);
+    imgs.push({ bufferView: bv, mimeType: im.mimeType });
+    texs.push({ sampler: 0, source: i });
+  });
+
+  const gltf = {
+    asset: { version: '2.0', generator: 'filament-havok-domino' },
+    extensionsUsed: ['KHR_materials_unlit'],
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes, meshes, materials, accessors, bufferViews,
+    images: imgs,
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    textures: texs,
+    buffers: [{ byteLength: binOffset }],
+  };
+
+  let jsonBytes = new TextEncoder().encode(JSON.stringify(gltf));
+  const jsonPad = alignTo4(jsonBytes.length) - jsonBytes.length;
+  if (jsonPad) {
+    const t = new Uint8Array(jsonBytes.length + jsonPad);
+    t.set(jsonBytes); t.fill(0x20, jsonBytes.length);
+    jsonBytes = t;
+  }
+
+  const binBuf = new Uint8Array(alignTo4(binOffset));
+  let o = 0;
+  for (const ch of binChunks) { binBuf.set(ch, o); o += ch.byteLength; }
+
+  const totalLen = 12 + 8 + jsonBytes.length + 8 + binBuf.length;
+  const glb = new Uint8Array(totalLen);
+  const dv = new DataView(glb.buffer);
+  let p = 0;
+  dv.setUint32(p, 0x46546C67, true); p += 4; // 'glTF'
+  dv.setUint32(p, 2, true); p += 4;
+  dv.setUint32(p, totalLen, true); p += 4;
+  dv.setUint32(p, jsonBytes.length, true); p += 4;
+  dv.setUint32(p, 0x4E4F534A, true); p += 4; // 'JSON'
+  glb.set(jsonBytes, p); p += jsonBytes.length;
+  dv.setUint32(p, binBuf.length, true); p += 4;
+  dv.setUint32(p, 0x004E4942, true); p += 4; // 'BIN\0'
+  glb.set(binBuf, p);
+  return glb;
 }
 
-function buildLineRenderable(vb, ib, matInstance, halfExtent) {
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.LINES, vb, ib)
-    .build(engine, entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-  return entity;
+// ---- Scene setup ----
+function createStaticBox(size, pos) {
+  const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  const b = HK.HP_Body_Create();
+  HK.HP_Body_SetShape(b[1], s[1]);
+  HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
+  HK.HP_Body_SetPosition(b[1], pos);
+  HK.HP_Body_SetOrientation(b[1], IDENTITY_QUATERNION);
+  HK.HP_World_AddBody(worldId, b[1], false);
 }
 
-// ---- Body creation (PBR + wireframe) ----
-function addBody(dynScene, vb, ib, halfExtentBox, matInstance, shapeId, motionType, scale, pos, rot, kind, wireVB, wireIB, wireMatInstance) {
+function addDynamicBody(shapeId, entity, wireframeEntity, pos) {
   const cb = HK.HP_Body_Create();
   const bodyId = cb[1];
   HK.HP_Body_SetShape(bodyId, shapeId);
-  HK.HP_Body_SetMotionType(bodyId, motionType);
-  if (motionType === HK.MotionType.DYNAMIC) {
-    const mp = HK.HP_Shape_BuildMassProperties(shapeId);
-    HK.HP_Body_SetMassProperties(bodyId, mp[1]);
-  }
+  HK.HP_Body_SetMotionType(bodyId, HK.MotionType.DYNAMIC);
+  const mp = HK.HP_Shape_BuildMassProperties(shapeId);
+  HK.HP_Body_SetMassProperties(bodyId, mp[1]);
   HK.HP_Body_SetPosition(bodyId, pos);
-  HK.HP_Body_SetOrientation(bodyId, rot);
+  HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, bodyId, false);
-
-  const entity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: halfExtentBox })
-    .material(0, matInstance)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, vb, ib)
-    .build(engine, entity);
-  dynScene.addEntity(entity);
-  const rm = engine.getRenderableManager();
-  const inst = rm.getInstance(entity);
-  if (inst) { rm.setCulling(inst, false); inst.delete(); }
-
-  let wireframeEntity = null;
-  if (wireVB && wireIB) {
-    wireframeEntity = buildLineRenderable(wireVB, wireIB, wireMatInstance, halfExtentBox);
-    dynScene.addEntity(wireframeEntity);
-  }
-
-  bodies.push({ entity, wireframeEntity, bodyId, scale, kind, curPos: pos.slice(), curRot: rot.slice() });
+  bodies.push({ entity, wireframeEntity, bodyId });
 }
 
-let tmpMat = null, tmpQuat = null, tmpVec = null, tmpScale = null;
+// Scratch buffers reused by stepAndSync so the per-frame transform updates don't allocate. They
+// are filled in from main() once gl-matrix is available.
+let tmpMat = null, tmpQuat = null, tmpVec = null;
 
 function stepAndSync() {
   checkResult(HK.HP_World_Step(worldId, FIXED_TIMESTEP), 'HP_World_Step');
@@ -271,19 +417,15 @@ function stepAndSync() {
   for (const b of bodies) {
     const p = HK.HP_Body_GetPosition(b.bodyId)[1];
     const r = HK.HP_Body_GetOrientation(b.bodyId)[1];
-    b.curPos[0] = p[0]; b.curPos[1] = p[1]; b.curPos[2] = p[2];
-    b.curRot[0] = r[0]; b.curRot[1] = r[1]; b.curRot[2] = r[2]; b.curRot[3] = r[3];
     quat.set(tmpQuat, r[0], r[1], r[2], r[3]);
     vec3.set(tmpVec, p[0], p[1], p[2]);
-    vec3.set(tmpScale, b.scale[0], b.scale[1], b.scale[2]);
-    mat4.fromRotationTranslationScale(tmpMat, tmpQuat, tmpVec, tmpScale);
+    mat4.fromRotationTranslation(tmpMat, tmpQuat, tmpVec);
     if (b.entity) {
       const inst = tcm.getInstance(b.entity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
     }
     if (b.wireframeEntity) {
-      // Wireframe shares the same unit-shape VB as the PBR mesh, so the same scaled transform fits.
       const inst = tcm.getInstance(b.wireframeEntity);
       tcm.setTransform(inst, tmpMat);
       inst.delete();
@@ -292,7 +434,7 @@ function stepAndSync() {
   tcm.commitLocalTransformTransaction();
 }
 
-// ---- W-key wireframe toggle ----
+// ---- W-key wireframe toggle (adds / removes the wireframe entities from the scene) ----
 function setWireframeVisible(visible) {
   showWireframe = visible;
   const hint = document.getElementById('hint');
@@ -314,9 +456,16 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+async function fetchBytes(url) {
+  return new Uint8Array(await (await fetch(url)).arrayBuffer());
+}
+
 // ---- Filament app ----
-Filament.init([FILAMAT_CUBE_URL, FILAMAT_TEX_URL, FOOTBALL_URL, GRASS_URL], () => {
+Filament.init([IBL_URL], () => {
+  window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
+  window.LightType = Filament.LightManager$Type;
+  window.ToneMapping = Filament.ColorGrading$ToneMapping;
   main().catch(e => console.error(e));
 });
 
@@ -324,122 +473,107 @@ async function main() {
   tmpMat = mat4.create();
   tmpQuat = quat.create();
   tmpVec = vec3.create();
-  tmpScale = vec3.create();
 
   const canvas = document.getElementsByTagName('canvas')[0];
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  // Dominoes: one vertex-colour material (cube.filamat) shared by all, with a per-colour cube VB.
-  const cubeMat = engine.createMaterial(FILAMAT_CUBE_URL);
-  const cubeInst = cubeMat.getDefaultInstance();
-  const wireMatInstance = cubeInst; // cube.filamat just samples vertex colour
-  const cubeVBByKey = {};
-  for (const [key, rgb] of Object.entries(colorHash)) cubeVBByKey[key] = buildColorCubeVB(engine, rgb);
-  const cubeIB = buildIB(engine, CUBE_INDICES);
+  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
+  const ibl = engine.createIblFromKtx1(IBL_URL);
+  ibl.setIntensity(50000);
+  scene.setIndirectLight(ibl);
 
-  // Unit-size LINES box + sphere wireframes (sized to the unit shape; per-body scale takes care of
-  // the actual domino / ball dimensions in the sync). Outset to avoid z-fighting with PBR.
-  const cubeWireVB = buildLineVB(engine, buildLineBoxPositions(0.5 * WIREFRAME_OUTSET, 0.5 * WIREFRAME_OUTSET, 0.5 * WIREFRAME_OUTSET), COLOR_DYNAMIC);
-  const cubeWireIB = buildIB(engine, LINE_BOX_INDICES);
-  const sphereWireGeo = buildSphereLineGeometry(WIREFRAME_OUTSET);
-  const sphereWireVB = buildLineVB(engine, sphereWireGeo.positions, COLOR_DYNAMIC);
-  const sphereWireIB = buildIB(engine, sphereWireGeo.indices);
-
-  // Balls: football-textured sphere (texture.filamat).
-  const texMat = engine.createMaterial(FILAMAT_TEX_URL);
-  const ballInst = texMat.createInstance();
-  const sampler = new Filament.TextureSampler(Filament.MinFilter.LINEAR, Filament.MagFilter.LINEAR, Filament.WrapMode.REPEAT);
-  ballInst.setTextureParameter('texture', engine.createTextureFromPng(FOOTBALL_URL, { nomips: true }), sampler);
-  const sphereGeo = makeSphereGeometry(20, 14);
-  const sphereVB = buildVB(engine, sphereGeo.positions, sphereGeo.uvs, sphereGeo.positions.length / 3);
-  const sphereIB = buildIB(engine, sphereGeo.indices);
-
-  // Ground: a grass-textured quad placed at the top of the ground collider.
-  const groundInst = texMat.createInstance();
-  groundInst.setTextureParameter('texture', engine.createTextureFromJpeg(GRASS_URL, { nomips: true }), sampler);
-  const planeGeo = makePlaneGeometry(GROUND.size[0], 20);
-  const groundVB = buildVB(engine, planeGeo.positions, planeGeo.uvs, 4);
-  const groundIB = buildIB(engine, planeGeo.indices);
-  const groundEntity = Filament.EntityManager.get().create();
-  Filament.RenderableManager.Builder(1)
-    .boundingBox({ center: [0, 0, 0], halfExtent: [GROUND.size[0] / 2, 0.1, GROUND.size[2] / 2] })
-    .material(0, groundInst)
-    .geometry(0, Filament.RenderableManager$PrimitiveType.TRIANGLES, groundVB, groundIB)
-    .build(engine, groundEntity);
-  scene.addEntity(groundEntity);
-  {
-    const tcm = engine.getTransformManager();
-    const inst = tcm.getInstance(groundEntity);
-    const groundTop = GROUND.pos[1] + GROUND.size[1] / 2;
-    tcm.setTransform(inst, mat4.fromTranslation(mat4.create(), vec3.fromValues(GROUND.pos[0], groundTop, GROUND.pos[2])));
-    inst.delete();
-    const rm = engine.getRenderableManager();
-    const rmInst = rm.getInstance(groundEntity);
-    if (rmInst) { rm.setCulling(rmInst, false); rmInst.delete(); }
-  }
+  const sun = Filament.EntityManager.get().create();
+  Filament.LightManager.Builder(LightType.SUN)
+    .color([0.98, 0.92, 0.89])
+    .intensity(50000.0)
+    .direction([0.5, -1.0, -0.6])
+    .castShadows(true)
+    .build(engine, sun);
+  scene.addEntity(sun);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
+  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);
+  // Explicit LINEAR color grading; the default path trips a "uniform buffer too small" GL error
+  // at feature level 1.
+  const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
+  view.setColorGrading(colorGrading);
   renderer.setClearOptions({ clearColor: [0.1, 0.1, 0.15, 1.0], clear: true });
 
+  // Physics world + static ground.
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
+  createStaticBox(GROUND.size, GROUND.pos);
 
-  // Ground (static box). Not rendered by Filament as PBR — only as the green collider wireframe.
-  const gs = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, GROUND.size);
-  const gb = HK.HP_Body_Create();
-  HK.HP_Body_SetShape(gb[1], gs[1]);
-  HK.HP_Body_SetMotionType(gb[1], HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(gb[1], GROUND.pos);
-  HK.HP_Body_SetOrientation(gb[1], IDENTITY_QUATERNION);
-  HK.HP_World_AddBody(worldId, gb[1], false);
-
-  // Ground LINES wireframe (size + position baked).
-  {
-    const ghx = GROUND.size[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND.size[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND.size[2] / 2 * WIREFRAME_OUTSET;
-    const vb = buildLineVB(engine, buildLineBoxPositions(ghx, ghy, ghz, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]), COLOR_STATIC);
-    const ib = buildIB(engine, LINE_BOX_INDICES);
-    const entity = buildLineRenderable(vb, ib, wireMatInstance, [ghx, ghy, ghz]);
-    scene.addEntity(entity);
-    staticWireframeEntities.push(entity);
-  }
-
-  // Shared shapes
-  const dominoShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W, DOMINO_H, DOMINO_D])[1];
-  const ballShape = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS)[1];
-  const dominoScale = [DOMINO_W, DOMINO_H, DOMINO_D];
-  const ballScale = [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS];
-
-  // 16x16 dominoes (a bitmap picture)
+  // 16x16 dominoes (a bitmap picture).
+  const dominoSpecs = [];
   for (let row = 0; row < 16; row++) {
     for (let col = 0; col < 16; col++) {
-      const colorKey = dataSet[row * 16 + col];
-      const x = -8 * BOX_SIZE + col * BOX_SIZE;
-      const y = BOX_SIZE;
-      const z = -8 * BOX_SIZE + row * BOX_SIZE * 1.2;
-      addBody(scene, cubeVBByKey[colorKey] || cubeVBByKey['無'], cubeIB, [0.5, 0.5, 0.5], cubeInst,
-        dominoShape, HK.MotionType.DYNAMIC, dominoScale, [x, y, z], IDENTITY_QUATERNION, 'box',
-        cubeWireVB, cubeWireIB, wireMatInstance);
+      const key = dataSet[row * 16 + col];
+      dominoSpecs.push({
+        colorKey: colorHash[key] ? key : '無',
+        position: [-8 * BOX_SIZE + col * BOX_SIZE, BOX_SIZE, -8 * BOX_SIZE + row * BOX_SIZE * 1.2],
+      });
     }
   }
-
-  // 16 balls dropped along the near edge
+  // 16 balls dropped along the near edge.
+  const ballSpecs = [];
   for (let i = 0; i < 16; i++) {
-    const x = -8 * BOX_SIZE - 0.5;
-    const y = 8;
-    const z = -8 * BOX_SIZE + (15 - i) * BOX_SIZE * 1.2;
-    addBody(scene, sphereVB, sphereIB, [1, 1, 1], ballInst,
-      ballShape, HK.MotionType.DYNAMIC, ballScale, [x, y, z], IDENTITY_QUATERNION, 'sphere',
-      sphereWireVB, sphereWireIB, wireMatInstance);
+    ballSpecs.push({ position: [-8 * BOX_SIZE - 0.5, 8, -8 * BOX_SIZE + (15 - i) * BOX_SIZE * 1.2] });
   }
+  const dominoShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W, DOMINO_H, DOMINO_D])[1];
+  const ballShape = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS)[1];
+
+  const footballImage = { bytes: await fetchBytes(FOOTBALL_URL), mimeType: 'image/png' };
+  const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
+  const glb = buildSceneGlb(dominoSpecs, ballSpecs, footballImage, grassImage);
+  const assetLoader = engine.createAssetLoader();
+  asset = assetLoader.createAsset(glb);
+  await new Promise((resolve) => {
+    asset.loadResources(() => {
+      assetLoader.delete();
+      // Pop every renderable into the scene now so the W toggle can manage wireframes by name.
+      let e = asset.popRenderable();
+      while (e.getId() !== 0) { scene.addEntity(e); e = asset.popRenderable(); }
+      const rm = engine.getRenderableManager();
+      for (const ent of asset.getEntities()) {
+        const inst = rm.getInstance(ent);
+        if (inst) {
+          rm.setCastShadows(inst, true);
+          rm.setReceiveShadows(inst, true);
+          rm.setCulling(inst, false);
+          inst.delete();
+        }
+      }
+      resolve();
+    }, () => {}, '');
+  });
+
+  // Match each node to its Filament entity + wireframe entity, then create its Havok body.
+  for (let i = 0; i < dominoSpecs.length; i++) {
+    const entity = asset.getEntitiesByName('domino' + i)[0] || null;
+    const wireframeEntity = asset.getEntitiesByName('dominoWireframe' + i)[0] || null;
+    addDynamicBody(dominoShape, entity, wireframeEntity, dominoSpecs[i].position);
+  }
+  for (let i = 0; i < ballSpecs.length; i++) {
+    const entity = asset.getEntitiesByName('ball' + i)[0] || null;
+    const wireframeEntity = asset.getEntitiesByName('ballWireframe' + i)[0] || null;
+    addDynamicBody(ballShape, entity, wireframeEntity, ballSpecs[i].position);
+  }
+  // Static wireframes don't move, but we still want them in the toggle set.
+  for (let i = 0; i < 1; i++) {
+    const ent = asset.getEntitiesByName('staticWireframe' + i)[0];
+    if (ent) staticWireframeEntities.push(ent);
+  }
+  console.log('[Filament+Havok] bodies ready:', bodies.length, 'static wires:', staticWireframeEntities.length);
 
   const camTarget = [0, 2, 0];
   let camTheta  = 0.5;   // azimuth (rad)
