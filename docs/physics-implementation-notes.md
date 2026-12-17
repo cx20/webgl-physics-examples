@@ -496,6 +496,17 @@ moving. **Remove the instrumentation (and the `COPY_SRC`) before committing.**
   `mesh.setParent(box)` and give the body to the box (the `gltf` samples of
   `babylonjs/{ammo,cannon,oimo,havok}` do this). The box `scene.forceShowBoundingBoxes` draws is the mesh's bounding box, not the
   collider — check the collider with `impostor.getObjectExtents()`.
+- **The collider wireframe is on by default, except where it hides the scene.** Samples start
+  with `showWireframe = true` so the physics shapes are visible (`W` toggles). Babylon's
+  `PhysicsViewer` (and Babylon Lite's `showPhysicsBody`) draws every collider triangle as an opaque
+  white line, so spheres, cylinders, convex hulls and dense heaps turn solid white and the
+  textures disappear. Those samples start with `showWireframe = false` and the hint
+  `W: wireframe OFF`: `balls`, `coins`, `cone`, `eraser`, `football`, `marbles`, `shogi`,
+  `gltf_physics_Basic_Shapes`, `gltf_physics_Materials_Restitution` and
+  `gltf_physics_Motion_Properties` under `babylonjs/{ammo,cannon,havok,oimo}` and
+  `babylon-lite/havok`. Box-only scenes (`minimum`, `box`, `domino`, …) stay on. When changing a
+  default, change the flag, the initial hint text in `index.html`, and make sure the code that
+  first shows the debug bodies honours the flag.
 
 ### 5.2 Babylon.js + WGSL (shared device)
 

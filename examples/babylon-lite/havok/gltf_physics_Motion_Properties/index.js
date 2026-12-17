@@ -276,11 +276,12 @@ async function main() {
             if (Array.isArray(motion.angularVelocity)) setPhysicsBodyAngularVelocity(world, body, { x: motion.angularVelocity[0], y: motion.angularVelocity[1], z: motion.angularVelocity[2] });
         }
 
-        showPhysicsBody(viewer, body);
         bodies.push(body);
     }
 
-    let showWireframe = true;
+    // Off by default: the white debug lines hide the textured bodies (W toggles).
+    let showWireframe = false;
+    if (showWireframe) for (const body of bodies) showPhysicsBody(viewer, body);
     window.addEventListener('keydown', (e) => {
         if (e.repeat) return;
         if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {

@@ -10,7 +10,8 @@ const PIECE_COUNT = 300;
 const SHOGI_PHYSICS_SIZE = [1.6, 1.92, 0.448];
 const GROUND_PHYSICS_SIZE = [13, 0.1, 13];
 
-let showWireframe = true;
+// Off by default: the white debug lines hide the textured bodies (W toggles).
+let showWireframe = false;
 let physicsViewer = null;
 const trackedBodies = [];
 const trackedImpostors = [];

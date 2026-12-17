@@ -54,7 +54,8 @@ let engine;
 let scene;
 let canvas;
 const PHYSICS_SCALE = 1/10;
-let showWireframe = true;
+// Off by default: the white debug lines hide the textured bodies (W toggles).
+let showWireframe = false;
 let physicsViewer = null;
 const trackedBodies = [];
 const trackedImpostors = [];
