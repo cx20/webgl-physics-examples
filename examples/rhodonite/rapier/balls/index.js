@@ -97,12 +97,13 @@ const load = async function() {
     const materialGround = Rn.MaterialHelper.createPbrUberMaterial(engine, {
         isLighting: true
     });
-    materialGround.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0x3D/0xFF, 0x41/0xFF, 0x43/0xFF, 1]));
+    const grassTexture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/grass.jpg');
+    materialGround.setTextureParameter('baseColorTexture', grassTexture, sampler);
 
     const materialGroundTrans = Rn.MaterialHelper.createPbrUberMaterial(engine, {
         isLighting: true
     });
-    materialGroundTrans.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0x3D/0xFF, 0x41/0xFF, 0x43/0xFF, 0.6]));
+    materialGroundTrans.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.5, 0.5, 0.5, 0.5]));
     materialGroundTrans.alphaMode = Rn.AlphaMode.Blend;
 
     // Ground
@@ -121,17 +122,17 @@ const load = async function() {
         tag: "type",
         value: "ground"
     });
-    entity1.scale = Rn.Vector3.fromCopyArray([200 * PHYSICS_SCALE, 20 * PHYSICS_SCALE, 200 * PHYSICS_SCALE]);
-    entity1.position = Rn.Vector3.fromCopyArray([0, -20 * PHYSICS_SCALE, 0]);
+    entity1.scale = Rn.Vector3.fromCopyArray([400 * PHYSICS_SCALE, 4 * PHYSICS_SCALE, 400 * PHYSICS_SCALE]);
+    entity1.position = Rn.Vector3.fromCopyArray([0, -15 * PHYSICS_SCALE, 0]);
     entities.push(entity1);
-    createDebugBox([200 * PHYSICS_SCALE, 20 * PHYSICS_SCALE, 200 * PHYSICS_SCALE], [0, -20 * PHYSICS_SCALE, 0], DEBUG_COLOR_STATIC);
+    createDebugBox([400 * PHYSICS_SCALE, 4 * PHYSICS_SCALE, 400 * PHYSICS_SCALE], [0, -15 * PHYSICS_SCALE, 0], DEBUG_COLOR_STATIC);
 
     // Box walls (shared transparent material)
     const boxDataSet = [
-        { size:[48, 50,  4], pos:[ 0, 15,-25] },
-        { size:[48, 50,  4], pos:[ 0, 15, 25] },
-        { size:[ 4, 50, 48], pos:[-25, 15, 0] },
-        { size:[ 4, 50, 48], pos:[ 25, 15, 0] }
+        { size:[50, 50,  5], pos:[ 0, 10,-25] },
+        { size:[50, 50,  5], pos:[ 0, 10, 25] },
+        { size:[ 5, 50, 50], pos:[-25, 10, 0] },
+        { size:[ 5, 50, 50], pos:[ 25, 10, 0] }
     ];
 
     for (let i = 0; i < boxDataSet.length; i++) {
@@ -189,12 +190,12 @@ const load = async function() {
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0 * PHYSICS_SCALE, 100 * PHYSICS_SCALE, 160 * PHYSICS_SCALE]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.1, 0.0, 0.0]);
+    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0 * PHYSICS_SCALE, 20 * PHYSICS_SCALE, 300 * PHYSICS_SCALE]);
+    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(20, 300), 0.0, 0.0]);
     const cameraComponent = cameraEntity.getCamera();
     cameraComponent.zNear = 0.1;
     cameraComponent.zFar = 400;
-    cameraComponent.setFovyAndChangeFocalLength(60);
+    cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
     // Lights
@@ -214,7 +215,7 @@ const load = async function() {
     const renderPass = new Rn.RenderPass(engine);
     renderPass.cameraComponent = cameraComponent;
     renderPass.toClearColorBuffer = true;
-    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0, 0, 0, 1]);
+    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
     renderPass.addEntities(entities);
 
     // Collider wireframes are drawn in a second pass on top of the model (no depth test).
@@ -249,13 +250,13 @@ const load = async function() {
 }
 
 function populate(materials, ballWireMesh) {
-    const max = 200;
+    const max = 150;
 
     for (let i = 0; i < max; i++) {
         const x = -25 + Math.random() * 50;
-        const y = 60 + Math.random() * 130;
+        const y = 50 + Math.random() * 100 + i * 0.2;
         const z = -25 + Math.random() * 50;
-        const w = 10 + Math.random() * 5;
+        const w = 15;
 
         const pos = Math.floor(Math.random() * dataSet.length);
         const scale = dataSet[pos].scale;

@@ -3,7 +3,7 @@ import Module from 'https://esm.run/manifold-3d';
 
 const { mat4, vec3, quat } = glMatrix;
 
-const BALL_COUNT = 160;
+const BALL_COUNT = 150;
 const BASKET_HALF = 2.5;
 const WALL_RENDER_Y_OFFSET = 0.03;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
@@ -29,10 +29,12 @@ let pipeline;
 let sampler;
 let textureViews = [];
 let whiteTextureView;
+let grassTextureView;
 let depthTexture;
 
 let sphereMesh;
 let cubeMesh;
+let groundMesh;
 
 let linePipeline;
 let showWireframe = true;
@@ -246,16 +248,16 @@ function initPhysics() {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    const groundShapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 2, 20]);
+    const groundShapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeR[0], 'HP_Shape_CreateBox ground');
     HK.HP_Shape_SetMaterial(groundShapeR[1], [0.6, 0.6, 0.3, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
-    createBody(groundShapeR[1], HK.MotionType.STATIC, [0, -2, 0], IDENTITY_QUATERNION, false);
+    createBody(groundShapeR[1], HK.MotionType.STATIC, [0, -1.5, 0], IDENTITY_QUATERNION, false);
 
     basketWalls = [
-        { size: [4.8, 5, 0.4], pos: [0, 1.5, -2.5] },
-        { size: [4.8, 5, 0.4], pos: [0, 1.5,  2.5] },
-        { size: [0.4, 5, 4.8], pos: [-2.5, 1.5, 0] },
-        { size: [0.4, 5, 4.8], pos: [ 2.5, 1.5, 0] }
+        { size: [5, 5, 0.5], pos: [0, 1, -2.5] },
+        { size: [5, 5, 0.5], pos: [0, 1,  2.5] },
+        { size: [0.5, 5, 5], pos: [-2.5, 1, 0] },
+        { size: [0.5, 5, 5], pos: [ 2.5, 1, 0] }
     ];
     for (const wall of basketWalls) {
         const shapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, wall.size);
@@ -267,7 +269,7 @@ function initPhysics() {
     balls = [];
     for (let i = 0; i < BALL_COUNT; i++) {
         const textureIndex = Math.floor(Math.random() * BALL_SIZE_SCALES.length);
-        const radius = (0.5 + Math.random() * 0.25) * BALL_SIZE_SCALES[textureIndex];
+        const radius = 0.75 * BALL_SIZE_SCALES[textureIndex];
         const shapeR = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
         checkResult(shapeR[0], 'HP_Shape_CreateSphere ball');
         const shapeId = shapeR[1];
@@ -277,9 +279,9 @@ function initPhysics() {
             shapeId,
             HK.MotionType.DYNAMIC,
             [
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4),
-                6 + Math.random() * 13,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4)
+                (Math.random() - 0.5) * (BASKET_HALF * 2),
+                5 + Math.random() * 10 + i * 0.02,
+                (Math.random() - 0.5) * (BASKET_HALF * 2)
             ],
             IDENTITY_QUATERNION,
             true
@@ -324,7 +326,7 @@ function createRenderItem(textureView) {
 
 function initRenderItems() {
     staticRenderItems = [
-        createRenderItem(whiteTextureView),
+        createRenderItem(grassTextureView),
         ...basketWalls.map(() => createRenderItem(whiteTextureView))
     ];
     ballRenderItems = balls.map((ball) => createRenderItem(textureViews[ball.textureIndex]));
@@ -360,24 +362,23 @@ function render(timeMs) {
     for (const item of balls) {
         const posR = HK.HP_Body_GetPosition(item.bodyId);
         checkResult(posR[0], 'HP_Body_GetPosition');
-        if (posR[1][1] < -20) {
+        if (posR[1][1] < -10) {
             checkResult(HK.HP_Body_SetPosition(item.bodyId, [
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4),
-                10 + Math.random() * 8,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4)
+                (Math.random() - 0.5) * (BASKET_HALF * 2),
+                10 + Math.random() * 10,
+                (Math.random() - 0.5) * (BASKET_HALF * 2)
             ]), 'HP_Body_SetPosition reset');
             checkResult(HK.HP_Body_SetLinearVelocity(item.bodyId, [0, 0, 0]), 'HP_Body_SetLinearVelocity reset');
             checkResult(HK.HP_Body_SetAngularVelocity(item.bodyId, [0, 0, 0]), 'HP_Body_SetAngularVelocity reset');
         }
     }
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 12, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 4, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    const eye = vec3.fromValues(0, 2, 30);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 150);
     mat4.multiply(viewProj, projection, view);
 
-    mat4.fromRotationTranslationScale(model, rotationIdentity, [0, -2, 0], [20, 2, 20]);
+    mat4.fromRotationTranslationScale(model, rotationIdentity, [0, -1.5, 0], [40, 0.4, 40]);
     setLineSlot(0, viewProj, model, 0, 1, 0, 1);
     for (let i = 0; i < basketWalls.length; i++) {
         const wall = basketWalls[i];
@@ -397,7 +398,7 @@ function render(timeMs) {
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1.0 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store'
         }],
@@ -411,9 +412,9 @@ function render(timeMs) {
 
     pass.setPipeline(pipeline);
 
-    mat4.fromRotationTranslationScale(model, rotationIdentity, [0, -2, 0], [20, 2, 20]);
-    writeUniforms(staticRenderItems[0].uniformBuffer, [0.22, 0.22, 0.24, 1.0]);
-    drawMesh(pass, cubeMesh, staticRenderItems[0].bindGroup);
+    mat4.fromRotationTranslationScale(model, rotationIdentity, [0, -1.5, 0], [40, 0.4, 40]);
+    writeUniforms(staticRenderItems[0].uniformBuffer, [1, 1, 1, 1.0]);
+    drawMesh(pass, groundMesh, staticRenderItems[0].bindGroup);
 
     for (let i = 0; i < balls.length; i++) {
         const item = balls[i];
@@ -433,7 +434,7 @@ function render(timeMs) {
         const renderItem = staticRenderItems[i + 1];
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, rotationIdentity, wallPos, wall.size);
-        writeUniforms(renderItem.uniformBuffer, [0.25, 0.28, 0.3, 0.28]);
+        writeUniforms(renderItem.uniformBuffer, [0.5, 0.5, 0.5, 0.5]);
         drawMesh(pass, cubeMesh, renderItem.bindGroup);
     }
 
@@ -486,6 +487,9 @@ async function main() {
 
     const cube = Manifold.cube([1, 1, 1], true);
     const cubeData = manifoldToArrays(cube, boxUV, { smoothSphere: false, fixSeam: false });
+    // The ground maps its top face to the grass texture (repeated 2 x 2); boxUV picks the x face
+    // for every corner of a cube, which smears the texture into stripes on the top.
+    const groundData = manifoldToArrays(cube, (x, y, z) => [(x + 0.5) * 2, (z + 0.5) * 2], { smoothSphere: false, fixSeam: false });
     cube.delete();
 
     const vs = device.createShaderModule({ code: document.getElementById('vs').textContent });
@@ -527,15 +531,19 @@ async function main() {
     sampler = device.createSampler({
         magFilter: 'linear',
         minFilter: 'linear',
-        mipmapFilter: 'linear'
+        mipmapFilter: 'linear',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat'
     });
 
     sphereMesh = createMesh(sphereData);
     cubeMesh = createMesh(cubeData);
+    groundMesh = createMesh(groundData);
 
     const textures = await Promise.all(TEXTURE_FILES.map(loadTexture));
     textureViews = textures.map((texture) => texture.createView());
     whiteTextureView = createSolidTextureView(255, 255, 255, 255);
+    grassTextureView = (await loadTexture('../../../../assets/textures/grass.jpg')).createView();
 
     HK = await HavokPhysics();
     initPhysics();

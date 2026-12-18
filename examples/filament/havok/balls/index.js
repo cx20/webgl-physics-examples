@@ -28,7 +28,7 @@ const dataSet = [
   { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3, restitution: 0.4,  roughness: 0.9 },
   { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3, restitution: 0.75, roughness: 1.0 },
 ];
-const BALL_COUNT = 200;
+const BALL_COUNT = 150;
 const SPHERE_SEGMENTS = 24;
 const SPHERE_RINGS = 16;
 const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with textured surfaces
@@ -36,13 +36,14 @@ const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with tex
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const RESET_Y_THRESHOLD = -10;
-const GROUND = { size: [20, 2, 20], pos: [0, -2, 0] };
-const GROUND_TILES = 8;
+const GROUND = { size: [40, 0.4, 40], pos: [0, -1.5, 0] };
+const BALL_DIAMETER = 1.5; // diameter of a scale-1 ball
+const GROUND_TILES = 2;
 const WALLS = [
-  { size: [5, 5, 0.5], pos: [0, 1.5, -2.5] },
-  { size: [5, 5, 0.5], pos: [0, 1.5, 2.5] },
-  { size: [0.5, 5, 5], pos: [-2.5, 1.5, 0] },
-  { size: [0.5, 5, 5], pos: [2.5, 1.5, 0] },
+  { size: [5, 5, 0.5], pos: [0, 1, -2.5] },
+  { size: [5, 5, 0.5], pos: [0, 1, 2.5] },
+  { size: [0.5, 5, 5], pos: [-2.5, 1, 0] },
+  { size: [0.5, 5, 5], pos: [2.5, 1, 0] },
 ];
 
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = ball colliders
@@ -114,6 +115,31 @@ function buildQuadGeometry(halfX, halfZ, y, tiles) {
     indices: new Uint32Array([0, 2, 1, 0, 3, 2]),   // counter-clockwise seen from above
     min: [-halfX, y, -halfZ],
     max: [halfX, y, halfZ],
+  };
+}
+
+// Solid axis-aligned box (24 vertices, flat normals), size + position baked.
+function buildBoxGeometry(hx, hy, hz, cx, cy, cz) {
+  const faces = [
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
+    [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+    [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
+  ];
+  const h = [hx, hy, hz], positions = [], normals = [], uvs = [], indices = [];
+  faces.forEach(([n, u, v], f) => {
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => {
+      const p = [0, 1, 2].map((k) => (n[k] + u[k] * a + v[k] * b) * h[k]);
+      positions.push(cx + p[0], cy + p[1], cz + p[2]);
+      normals.push(n[0], n[1], n[2]);
+      uvs.push((a + 1) / 2, (b + 1) / 2);
+    });
+    indices.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3);
+  });
+  return {
+    positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs),
+    indices: new Uint32Array(indices),
+    min: [cx - hx, cy - hy, cz - hz],
+    max: [cx + hx, cy + hy, cz + hz],
   };
 }
 
@@ -216,7 +242,7 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
 
   // ---- PBR ball meshes (one per type) ----
   const ballMeshIndexByType = dataSet.map((d, ti) => {
-    const accs = addTriMesh(buildSphereGeometry(d.scale * 0.5, SPHERE_SEGMENTS, SPHERE_RINGS));
+    const accs = addTriMesh(buildSphereGeometry(d.scale * BALL_DIAMETER * 0.5, SPHERE_SEGMENTS, SPHERE_RINGS));
     materials.push({
       name: 'ball' + ti,
       pbrMetallicRoughness: { baseColorTexture: { index: ti }, metallicFactor: 0.0, roughnessFactor: d.roughness },
@@ -235,6 +261,20 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
   const groundMeshIndex = meshes.length - 1;
 
+  // ---- Transparent wall boards (the open box the balls drop into) ----
+  materials.push({
+    name: 'wall',
+    pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 0.5], metallicFactor: 0.0, roughnessFactor: 1.0 },
+    alphaMode: 'BLEND',
+    doubleSided: true,
+  });
+  const wallMatIndex = materials.length - 1;
+  const wallMeshIndices = WALLS.map((d) => {
+    const accs = addTriMesh(buildBoxGeometry(d.size[0] / 2, d.size[1] / 2, d.size[2] / 2, d.pos[0], d.pos[1], d.pos[2]));
+    meshes.push({ primitives: [{ attributes: { POSITION: accs.POSITION, NORMAL: accs.NORMAL, TEXCOORD_0: accs.TEXCOORD_0 }, indices: accs.indices, material: wallMatIndex }] });
+    return meshes.length - 1;
+  });
+
   // ---- Unlit wireframe materials (shared by all wireframe meshes) ----
   const ballWireMatIndex = materials.length;
   materials.push({ name: 'ballWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: COLOR_DYNAMIC } });
@@ -243,7 +283,7 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
 
   // ---- LINES ball wireframe meshes (one per type, radius baked) ----
   const ballWireMeshIndexByType = dataSet.map((d) => {
-    const accs = addLineMesh(buildLineSphere(d.scale * 0.5 * WIREFRAME_OUTSET));
+    const accs = addLineMesh(buildLineSphere(d.scale * BALL_DIAMETER * 0.5 * WIREFRAME_OUTSET));
     meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: accs.POSITION }, indices: accs.indices, material: ballWireMatIndex }] });
     return meshes.length - 1;
   });
@@ -261,6 +301,7 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
   const nodes = [];
   ballSpecs.forEach((b, i) => nodes.push({ name: 'ball' + i, mesh: ballMeshIndexByType[b.typeIndex], translation: b.position }));
   nodes.push({ name: 'ground', mesh: groundMeshIndex });
+  wallMeshIndices.forEach((mi, i) => nodes.push({ name: 'wall' + i, mesh: mi }));
   ballSpecs.forEach((b, i) => nodes.push({ name: 'ballWireframe' + i, mesh: ballWireMeshIndexByType[b.typeIndex], translation: b.position }));
   staticWireMeshIndices.forEach((mi, i) => nodes.push({ name: 'staticWireframe' + i, mesh: mi }));
 
@@ -326,7 +367,7 @@ function createStaticBox(size, pos) {
 
 function createBallShape(typeIndex) {
   const d = dataSet[typeIndex];
-  const s = HK.HP_Shape_CreateSphere([0, 0, 0], d.scale * 0.5);
+  const s = HK.HP_Shape_CreateSphere([0, 0, 0], d.scale * BALL_DIAMETER * 0.5);
   if (typeof HK.HP_Shape_SetMaterial === 'function') {
     HK.HP_Shape_SetMaterial(s[1], [0.5, 0.5, d.restitution, HK.MaterialCombine.MAXIMUM, HK.MaterialCombine.MAXIMUM]);
   }
@@ -343,11 +384,11 @@ function addBallBody(shapeId, typeIndex, entity, wireframeEntity, pos) {
   HK.HP_Body_SetPosition(bodyId, pos);
   HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, bodyId, false);
-  balls.push({ entity, wireframeEntity, bodyId, radius: dataSet[typeIndex].scale * 0.5 });
+  balls.push({ entity, wireframeEntity, bodyId, radius: dataSet[typeIndex].scale * BALL_DIAMETER * 0.5 });
 }
 
 function randomDrop(yBase, ySpread) {
-  return [-5 + Math.random() * 10, yBase + Math.random() * ySpread, -5 + Math.random() * 10];
+  return [-2.5 + Math.random() * 5, yBase + Math.random() * ySpread, -2.5 + Math.random() * 5];
 }
 
 // Scratch buffers reused by stepAndSync so the per-frame transform updates don't allocate. The
@@ -362,7 +403,7 @@ function stepAndSync() {
   for (const b of balls) {
     let p = HK.HP_Body_GetPosition(b.bodyId)[1];
     if (p[1] < RESET_Y_THRESHOLD) {
-      HK.HP_Body_SetPosition(b.bodyId, randomDrop(10, 8));
+      HK.HP_Body_SetPosition(b.bodyId, randomDrop(10, 10));
       HK.HP_Body_SetLinearVelocity(b.bodyId, [0, 0, 0]);
       HK.HP_Body_SetAngularVelocity(b.bodyId, [0, 0, 0]);
       p = HK.HP_Body_GetPosition(b.bodyId)[1];
@@ -454,9 +495,9 @@ async function main() {
   // at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.13, 0.14, 0.16, 1.0], clear: true });
+  renderer.setClearOptions({ clearColor: [0.0331, 0.0331, 0.0732, 1.0], clear: true });
 
-  // Physics world + static ground / walls (walls are wireframe-only).
+  // Physics world + static ground / walls (walls are drawn as transparent boards).
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
@@ -468,7 +509,7 @@ async function main() {
   // Assign a kind + spawn point to each ball, then build & load the GLB (balls + ground + wires).
   const ballSpecs = [];
   for (let i = 0; i < BALL_COUNT; i++) {
-    ballSpecs.push({ typeIndex: Math.floor(Math.random() * dataSet.length), position: randomDrop(6, 13) });
+    ballSpecs.push({ typeIndex: Math.floor(Math.random() * dataSet.length), position: randomDrop(5 + i * 0.02, 10) });
   }
   const ballShapes = dataSet.map((_, ti) => createBallShape(ti));
 
@@ -514,9 +555,9 @@ async function main() {
   console.log('[Filament+Havok] balls ready:', balls.length, 'static wires:', staticWireframeEntities.length);
 
   const camTarget = [0, 0, 0];
-  let camTheta  = 0.5;   // azimuth (rad)
-  let camPhi    = 0.51;   // elevation (rad)
-  let camRadius = 20.6;
+  let camTheta  = 0;   // azimuth (rad)
+  let camPhi    = Math.atan2(2, 30);   // elevation (rad)
+  let camRadius = Math.hypot(2, 30);
 
   let aspect = 1;
   function resize() {
@@ -526,7 +567,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 1000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 1000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

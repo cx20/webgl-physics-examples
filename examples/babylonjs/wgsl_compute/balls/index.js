@@ -194,7 +194,8 @@ const createScene = async function () {
     const camera = new BABYLON.ArcRotateCamera('camera',
         -Math.PI / 180 * 60, Math.PI / 180 * 66, 24,
         BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 2, 0));
+    camera.setTarget(new BABYLON.Vector3(0, 0.3, 0));
+    camera.setPosition(new BABYLON.Vector3(0, 2.3, -30));
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 150;

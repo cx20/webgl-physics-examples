@@ -26,7 +26,8 @@ let app = clay.application.create('#main', {
         
         // Create a orthographic camera
         this._camera = app.createCamera(null, null, 'perspective');
-        this._camera.position.set(0, 0, 60);
+        this._camera.position.set(0, -1, 60);
+        this._camera.fov = 45.84;
         this._rad = 0;
         app.resize(window.innerWidth, window.innerHeight);
          
@@ -35,9 +36,11 @@ let app = clay.application.create('#main', {
         this._control = new clay.plugin.OrbitControl({
             target: this._camera,
             domElement: app.container,
-            autoRotateSpeed: 10,
-            autoRotate :true
+            autoRotate: false
         });
+        // Reference view (eye 2 up / 30 back from a point 1.5 above the container floor) in this cell's
+        // units (2x). OrbitControl derives the camera from centre / distance / elevation.
+        this._control.setOption({ center: [0, -5, 0], distance: Math.hypot(4, 60), alpha: Math.atan2(4, 60) * 180 / Math.PI, beta: 0 });
 
         setWireframeVisible(showWireframe);
     },

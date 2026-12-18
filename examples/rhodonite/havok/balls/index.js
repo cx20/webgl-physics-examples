@@ -104,24 +104,27 @@ const load = async function() {
     dataSet.map(d => Rn.Texture.loadFromUrl(engine, d.imageFile))
   );
 
+  const grassTex = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/grass.jpg');
+
   // Ground
-  createStaticBody([20, 2, 20], [0, -2, 0]);
+  createStaticBody([40, 0.4, 40], [0, -1.5, 0]);
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 1]));
+  groundMat.setTextureParameter('baseColorTexture', grassTex, sampler);
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
-  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -2, 0]);
-  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([20, 2, 20]);
+  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -1.5, 0]);
+  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
   entities.push(groundEntity);
-  createDebugBox([20, 2, 20], [0, -2, 0], DEBUG_COLOR_STATIC);
+  createDebugBox([40, 0.4, 40], [0, -1.5, 0], DEBUG_COLOR_STATIC);
 
   // Walls (shared material)
   const wallMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  wallMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 0.4]));
+  wallMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.5, 0.5, 0.5, 0.5]));
+  wallMat.alphaMode = Rn.AlphaMode.Blend;
   const wallDefs = [
-    { size: [5, 5, 0.5], pos: [0, 1.5, -2.5] },
-    { size: [5, 5, 0.5], pos: [0, 1.5,  2.5] },
-    { size: [0.5, 5, 5], pos: [-2.5, 1.5, 0] },
-    { size: [0.5, 5, 5], pos: [ 2.5, 1.5, 0] },
+    { size: [5, 5, 0.5], pos: [0, 1, -2.5] },
+    { size: [5, 5, 0.5], pos: [0, 1,  2.5] },
+    { size: [0.5, 5, 5], pos: [-2.5, 1, 0] },
+    { size: [0.5, 5, 5], pos: [ 2.5, 1, 0] },
   ];
   for (const { size, pos } of wallDefs) {
     createStaticBody(size, pos);
@@ -134,7 +137,8 @@ const load = async function() {
 
   // Pre-build 5 type-specific physics shapes and sphere meshes
   const typeData = dataSet.map((d, idx) => {
-    const radius = d.scale * 0.5;
+    const diameter = 1.5 * d.scale;
+    const radius = diameter * 0.5;
     const sRes = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
     checkResult(sRes[0], 'HP_Shape_CreateSphere type ' + idx);
     if (typeof HK.HP_Shape_SetMaterial === 'function') {
@@ -153,7 +157,7 @@ const load = async function() {
     });
     try { helper.getSceneGraph().isVisible = false; } catch (e) {} // hide the origin helper entity
 
-    return { shapeId: sRes[1], massProps: smRes[1], mesh: helper.getMesh().mesh, scale: d.scale };
+    return { shapeId: sRes[1], massProps: smRes[1], mesh: helper.getMesh().mesh, scale: diameter };
   });
 
   // Shared ball collider wireframe (radius-0.5 base sphere reused by every ball, scaled per entity
@@ -173,10 +177,10 @@ const load = async function() {
   } catch (e) { console.warn('[Balls] baryCentric failed:', e); }
 
   // Balls
-  for (let i = 0; i < 200; i++) {
-    const x = -5 + Math.random() * 10;
-    const y = 6 + Math.random() * 13;
-    const z = -5 + Math.random() * 10;
+  for (let i = 0; i < 150; i++) {
+    const x = -2.5 + Math.random() * 5;
+    const y = 5 + Math.random() * 10 + i * 0.02;
+    const z = -2.5 + Math.random() * 5;
     const typeIdx = Math.floor(Math.random() * dataSet.length);
     const td = typeData[typeIdx];
 
@@ -206,12 +210,12 @@ const load = async function() {
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([10, 10, 16]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.5, 0.55, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 2, 30]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(2, 30), 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.01;
   cameraComponent.zFar = 300;
-  cameraComponent.setFovyAndChangeFocalLength(60);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Lights
@@ -230,7 +234,7 @@ const load = async function() {
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
   renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 1]);
+  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
   renderPass.addEntities(entities);
 
   // Collider wireframes are drawn in a second pass on top of the model (no depth test)
@@ -249,7 +253,6 @@ const load = async function() {
   // 1 ground + 4 walls = 5 static entities before ball entities
   const physicsEntityOffset = 5;
 
-  let angle = 0;
   const draw = function() {
     HK.HP_World_Step(worldId, FIXED_TIMESTEP);
 
@@ -265,22 +268,14 @@ const load = async function() {
       debugEntity.getTransform().localRotation = Rn.Quaternion.fromCopyArray([ori[0], ori[1], ori[2], ori[3]]);
 
       if (pos[1] < -10) {
-        const nx = -5 + Math.random() * 10;
-        const ny = 10 + Math.random() * 8;
-        const nz = -5 + Math.random() * 10;
+        const nx = -2.5 + Math.random() * 5;
+        const ny = 10 + Math.random() * 10;
+        const nz = -2.5 + Math.random() * 5;
         HK.HP_Body_SetPosition(bodyIds[i], [nx, ny, nz]);
         HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
         HK.HP_Body_SetAngularVelocity(bodyIds[i], [0, 0, 0]);
       }
     }
-
-    angle += 0.005;
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-      Math.sin(angle) * 18,
-      10,
-      Math.cos(angle) * 18,
-    ]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.5, angle, 0]);
 
     engine.process([expression]);
     requestAnimationFrame(draw);
