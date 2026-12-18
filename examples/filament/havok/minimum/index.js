@@ -348,7 +348,7 @@ async function main() {
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
+  // IBL for lighting + reflections; no skybox, so the background stays the white clear colour.
   const ibl = engine.createIblFromKtx1(IBL_URL);
   ibl.setIntensity(50000);
   scene.setIndirectLight(ibl);
@@ -373,7 +373,7 @@ async function main() {
   // at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.13, 0.13, 0.15, 1.0], clear: true });
+  renderer.setClearOptions({ clearColor: [1.0, 1.0, 1.0, 1.0], clear: true });
 
   HK = await HavokPhysics();
   initPhysics();
@@ -410,10 +410,12 @@ async function main() {
   if (!cubeWireframeEntity || !groundWireframeEntity) console.warn('[Filament+Havok] wireframe entities not found');
 
   // Orbit camera state (spherical coordinates around camTarget).
-  const camTarget = [0, 0.5, 0];
-  let camTheta  = 0.5;   // azimuth (rad)
-  let camPhi    = 0.40;  // elevation above horizon (rad); ~23°
-  let camRadius = 6.7;   // distance from target
+  // Initial view = the reference view (ground is 4 wide at y = 0): eye (0, 0.8, 4) looking at
+  // (0, 0.4, 0).
+  const camTarget = [0, 0.4, 0];
+  let camTheta  = 0;                       // azimuth (rad)
+  let camPhi    = Math.atan2(0.4, 4);      // elevation above horizon (rad)
+  let camRadius = Math.hypot(0.4, 4);      // distance from target
 
   let aspect = 1;
   function resize() {
@@ -423,7 +425,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 1000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 1000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

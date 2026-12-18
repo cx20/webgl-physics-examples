@@ -52,13 +52,15 @@ function initCzpg() {
     controler = scene.controler;
     context.canvas.width = window.innerWidth;
     context.canvas.height = window.innerHeight;    
-    camera = new CZPG.PerspectiveCamera(45, context.canvas.width/context.canvas.height, 0.01, 100);
-    camera.position = [0, 3, 6];
+    camera = new CZPG.PerspectiveCamera(45.84, context.canvas.width/context.canvas.height, 0.01, 100);
+    camera.position = [0, 0.8, 4];
     camera.updateViewMatrix(); // lookAt target is [0,0,0] by default
     // Is there need a orbit control? cause it rotate by default...
     cameraControler = new CZPG.OrbitControls(camera, context.canvas, controler);
     cameraControler.enableDamping = true;
-    cameraControler.autoRotate = true;
+    cameraControler.autoRotate = false;
+    // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0).
+    cameraControler.target.set(0, 0.4, 0);
 
     const textures = CZPG.createTextures(context, { 
         pic: {

@@ -72,12 +72,15 @@ function initBoost() {
     let directionalLight = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(0, 0, -1));
     scene.addChild( directionalLight );
     
+    // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0). The camera controller multiplies the
+    // centre-to-eye vector by 1 / tan(fovy / 2), so the offset given here is pre-divided by that.
+    const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 1.8, 3.2),
-        center: new GLBoost.Vector3(0.0, 0.5, 0.0),
+        eye: new GLBoost.Vector3(0.0, 0.4 + 0.4 * eyeScale, 4.0 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.4, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
-        fovy: 45.0,
+        fovy: 45.84,
         aspect: width/height,
         zNear: 0.001,
         zFar: 100.0
@@ -102,10 +105,6 @@ function animate() {
     renderer.clearCanvas();
     renderer.draw(expression);
     updatePhysics();
-
-    let rotateMatrix = GLBoost.Matrix33.rotateY(0.1);
-    let rotatedVector = rotateMatrix.multiplyVector(camera.eye);
-    camera.eye = rotatedVector;
 
     requestAnimationFrame(animate);
 }

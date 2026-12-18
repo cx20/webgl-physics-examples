@@ -75,19 +75,15 @@ function initPhysics() {
     frogMat.diffuseMap = getTexture('frog.jpg', 256, 256);
     frogMat.update();
 
-    const floorMat = new pc.StandardMaterial();
-    floorMat.diffuse = new pc.Color(0.5, 0.5, 0.5);
-    floorMat.update();
-
     // Floor (static)
     createBoxBody(0, -0.5, 0, 5, 0.5, 5, false);
-    createBoxEntity(0, -0.5, 0, 10, 1, 10, floorMat);
+    createBoxEntity(0, -0.5, 0, 10, 1, 10, frogMat);
     staticDebugShapes.push({ pos: [0, -0.5, 0], hw: [5, 0.5, 5] });
 
     // Cube (dynamic)
-    const bodyId = createBoxBody(0, 3, 0, 0.5, 0.5, 0.5, true);
-    const entity = createBoxEntity(0, 3, 0, 1, 1, 1, frogMat);
-    physicsObjects.push({ entity, bodyId, hw: [0.5, 0.5, 0.5] });
+    const bodyId = createBoxBody(0, 6, 0, 1.25, 1.25, 1.25, true);
+    const entity = createBoxEntity(0, 6, 0, 2.5, 2.5, 2.5, frogMat);
+    physicsObjects.push({ entity, bodyId, hw: [1.25, 1.25, 1.25] });
 }
 
 function updatePhysics() {
@@ -118,12 +114,13 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.5, 0.8), farClip: 50 });
+    camera.addComponent('camera', { clearColor: new pc.Color(1, 1, 1), fov: 45.84, farClip: 50 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 5, 15));
+    // Fixed reference view (ground is 10 wide at y = 0): eye (0, 2, 10) looking at (0, 1, 0).
+    cc.reset(new pc.Vec3(0, 1, 0), new pc.Vec3(0, 2, 10));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

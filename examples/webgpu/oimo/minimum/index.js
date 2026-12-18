@@ -59,7 +59,7 @@ async function init() {
     // Setup matrices
     const aspect = canvas.width / canvas.height;
     projectionMatrix = mat4.create();
-    mat4.perspective(projectionMatrix, 45, aspect, 0.1, 100.0);
+    mat4.perspective(projectionMatrix, 0.8, aspect, 0.1, 100.0);
 
     // Create shaders
     const vShaderModule = device.createShaderModule({ code: vertexShaderWGSL });
@@ -368,13 +368,9 @@ async function render() {
     world.step();
 
     // Calculate view matrix
-    angle -= Math.PI / 180 * 0.1;
-    const eyePos = vec3.fromValues(
-        6 * Math.sin(angle),
-        3,
-        6 * Math.cos(angle)
-    );
-    const centerPos = vec3.fromValues(0, 0, 0);
+    // Fixed reference view (ground is 4 wide at y = 0), 0.8 rad vertical FOV.
+    const eyePos = vec3.fromValues(0, 0.8, 4);
+    const centerPos = vec3.fromValues(0, 0.4, 0);
     const upVec = vec3.fromValues(0, 1, 0);
 
     const viewMatrix = mat4.create();

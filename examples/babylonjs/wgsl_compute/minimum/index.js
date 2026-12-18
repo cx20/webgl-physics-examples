@@ -38,10 +38,9 @@ const waitForReady = (t) => new Promise((resolve) => {
 
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
-    const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 45, Math.PI / 180 * 62, 42,
-        BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 3, 0));
+    // Same fixed view as the Babylon.js + Havok sample: eye (0, 2, -20) looking at the origin.
+    const camera = new BABYLON.ArcRotateCamera('camera', 0, 0, 10, BABYLON.Vector3.Zero(), scene);
+    camera.setPosition(new BABYLON.Vector3(0, 2, -20));
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 300;

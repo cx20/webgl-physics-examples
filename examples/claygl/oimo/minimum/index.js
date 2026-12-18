@@ -12,7 +12,8 @@ let app = clay.application.create('#main', {
         
         // Create a orthographic camera
         this._camera = app.createCamera(null, null, 'perspective');
-        this._camera.position.set(0, 3, 6);
+        this._camera.position.set(0, 0.8, 4);
+        this._camera.fov = 45.84;
         app.resize(window.innerWidth, window.innerHeight);
         
         // Create geometry
@@ -64,8 +65,11 @@ let app = clay.application.create('#main', {
             target: this._camera,
             domElement: app.container,
             autoRotateSpeed: 10,
-            autoRotate :true
+            autoRotate :false
         });
+        // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0). OrbitControl derives the camera
+        // from centre / distance / elevation, so the view is set through it.
+        this._control.setOption({ center: [0, 0.4, 0], distance: Math.hypot(0.4, 4), alpha: Math.atan2(0.4, 4) * 180 / Math.PI, beta: 0 });
     },
     loop: function () {
         this._control.update(app.deltaTime);
