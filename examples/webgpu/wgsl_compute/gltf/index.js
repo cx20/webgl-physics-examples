@@ -9,7 +9,7 @@ const wireVertexWGSL = document.getElementById('wvs').textContent;
 const wireFragmentWGSL = document.getElementById('wfs').textContent;
 
 const DUCK_GLTF_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
-const FALL_SCALE = 5.0;
+const FALL_SCALE = 1.0;
 const GROUND_Y = 0.0;
 const SUBSTEPS = 6;
 const STATE_FLOATS = 16;
@@ -417,7 +417,7 @@ function frame(timeMs) {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1 },
             loadOp: 'clear',
             storeOp: 'store',
         }],
@@ -430,8 +430,8 @@ function frame(timeMs) {
     });
 
     renderPass.setPipeline(groundPipeline);
-    const groundModel = mat4TRS([0, GROUND_Y, 0], [0, 0, 0, 1], [24, 1, 24]);
-    writeGroundUniforms(groundUniformBuffer, viewProjectionMatrix, groundModel, [0.34, 0.52, 0.33, 1]);
+    const groundModel = mat4TRS([0, GROUND_Y, 0], [0, 0, 0, 1], [20, 1, 20]);
+    writeGroundUniforms(groundUniformBuffer, viewProjectionMatrix, groundModel, [0.7, 0.7, 0.7, 1]);
     renderPass.setBindGroup(0, groundBindGroup);
     renderPass.setVertexBuffer(0, groundMesh.positionBuffer);
     renderPass.setVertexBuffer(1, groundMesh.normalBuffer);
@@ -456,10 +456,9 @@ function frame(timeMs) {
 }
 
 function writeCamera(timeMs) {
-    const t = timeMs * 0.00025;
-    const eye = [Math.sin(t) * 20, 9, Math.cos(t) * 20];
-    mat4Perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
-    mat4LookAt(viewMatrix, eye, [0, 4, 0], [0, 1, 0]);
+    const eye = [0, 14, 15.59];
+    mat4Perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 500);
+    mat4LookAt(viewMatrix, eye, [0, 5, 0], [0, 1, 0]);
     viewProjectionMatrix.set(mat4Multiply(projectionMatrix, viewMatrix));
 }
 
@@ -528,10 +527,10 @@ async function init() {
 
     stateBuffer = device.createBuffer({ size: STATE_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, mappedAtCreation: true });
     new Float32Array(stateBuffer.getMappedRange()).set([
-        0, 12, 0, 0,
+        0, 10, 0, 0,
         0, 0, 0, 0,
-        0.15, 0.25, 0, 0.955,
-        0.45, 0.7, 0.25, 0,
+        0.0695, -0.0061, 0.0869, 0.9938,
+        0, 0, 4.5, 0,
     ]);
     stateBuffer.unmap();
     simParamsBuffer = device.createBuffer({ size: SIM_PARAMS_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

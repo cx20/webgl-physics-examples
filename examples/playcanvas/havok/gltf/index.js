@@ -51,17 +51,17 @@ function initPhysics() {
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
     const floorMat = new pc.StandardMaterial();
-    floorMat.diffuse = new pc.Color(0.5, 0.5, 0.5);
+    floorMat.diffuse = new pc.Color(0.7, 0.7, 0.7);
     floorMat.update();
 
     // Floor (static)
-    createBoxBody(0, -0.5, 0, 5, 0.5, 5, false);
+    createBoxBody(0, -0.1, 0, 10, 0.1, 10, false);
     const floor = new pc.Entity();
     floor.addComponent('model', { type: 'box', material: floorMat });
-    floor.setLocalScale(10, 1, 10);
-    floor.setPosition(0, -0.5, 0);
+    floor.setLocalScale(20, 0.2, 20);
+    floor.setPosition(0, -0.1, 0);
     app.root.addChild(floor);
-    staticDebugShapes.push({ pos: [0, -0.5, 0], hw: [5, 0.5, 5] });
+    staticDebugShapes.push({ pos: [0, -0.1, 0], hw: [10, 0.1, 10] });
 
     // Duck (dynamic) — box collider sized to the model's bounding box.
     const filename = DUCK_URL.split('/').pop();
@@ -97,6 +97,9 @@ function initPhysics() {
 
         const spawn = [0, 10, 0];
         const bodyId = createBoxBody(spawn[0], spawn[1], spawn[2], half.x, half.y, half.z, true);
+        // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+        HK.HP_Body_SetOrientation(bodyId, [0.0695, -0.0061, 0.0869, 0.9938]);
+        HK.HP_Body_SetAngularVelocity(bodyId, [0, 0, 4.5]);
         physicsObjects.push({ entity: container, bodyId, hw: [half.x, half.y, half.z], spawn });
     });
 }
@@ -136,12 +139,13 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.5, 0.8), farClip: 100 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.2, 0.2, 0.3), fov: 45.84, farClip: 100 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 3, 8));
+    // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+    cc.reset(new pc.Vec3(0, 5, 0), new pc.Vec3(0, 14, 15.59));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

@@ -11,9 +11,10 @@ let wireframeCube;
 let showWireframe = true;
 let controls;
 
-let cubeSizeX = 16/16*5;
-let cubeSizeY = 16/16*5;
-let cubeSizeZ = 9/16*5;
+// Half extents of the duck collider: the reference box is 1.5 x 1.5 x 1.0 around the unscaled model.
+let cubeSizeX = 0.75;
+let cubeSizeY = 0.75;
+let cubeSizeZ = 0.5;
 
 function createCube(w, h, d) {
     let geometry = new THREE.BoxGeometry(w, h, d, 10, 10);
@@ -56,11 +57,9 @@ function loadDuck() {
                 child.translateY(child.position.y - 100);
             }
         } );
-        object.scale.set( 5, 5, 5 );
+        object.scale.set(1, 1, 1);
         duck = object;
 
-        let axis = new THREE.AxesHelper(1000);   
-        duck.add(axis);
         duck.castShadow = true;
         duck.receiveShadow = true;
         scene.add(duck);
@@ -76,12 +75,10 @@ function loadDuck() {
 function createPlane(w, h) {
     let geometry = new THREE.PlaneGeometry(w, h);
     let material = new THREE.MeshPhongMaterial({
-        color: 0xffffff,
-        specular: 0xeeeeee,
-        shininess: 50
+        color: 0xffffff, specular: 0x000000, shininess: 0
     });
     let mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = -5;
+    mesh.position.y = 0;
 
     return mesh;
 }
@@ -99,8 +96,8 @@ function initOimo() {
 
     let groundBody = world.add({
         type: "box",
-        size: [400*2, 4*2, 400*2],
-        pos: [0, -5, 0],
+        size: [20, 0.2, 20],
+        pos: [0, -0.1, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -109,37 +106,36 @@ function initOimo() {
     });
     body = world.add({
         type: "box",
-        size: [cubeSizeX, cubeSizeY, cubeSizeZ],
-        pos: [0, 20, 0],
-        rot: [0, 0, 0],
+        size: [cubeSizeX * 2, cubeSizeY * 2, cubeSizeZ * 2],
+        pos: [0, 10, 0],
+        rot: [8, 0, 10],
         move: true,
         density: 1,
         friction: 0.5,
         restitution: 0.2
     });
-    body.angularVelocity.set(0, 0, 3.5);
+    body.angularVelocity.set(0, 0, 4.5);
  }
 
 function initThree() {
     let w = window.innerWidth;
     let h = window.innerHeight;
-    camera = new THREE.PerspectiveCamera(30, w / h, 1, 10000);
-    camera.position.set(20, 3, 20 );
+    camera = new THREE.PerspectiveCamera(45.84, w / h, 0.1, 1000);
+    camera.position.set(0, 14, 15.59);
 
     scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x000000, 1, 200);
     renderer = new THREE.WebGLRenderer({antialias: true});
     renderer.setSize(w, h);
-    renderer.setClearColor(0x000000, 1);
+    renderer.setClearColor(0x33334b, 1);
 
     let light = new THREE.DirectionalLight(0xffffff, 2);
     let amb   = new THREE.AmbientLight(0x404040);
     let d = 10;
 
-    light.position.set(d, d, -d);
+    light.position.set(d, d, d);
 
     loadDuck();
-    plane = createPlane(300, 300);
+    plane = createPlane(20, 20);
     plane.rotation.x = -Math.PI / 2;
 
     wireframeCube = createWireframeCube(cubeSizeX*2, cubeSizeY*2, cubeSizeZ*2);
@@ -156,6 +152,8 @@ function initThree() {
     renderer.render(scene, camera);
 
     controls = new OrbitControls( camera, renderer.domElement );
+
+    controls.target.set(0, 5, 0);
 }
 
 function animate() {

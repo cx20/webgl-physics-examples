@@ -7,9 +7,10 @@ const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const DUCK_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
 
-const cubeSizeX = 16 / 16 * 5;
-const cubeSizeY = 16 / 16 * 5;
-const cubeSizeZ = 9 / 16 * 5;
+// Half extents of the duck collider: the reference box is 1.5 x 1.5 x 1.0 around the unscaled model.
+const cubeSizeX = 0.75;
+const cubeSizeY = 0.75;
+const cubeSizeZ = 0.5;
 
 let HK, worldId;
 let scene, camera, renderer, controls;
@@ -35,27 +36,26 @@ function checkResult(result, label) {
 
 function initThree() {
   const container = document.getElementById('container');
-  camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 1, 10000);
-  camera.position.set(20, 3, 20);
+  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 14, 15.59);
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x000000, 1, 200);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setClearColor(0x000000, 1);
+  renderer.setClearColor(0x33334b, 1);
   container.appendChild(renderer.domElement);
 
   const light = new THREE.DirectionalLight(0xffffff, 2);
-  light.position.set(10, 10, -10);
+  light.position.set(10, 10, 10);
   scene.add(light);
   scene.add(new THREE.AmbientLight(0x404040));
 
   const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(300, 300),
-    new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xeeeeee, shininess: 50 })
+    new THREE.PlaneGeometry(20, 20),
+    new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x000000, shininess: 0 })
   );
-  plane.position.y = -5;
+  plane.position.y = 0;
   plane.rotation.x = -Math.PI / 2;
   scene.add(plane);
 
@@ -66,6 +66,8 @@ function initThree() {
   scene.add(wireframeCube);
 
   controls = new OrbitControls(camera, renderer.domElement);
+
+  controls.target.set(0, 5, 0);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -82,14 +84,14 @@ function initPhysics() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
   // Ground
-  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [800, 8, 800]);
+  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.2, 20]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   const groundId = gbRes[1];
   HK.HP_Body_SetShape(groundId, gsRes[1]);
   HK.HP_Body_SetMotionType(groundId, HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(groundId, [0, -5, 0]);
+  HK.HP_Body_SetPosition(groundId, [0, -0.1, 0]);
   HK.HP_Body_SetOrientation(groundId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundId, false);
 
@@ -105,9 +107,10 @@ function initPhysics() {
   const dmRes = HK.HP_Shape_BuildMassProperties(dsRes[1]);
   checkResult(dmRes[0], 'HP_Shape_BuildMassProperties duck');
   HK.HP_Body_SetMassProperties(duckBodyId, dmRes[1]);
-  HK.HP_Body_SetPosition(duckBodyId, [0, 20, 0]);
-  HK.HP_Body_SetOrientation(duckBodyId, IDENTITY_QUATERNION);
-  HK.HP_Body_SetAngularVelocity(duckBodyId, [0, 0, 3.5]);
+  HK.HP_Body_SetPosition(duckBodyId, [0, 10, 0]);
+  // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+  HK.HP_Body_SetOrientation(duckBodyId, [0.0695, -0.0061, 0.0869, 0.9938]);
+  HK.HP_Body_SetAngularVelocity(duckBodyId, [0, 0, 4.5]);
   HK.HP_World_AddBody(worldId, duckBodyId, false);
 }
 
@@ -120,7 +123,7 @@ function loadDuck() {
         child.translateY(child.position.y - 100);
       }
     });
-    object.scale.set(5, 5, 5);
+    object.scale.set(1, 1, 1);
     duck = object;
     duck.castShadow = true;
     scene.add(duck);

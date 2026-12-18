@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const DUCK_GLTF_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
-const FALL_SCALE    = 5.0;
+const FALL_SCALE    = 1.0;
 const GROUND_Y      = 0.0;
 const SUBSTEPS      = 6;
 
@@ -19,16 +19,16 @@ let lastTime = -1;
 
 async function initScene() {
     scene  = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
-    camera.position.set(0, 9, 20);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 500);
+    camera.position.set(0, 14, 15.59);
 
     const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(0.6, 1.0, 0.5).normalize();
     scene.add(dir);
     scene.add(new THREE.AmbientLight(0x404040));
 
-    const groundGeo  = new THREE.PlaneGeometry(24, 24);
-    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0x558855 }));
+    const groundGeo  = new THREE.PlaneGeometry(20, 20);
+    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0xb3b3b3 }));
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.y = GROUND_Y;
     scene.add(groundMesh);
@@ -60,8 +60,8 @@ async function initScene() {
     duckGroup.add(wireMesh);
 
     // Set initial physics pose (matches compute shader reset values).
-    duckGroup.position.set(0, 12, 0);
-    duckGroup.quaternion.set(0.15, 0.25, 0, 0.955).normalize();
+    duckGroup.position.set(0, 10, 0);
+    duckGroup.quaternion.set(0.0695, -0.0061, 0.0869, 0.9938).normalize();
 }
 
 function initPhysics() {
@@ -77,10 +77,10 @@ function initPhysics() {
         mappedAtCreation: true,
     });
     new Float32Array(stateBuffer.getMappedRange()).set([
-        0, 12, 0, 0,            // position.xyz + pad
+        0, 10, 0, 0,            // position.xyz + pad
         0, 0, 0, 0,             // velocity.xyz + pad
-        0.15, 0.25, 0, 0.955,   // rotation quat (xyzw)
-        0.45, 0.7, 0.25, 0,     // angularVel.xyz + pad
+        0.0695, -0.0061, 0.0869, 0.9938,   // rotation quat (xyzw)
+        0, 0, 4.5, 0,     // angularVel.xyz + pad
     ]);
     stateBuffer.unmap();
 
@@ -160,14 +160,12 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
-    renderer.setClearColor(0xF7F7FA);
+    renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 4, 0);
-    controls.autoRotate      = true;
-    controls.autoRotateSpeed = 0.5;
+    controls.target.set(0, 5, 0);
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;

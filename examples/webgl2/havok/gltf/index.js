@@ -2,7 +2,7 @@ import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
 const DUCK_GLTF_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
-const FALL_SCALE = 5.0;
+const FALL_SCALE = 1.0; // the reference drops the model at its original scale
 const SHOW_DEBUG_BBOX = true;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
@@ -731,7 +731,7 @@ function initPhysics(collisionSize) {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [800, 8, 800]);
+    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.2, 20]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
     const groundShapeId = groundShapeResult[1];
 
@@ -740,17 +740,17 @@ function initPhysics(collisionSize) {
     const duckShapeId = duckShapeResult[1];
     checkResult(HK.HP_Shape_SetDensity(duckShapeId, 1), 'HP_Shape_SetDensity');
 
-    createBody(groundShapeId, HK.MotionType.STATIC, [0, -5, 0], IDENTITY_QUATERNION, false);
+    createBody(groundShapeId, HK.MotionType.STATIC, [0, -0.1, 0], IDENTITY_QUATERNION, false);
 
     duckBody = createBody(
         duckShapeId,
         HK.MotionType.DYNAMIC,
-        [0, 20, 0],
+        [0, 10, 0],
         eulerDegreesToQuaternion(8, 0, 10),
         true
     );
 
-    checkResult(HK.HP_Body_SetAngularVelocity(duckBody, [0, 0, 3.5]), 'HP_Body_SetAngularVelocity');
+    checkResult(HK.HP_Body_SetAngularVelocity(duckBody, [0, 0, 4.5]), 'HP_Body_SetAngularVelocity');
 }
 
 function updateDuckWorldMatrix() {
@@ -772,12 +772,11 @@ function updateDuckWorldMatrix() {
 
 function drawGround() {
     const groundModel = mat4.create();
-    mat4.translate(groundModel, groundModel, [0, -1, 0]);
-    mat4.scale(groundModel, groundModel, [400, 1, 400]);
+    mat4.scale(groundModel, groundModel, [20, 1, 20]);
 
     gl.bindVertexArray(groundMesh.vao);
     gl.uniformMatrix4fv(uniforms.model, false, groundModel);
-    gl.uniform4fv(uniforms.baseColor, [0.65, 0.72, 0.65, 1.0]);
+    gl.uniform4fv(uniforms.baseColor, [0.7, 0.7, 0.7, 1.0]);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, groundTexture);
@@ -820,18 +819,14 @@ function renderFrame(timeSec) {
     checkResult(HK.HP_World_Step(worldId, 1 / 60), 'HP_World_Step');
     updateDuckWorldMatrix();
 
-    gl.clearColor(0.0, 0.0, 0.0, 1.0);
+    gl.clearColor(0.2, 0.2, 0.3, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const aspect = canvas.width / canvas.height;
-    mat4.perspective(projection, Math.PI / 4, aspect, 0.1, 2000);
+    mat4.perspective(projection, 0.8, aspect, 0.1, 2000);
 
-    const orbit = timeSec * 0.2;
-    const eye = vec3.fromValues(
-        Math.sin(orbit) * 80,
-        20,
-        Math.cos(orbit) * 80
-    );
+    // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+    const eye = vec3.fromValues(0, 14, 15.59);
     mat4.lookAt(view, eye, cameraCenter, [0, 1, 0]);
     mat4.multiply(viewProj, projection, view);
 
