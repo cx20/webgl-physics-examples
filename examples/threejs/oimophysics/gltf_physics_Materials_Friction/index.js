@@ -2,6 +2,46 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+
+// Adds the outline of a collider `geometry` under `parent` (a mesh follows its body, so the outline
+// does too). Static colliders are green, dynamic ones orange.
+function addColliderWireframe(parent, geometry, isStatic) {
+  const lineGeometry = geometry.type === 'SphereGeometry'
+    ? new THREE.WireframeGeometry(new THREE.SphereGeometry(geometry.parameters.radius, 8, 6))
+    : new THREE.EdgesGeometry(geometry);
+  const lines = new THREE.LineSegments(
+    lineGeometry,
+    new THREE.LineBasicMaterial({ color: isStatic ? 0x44ee88 : 0xff8844 })
+  );
+  lines.visible = showWireframe;
+  parent.add(lines);
+  colliderWireframes.push(lines);
+  return lines;
+}
+
+function setWireframeVisible(visible) {
+  showWireframe = visible;
+  for (const lines of colliderWireframes) {
+    lines.visible = visible;
+  }
+  const hint = document.getElementById('hint');
+  if (hint) {
+    hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+  }
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.repeat) {
+    return;
+  }
+  if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+    setWireframeVisible(!showWireframe);
+  }
+});
+
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Friction/Materials_Friction.glb';
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -20;
@@ -207,6 +247,7 @@ async function loadModelAndBuildPhysics() {
     const node = {
       object,
       body,
+      debugMesh: addColliderWireframe(scene, new THREE.BoxGeometry(scaledSize[0], scaledSize[1], scaledSize[2]), !isDynamic),
       initialPosition: new OIMO.Vec3(tmpWorldPosition.x, tmpWorldPosition.y, tmpWorldPosition.z),
       initialEuler: new OIMO.Vec3(tmpEuler.x, tmpEuler.y, tmpEuler.z)
     };
@@ -228,6 +269,8 @@ function updatePhysicsTransforms() {
     tmpWorldPosition.set(p.x, p.y, p.z);
     tmpWorldQuaternion.set(q.x, q.y, q.z, q.w);
     setObjectWorldTransform(node.object, tmpWorldPosition, tmpWorldQuaternion);
+    node.debugMesh.position.copy(tmpWorldPosition);
+    node.debugMesh.quaternion.copy(tmpWorldQuaternion);
   }
 }
 

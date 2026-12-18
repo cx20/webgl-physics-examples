@@ -2,6 +2,46 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as CANNON from 'cannon';
 
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+
+// Adds the outline of a collider `geometry` under `parent` (a mesh follows its body, so the outline
+// does too). Static colliders are green, dynamic ones orange.
+function addColliderWireframe(parent, geometry, isStatic) {
+    const lineGeometry = geometry.type === 'SphereGeometry'
+        ? new THREE.WireframeGeometry(new THREE.SphereGeometry(geometry.parameters.radius, 8, 6))
+        : new THREE.EdgesGeometry(geometry);
+    const lines = new THREE.LineSegments(
+        lineGeometry,
+        new THREE.LineBasicMaterial({ color: isStatic ? 0x44ee88 : 0xff8844 })
+    );
+    lines.visible = showWireframe;
+    parent.add(lines);
+    colliderWireframes.push(lines);
+    return lines;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const lines of colliderWireframes) {
+        lines.visible = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 let camera, scene, light, renderer, container;
 let controls;
 let world;
@@ -165,6 +205,7 @@ function addStaticBox(size, position, material, opacity = 1.0) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
+    addColliderWireframe(mesh, mesh.geometry, true);
 }
 
 function init() {
@@ -243,6 +284,7 @@ function init() {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
+        addColliderWireframe(mesh, new THREE.BoxGeometry(pieceW, pieceH, pieceD * 1.4), false);
 
         bodies.push(body);
         meshes.push(mesh);

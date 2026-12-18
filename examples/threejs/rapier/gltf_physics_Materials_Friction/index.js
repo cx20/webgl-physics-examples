@@ -3,6 +3,45 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
 
+// Collider wireframe overlay, drawn from Rapier's own debug renderer; the W key toggles it.
+let showWireframe = true;
+let colliderLines = null;
+
+function updateColliderWireframe() {
+  if (!colliderLines) {
+    colliderLines = new THREE.LineSegments(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ vertexColors: true })
+    );
+    colliderLines.frustumCulled = false;
+    scene.add(colliderLines);
+  }
+  colliderLines.visible = showWireframe;
+  if (!showWireframe) {
+    return;
+  }
+  const buffers = world.debugRender();
+  colliderLines.geometry.setAttribute('position', new THREE.BufferAttribute(buffers.vertices, 3));
+  colliderLines.geometry.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 4));
+}
+
+function setWireframeVisible(visible) {
+  showWireframe = visible;
+  const hint = document.getElementById('hint');
+  if (hint) {
+    hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+  }
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.repeat) {
+    return;
+  }
+  if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+    setWireframeVisible(!showWireframe);
+  }
+});
+
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Friction/Materials_Friction.glb';
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -20;
@@ -524,6 +563,7 @@ async function main() {
     world.step();
     resetDynamicBodiesIfNeeded();
     updatePhysicsTransforms();
+    updateColliderWireframe();
     controls.update();
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
