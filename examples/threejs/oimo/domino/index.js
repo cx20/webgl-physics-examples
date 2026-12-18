@@ -143,6 +143,27 @@ function createDomino(x, y, z, w, h, d, mass, color) {
     scene.add(mesh);
 }
 
+function createBall(x, y, z, radius) {
+    // Football pusher, as in the reference.
+    let body = world.add({
+        type: "sphere",
+        size: [radius],
+        pos: [x, y, z],
+        rot: [0, 0.0, 0],
+        move: true,
+        density: 1,
+        friction: 0.5,
+        restitution: 0.1,
+    });
+    let geometry = new THREE.SphereGeometry(radius, 16, 16);
+    let material = new THREE.MeshLambertMaterial({
+        map: new THREE.TextureLoader().load('../../../../assets/textures/football.png')
+    });
+    let mesh = new THREE.Mesh(geometry, material);
+    mesh.rigidBody = body;
+    scene.add(mesh);
+}
+
 function createDominos() {
     const BOX_SIZE = 1;
     for ( let y = 0; y < 16; y++ ) {
@@ -156,11 +177,10 @@ function createDominos() {
     }
 
     for ( let i = 0; i < 16; i++ ) {
-        let x1 = -5 - 0.2;
+        let x1 = -5 - 0.35; // a third of the spacing off the first row, like the reference
         let y1 = BOX_SIZE * 3;
         let z1 = -5 + i * BOX_SIZE * 1.2;
-        let color = 0xff0000;
-        createDomino(x1, y1, z1, BOX_SIZE, BOX_SIZE, BOX_SIZE, 1, color);
+        createBall(x1, y1, z1, BOX_SIZE / 2);
     }
 }
 

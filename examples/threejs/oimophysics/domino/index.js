@@ -141,6 +141,28 @@ function createDomino(x, y, z, w, h, d, mass, color) {
     scene.add(mesh);
 }
 
+function createBall(x, y, z, radius) {
+    // Football pusher, as in the reference.
+    let shapec = new OIMO.ShapeConfig();
+    shapec.geometry = new OIMO.SphereGeometry(radius);
+    let bodyc = new OIMO.RigidBodyConfig();
+    bodyc.type = OIMO.RigidBodyType.DYNAMIC;
+    bodyc.position.x = x;
+    bodyc.position.y = y;
+    bodyc.position.z = z;
+    let body = new OIMO.RigidBody(bodyc);
+    body.addShape(new OIMO.Shape(shapec));
+    world.addRigidBody(body);
+
+    let geometry = new THREE.SphereGeometry(radius, 16, 16);
+    let material = new THREE.MeshLambertMaterial({
+        map: new THREE.TextureLoader().load('../../../../assets/textures/football.png')
+    });
+    let mesh = new THREE.Mesh(geometry, material);
+    mesh.rigidBody = body;
+    scene.add(mesh);
+}
+
 function createDominos() {
     let box_size = 1*SCALE;
     for ( let y = 0; y < 16; y++ ) {
@@ -154,11 +176,10 @@ function createDominos() {
     }
 
     for ( let i = 0; i < 16; i++ ) {
-        let x1 = -5*SCALE - 0.2*SCALE;
+        let x1 = -5*SCALE - 0.35*SCALE; // a third of the spacing off the first row, like the reference
         let y1 = box_size * 3;
         let z1 = -5*SCALE + i * box_size * 1.2;
-        let color = 0xff0000;
-        createDomino(x1, y1, z1, box_size, box_size, box_size, 1, color);
+        createBall(x1, y1, z1, box_size / 2);
     }
 }
 
