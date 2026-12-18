@@ -43,6 +43,63 @@ let modelGround;
 let shader;
 let controler;
 let cameraControler
+let wireCube;
+let wireGround;
+
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+let wireShader;
+
+// Adds the outline of a box collider of the given size. Static colliders are green, dynamic ones
+// orange; the returned model has to follow its body.
+function addColliderWireframe(size, isStatic) {
+    if (!wireShader) {
+        // The grid/axis shader draws coloured lines; slots 1 and 2 of its palette are the two colours.
+        wireShader = new CZPG.GridAxisShader(context, camera);
+        wireShader.setUniformObj({ u_colors: [0.5, 0.5, 0.5,  0.27, 0.93, 0.53,  1.0, 0.53, 0.27,  0, 0, 1] });
+    }
+    const colorIndex = isStatic ? 1 : 2;
+    const mesh = new CZPG.Mesh('ColliderWire', {
+        a_position: { data: [
+            -0.5, -0.5,  0.5,   0.5, -0.5,  0.5,   0.5,  0.5,  0.5,  -0.5,  0.5,  0.5,
+            -0.5, -0.5, -0.5,   0.5, -0.5, -0.5,   0.5,  0.5, -0.5,  -0.5,  0.5, -0.5
+        ] },
+        a_color: { data: new Array(8).fill(colorIndex), numComponents: 1 },
+        indices: { data: [0, 1, 1, 2, 2, 3, 3, 0,  4, 5, 5, 6, 6, 7, 7, 4,  0, 4, 1, 5, 2, 6, 3, 7] }
+    }, { drawMode: CZPG.LINES });
+    const model = new CZPG.Model(mesh);
+    model.scale = size;
+    colliderWireframes.push(model);
+    if (showWireframe) {
+        scene.add({ shader: wireShader, model: model });
+    }
+    return model;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const model of colliderWireframes) {
+        if (visible) {
+            scene.add({ shader: wireShader, model: model });
+        } else {
+            scene.remove({ shader: wireShader, model: model });
+        }
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
 
 function initCzpg() {
     renderer = new CZPG.Renderer('c').setSize('100%', '100%').clear(1.0, 1.0, 1.0, 1.0);
@@ -80,6 +137,10 @@ function initCzpg() {
     modelGround.scale = [4, 0.1, 4];
     scene.add({shader: shader, model: modelGround});
 
+    wireCube = addColliderWireframe([1, 1, 1], false);
+    wireGround = addColliderWireframe([4, 0.1, 4], true);
+    wireGround.position = [0, 0, 0];
+
 }
 
 function animate() {
@@ -102,6 +163,8 @@ function updatePhysics() {
 
     modelCube.position = [p.x, p.y, p.z];
     modelCube.quaternion = [q.x, q.y, q.z, q.w];
+    wireCube.position = [p.x, p.y, p.z];
+    wireCube.quaternion = [q.x, q.y, q.z, q.w];
 }
 
 initOimo();

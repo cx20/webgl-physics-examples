@@ -34,8 +34,28 @@ void main() {
 }
 </script>
 
+<script id="vs-wire" type="x-shader/x-vertex">
+attribute vec3 POSITION;
+uniform mat4 M;
+uniform mat4 VP;
+
+void main() {
+    gl_Position = VP * M * vec4(POSITION, 1);
+}
+</script>
+
+<script id="fs-wire" type="x-shader/x-fragment">
+precision mediump float;
+uniform vec3 color; // Ashes 0.3.0 cannot upload a vec4 uniform
+
+void main() {
+    gl_FragColor = vec4(color, 1.0);
+}
+</script>
+
 <canvas id="c" width="465" height="465"></canvas>
 
+<div id="hint">W: wireframe ON</div>
 <script src="index.js"></script>
 </body>
 </html>

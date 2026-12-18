@@ -17,25 +17,39 @@ in  vec3 position;
 in  vec2 textureCoord;
 uniform mat4 uPMatrix;
 uniform mat4 uMVMatrix;
+uniform mediump float uWire; // 1 while drawing the collider outline
 out vec2 vTextureCoord;
 
 void main() {
     vTextureCoord = textureCoord;
     gl_Position = uPMatrix * uMVMatrix * vec4(position, 1.0);
+    // Pull the outline slightly toward the camera so it wins against the face it lies on.
+    gl_Position.z -= uWire * 0.0005 * gl_Position.w;
 }
 </script>
 
 <script id="fs" type="x-shader/x-fragment">#version 300 es
 precision mediump float;
 uniform sampler2D uTexture;
+uniform float uWire;
+uniform vec3 uWireColor;
 in  vec2 vTextureCoord;
 out vec4 fragColor;
 
 void main() {
+    if (uWire > 0.5) {
+        // Keep only a thin border of each face (the UVs run 0..1 across a face).
+        vec2 edge = min(vTextureCoord, 1.0 - vTextureCoord);
+        vec2 width = fwidth(vTextureCoord) * 1.5;
+        if (edge.x > width.x && edge.y > width.y) discard;
+        fragColor = vec4(uWireColor, 1.0);
+        return;
+    }
     fragColor = texture(uTexture, vTextureCoord);
 }
 </script>
 
+<div id="hint">W: wireframe ON</div>
 <script src="index.js"></script>
 </body>
 </html>

@@ -61,6 +61,12 @@ async function main() {
         [0, 0, 0],
         false
     ));
+
+    // Collider wireframe overlay (W key): a line box under each cube entity, so it takes the
+    // collider size and pose from its parent. Dynamic collider = orange, static = green.
+    let wireShader = new Shader(document.getElementById("vs-wire").textContent, document.getElementById("fs-wire").textContent, {});
+    addColliderWireframe(screen, entityCube1, wireShader, false);
+    addColliderWireframe(screen, entityCube2, wireShader, true);
 }
 
 class OimoComponent {
@@ -242,6 +248,80 @@ class TextureMesh extends Mesh {
             count: 36
         });
         super([position, uv], indices, WebGL2RenderingContext.TRIANGLES);
+    }
+}
+
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+
+function addColliderWireframe(screen, parent, shader, isStatic) {
+    let material = new Material(shader);
+    Material.setUniform(material, 'color', isStatic ? [0.27, 0.93, 0.53] : [1.0, 0.53, 0.27]);
+    let entity = parent.appendChild(EntityMgr.create('colliderWire'));
+    EntityMgr.addComponent(entity, new MeshRenderer(screen, new WireMesh(), material));
+    entity.components.Transform.isVisible = showWireframe;
+    colliderWireframes.push(entity);
+    return entity;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const entity of colliderWireframes) {
+        entity.components.Transform.isVisible = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
+// The 12 edges of the unit box used by TextureMesh.
+class WireMesh extends Mesh {
+    constructor() {
+        let meshVBO = new Float32Array([
+            -0.5, -0.5,  0.5,   0.5, -0.5,  0.5,   0.5,  0.5,  0.5,  -0.5,  0.5,  0.5,
+            -0.5, -0.5, -0.5,   0.5, -0.5, -0.5,   0.5,  0.5, -0.5,  -0.5,  0.5, -0.5
+        ]);
+        let meshEBO = new Uint16Array([
+            0, 1, 1, 2, 2, 3, 3, 0,  4, 5, 5, 6, 6, 7, 7, 4,  0, 4, 1, 5, 2, 6, 3, 7
+        ]);
+        let vbo = new bufferView(meshVBO.buffer, {
+            byteOffset: meshVBO.byteOffset,
+            byteLength: meshVBO.byteLength,
+            byteStride: 0,
+            target: WebGL2RenderingContext.ARRAY_BUFFER
+        });
+        let ebo = new bufferView(meshEBO.buffer, {
+            byteOffset: meshEBO.byteOffset,
+            byteLength: meshEBO.byteLength,
+            byteStride: 0,
+            target: WebGL2RenderingContext.ELEMENT_ARRAY_BUFFER
+        });
+        let position = new Accessor({
+            bufferView: vbo,
+            componentType: WebGL2RenderingContext.FLOAT,
+            byteOffset: 0,
+            type: "VEC3",
+            count: 8
+        }, 'POSITION');
+        let indices = new Accessor({
+            bufferView: ebo,
+            componentType: WebGL2RenderingContext.UNSIGNED_SHORT,
+            byteOffset: 0,
+            type: "SCALAR",
+            count: 24
+        });
+        super([position], indices, WebGL2RenderingContext.LINES);
     }
 }
 

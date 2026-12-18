@@ -3,9 +3,46 @@ let program;
 let uMVMatrix;
 let uPMatrix;
 let uTexture;
+let uWire;
+let uWireColor;
 let world;
 let groundBody;
 let body;
+
+// Collider wireframe overlay; the W key toggles it. The cube mesh is the collider, so the outline is
+// the same mesh drawn again with only its face borders kept (uWire in the shaders).
+let showWireframe = true;
+const WIRE_COLOR_STATIC = [0.27, 0.93, 0.53];
+const WIRE_COLOR_DYNAMIC = [1.0, 0.53, 0.27];
+
+// Draws the outline of the box that was just drawn (the matrices are still set).
+function drawColliderWireframe(isStatic) {
+    if (!showWireframe || uWire === undefined) {
+        return;
+    }
+    uWireColor.setVector(isStatic ? WIRE_COLOR_STATIC : WIRE_COLOR_DYNAMIC, XenoGL.FLOAT);
+    uWire.setValue(1, XenoGL.FLOAT);
+    xgl.draw(XenoGL.TRIANGLES);
+    uWire.setValue(0, XenoGL.FLOAT);
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
 
 function initWebGL() {
     const canvas = document.createElement('canvas');
@@ -173,6 +210,12 @@ async function initBuffers() {
     program.addUniform(uMVMatrix);
     program.addUniform(uPMatrix);
     program.addUniform(uTexture);
+
+    uWire = new XenoGL.Uniform('uWire');
+    uWireColor = new XenoGL.Uniform('uWireColor');
+    program.addUniform(uWire);
+    program.addUniform(uWireColor);
+    uWire.setValue(0, XenoGL.FLOAT);
 }
 
 function addGround() {
@@ -232,6 +275,7 @@ async function draw() {
     if ( uPMatrix !== undefined ) uPMatrix.setMatrix(pMatrix.values);
 
     xgl.draw(XenoGL.TRIANGLES);
+    drawColliderWireframe(false);
 
     // Ground
     pos = groundBody.getPosition();
@@ -249,6 +293,7 @@ async function draw() {
     if ( uPMatrix !== undefined ) uPMatrix.setMatrix(pMatrix.values);
 
     xgl.draw(XenoGL.TRIANGLES);
+    drawColliderWireframe(true);
 }
 
 initWebGL();

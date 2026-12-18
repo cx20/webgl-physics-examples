@@ -62,6 +62,65 @@ let world;
 let oimoGround;
 let oimoBoxes = [];
 
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+let colliderWireGeometry;
+const colliderWireMaterials = {};
+
+// Adds the outline of a box collider under `parent`. The mesh is a unit box whose scale is the
+// collider size and which follows its body, so a unit outline under it matches the collider.
+// Static colliders are green, dynamic ones orange.
+function addColliderWireframe(parent, isStatic) {
+    if (!colliderWireGeometry) {
+        colliderWireGeometry = new Hilo3d.Geometry({
+            mode: Hilo3d.constants.LINES,
+            vertices: new Hilo3d.GeometryData(new Float32Array([
+                -0.5, -0.5,  0.5,   0.5, -0.5,  0.5,   0.5,  0.5,  0.5,  -0.5,  0.5,  0.5,
+                -0.5, -0.5, -0.5,   0.5, -0.5, -0.5,   0.5,  0.5, -0.5,  -0.5,  0.5, -0.5
+            ]), 3),
+            indices: new Hilo3d.GeometryData(new Uint16Array([
+                0, 1, 1, 2, 2, 3, 3, 0,  4, 5, 5, 6, 6, 7, 7, 4,  0, 4, 1, 5, 2, 6, 3, 7
+            ]), 1)
+        });
+    }
+    const key = isStatic ? 'static' : 'dynamic';
+    if (!colliderWireMaterials[key]) {
+        colliderWireMaterials[key] = new Hilo3d.BasicMaterial({
+            lightType: 'NONE',
+            diffuse: isStatic ? new Hilo3d.Color(0.27, 0.93, 0.53) : new Hilo3d.Color(1.0, 0.53, 0.27)
+        });
+    }
+    const lines = new Hilo3d.Mesh({
+        geometry: colliderWireGeometry,
+        material: colliderWireMaterials[key],
+        visible: showWireframe
+    });
+    parent.addChild(lines);
+    colliderWireframes.push(lines);
+    return lines;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const lines of colliderWireframes) {
+        lines.visible = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 function initScene() {
     camera = new Hilo3d.PerspectiveCamera({
         aspect: innerWidth / innerHeight,
@@ -136,6 +195,7 @@ function addGround() {
         density: 1
     });
     stage.addChild(meshGround);
+    addColliderWireframe(meshGround, true);
 }
 
 function addBox() {
@@ -169,6 +229,7 @@ function addBox() {
             });
             meshBoxes.push(meshBox);
             stage.addChild(meshBox);
+            addColliderWireframe(meshBox, false);
             
             let oimoBox = world.add({
                 type: "box",
@@ -218,6 +279,7 @@ function addBox2() {
         });
         meshBoxes.push(meshBox);
         stage.addChild(meshBox);
+        addColliderWireframe(meshBox, false);
         
         let oimoBox = world.add({
             type: "box",
