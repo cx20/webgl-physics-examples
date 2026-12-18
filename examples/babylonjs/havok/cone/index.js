@@ -3,8 +3,19 @@ let engine;
 let scene;
 let canvas;
 
-const CONE_COUNT = 120;
-const SCALE = 1 / 50;
+// Same scene as the other cone cells: a 40 x 4 x 40 slab with an open box container
+// (four walls) at the centre that the cones drop into.
+const CONE_COUNT = 200;
+const CONE_HALF_HEIGHT = 2;
+const CONE_RADIUS = 1;
+const CONE_TOP_RADIUS = 0.1;
+const GROUND = { size: [40, 4, 40], pos: [0, -2, 0] };
+const WALLS = [
+    { size: [10, 10,  1], pos: [ 0, 5, -5] },
+    { size: [10, 10,  1], pos: [ 0, 5,  5] },
+    { size: [ 1, 10, 10], pos: [-5, 5,  0] },
+    { size: [ 1, 10, 10], pos: [ 5, 5,  0] },
+];
 // Off by default: the white debug lines hide the textured bodies (W toggles).
 let showWireframe = false;
 let physicsViewer = null;
@@ -113,23 +124,22 @@ function createScene() {
     setupPhysicsDebugWireframe(scene);
     scene.clearColor = new BABYLON.Color4(0.24, 0.25, 0.28, 1.0);
 
-    const camera = new BABYLON.ArcRotateCamera(
-        "camera",
-        -Math.PI / 6,
-        Math.PI / 3,
-        16,
-        new BABYLON.Vector3(1.5, 1.0, 0),
-        scene
-    );
+    // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+    const camera = new BABYLON.ArcRotateCamera("camera", 0, 0, 10, BABYLON.Vector3.Zero(), scene);
+    camera.setPosition(new BABYLON.Vector3(18, 20, 30));
+    camera.setTarget(BABYLON.Vector3.Zero());
+    camera.fov = 60 * Math.PI / 180;
+    camera.minZ = 0.1;
+    camera.maxZ = 1000;
     camera.attachControl(canvas, true);
     camera.lowerRadiusLimit = 4;
-    camera.upperRadiusLimit = 50;
+    camera.upperRadiusLimit = 100;
 
     const hemiLight = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(1, 1, 0), scene);
     hemiLight.intensity = 0.8;
 
     const dirLight = new BABYLON.DirectionalLight("dir", new BABYLON.Vector3(-0.4, -1.0, -0.3), scene);
-    dirLight.position = new BABYLON.Vector3(5, 20, 10);
+    dirLight.position = new BABYLON.Vector3(12, 40, 12);
     dirLight.intensity = 1.2;
 
     const shadow = new BABYLON.ShadowGenerator(1024, dirLight);
@@ -146,62 +156,50 @@ function createScene() {
     groundMat.diffuseColor = new BABYLON.Color3(0.24, 0.25, 0.28);
     groundMat.specularColor = BABYLON.Color3.Black();
 
-    const rampMat = new BABYLON.StandardMaterial("rampMat", scene);
-    rampMat.diffuseColor = new BABYLON.Color3(0.3, 0.32, 0.37);
-    rampMat.alpha = 0.6;
+    const wallMat = new BABYLON.StandardMaterial("wallMat", scene);
+    wallMat.diffuseColor = new BABYLON.Color3(0.24, 0.25, 0.28);
+    wallMat.specularColor = BABYLON.Color3.Black();
+    wallMat.alpha = 0.6;
 
-    // Ground: 400x40x400 at [0,-20,0] scaled by 1/50 = 8x0.8x8 at [0,-0.4,0]
-    const ground = BABYLON.MeshBuilder.CreateBox("ground", {
-        width: 400 * SCALE,
-        height: 40 * SCALE,
-        depth: 400 * SCALE
-    }, scene);
-    ground.position.y = -20 * SCALE;
-    ground.material = groundMat;
-    ground.receiveShadows = true;
-    ground.aggregate = new BABYLON.PhysicsAggregate(
-        ground,
-        BABYLON.PhysicsShapeType.BOX,
-        { mass: 0, friction: 0.5, restitution: 0.1 },
-        scene
-    );
+    function createStaticBox(name, def, material) {
+        const box = BABYLON.MeshBuilder.CreateBox(name, {
+            width: def.size[0], height: def.size[1], depth: def.size[2]
+        }, scene);
+        box.position.set(def.pos[0], def.pos[1], def.pos[2]);
+        box.material = material;
+        box.receiveShadows = true;
+        box.aggregate = new BABYLON.PhysicsAggregate(
+            box,
+            BABYLON.PhysicsShapeType.BOX,
+            { mass: 0, friction: 0.5, restitution: 0.1 },
+            scene
+        );
+        return box;
+    }
 
-    // Ramp: 200x30x390 at [130,40,0] rot z=32°, scaled by 1/50 = 4x0.6x7.8 at [2.6,0.8,0]
-    const ramp = BABYLON.MeshBuilder.CreateBox("ramp", {
-        width: 200 * SCALE,
-        height: 30 * SCALE,
-        depth: 390 * SCALE
-    }, scene);
-    ramp.position.set(130 * SCALE, 40 * SCALE, 0);
-    ramp.rotation.z = 32 * Math.PI / 180;
-    ramp.material = rampMat;
-    ramp.receiveShadows = true;
-    ramp.aggregate = new BABYLON.PhysicsAggregate(
-        ramp,
-        BABYLON.PhysicsShapeType.BOX,
-        { mass: 0, friction: 0.5, restitution: 0.1 },
-        scene
-    );
+    createStaticBox("ground", GROUND, groundMat);
+    WALLS.forEach((wall, i) => createStaticBox("wall" + i, wall, wallMat));
 
-    // Base cone mesh (invisible, used as clone template)
-    // Scaled from three.js: radiusTop=2.5, radiusBottom=12.5, height=50
-    // After 1/50 scale: diameterTop=0.1, diameterBottom=0.5, height=1.0
+    // Base cone mesh (invisible, used as clone template): tip radius 0.1, base radius 1, height 4.
     const baseCone = BABYLON.MeshBuilder.CreateCylinder("baseCone", {
-        diameterTop: 2 * 2.5 * SCALE,
-        diameterBottom: 2 * 12.5 * SCALE,
-        height: 50 * SCALE,
-        tessellation: 30
+        diameterTop: 2 * CONE_TOP_RADIUS,
+        diameterBottom: 2 * CONE_RADIUS,
+        height: 2 * CONE_HALF_HEIGHT,
+        tessellation: 20
     }, scene);
     baseCone.material = coneMat;
     baseCone.isVisible = false;
+
+    // Spawn inside the container footprint, well above it.
+    function randomSpawn() {
+        return [-3.5 + Math.random() * 7, 20 + Math.random() * 10, -3.5 + Math.random() * 7];
+    }
 
     const cones = [];
 
     for (let i = 0; i < CONE_COUNT; i++) {
         const mesh = baseCone.clone("cone" + i);
-        const x = 150 * SCALE;
-        const z = (-100 + Math.random() * 200) * SCALE;
-        const y = (100 + Math.random() * 1000) * SCALE;
+        const [x, y, z] = randomSpawn();
 
         mesh.position.set(x, y, z);
         mesh.rotationQuaternion = BABYLON.Quaternion.RotationYawPitchRoll(
@@ -225,10 +223,8 @@ function createScene() {
 
     scene.onBeforeRenderObservable.add(() => {
         for (const cone of cones) {
-            if (cone.mesh.position.y < -100 * SCALE) {
-                const x = 150 * SCALE;
-                const z = (-100 + Math.random() * 200) * SCALE;
-                const y = (100 + Math.random() * 1000) * SCALE;
+            if (cone.mesh.position.y < -10) {
+                const [x, y, z] = randomSpawn();
 
                 const body = cone.agg.body;
                 body.disablePreStep = false;

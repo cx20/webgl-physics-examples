@@ -12,8 +12,19 @@ import {
 import HavokPhysics from '@babylonjs/havok';
 
 const PHYSICS_FPS = 60;
-const CONE_COUNT = 120;
-const SCALE = 1 / 50;
+// Same scene as the other cone cells: a 40 x 4 x 40 slab with an open box container
+// (four walls) at the centre that the cones drop into.
+const CONE_COUNT = 200;
+const CONE_HALF_HEIGHT = 2;
+const CONE_RADIUS = 1;
+const CONE_TOP_RADIUS = 0.1;
+const GROUND = { size: [40, 4, 40], pos: [0, -2, 0] };
+const WALLS = [
+    { size: [10, 10,  1], pos: [ 0, 5, -5] },
+    { size: [10, 10,  1], pos: [ 0, 5,  5] },
+    { size: [ 1, 10, 10], pos: [-5, 5,  0] },
+    { size: [ 1, 10, 10], pos: [ 5, 5,  0] },
+];
 
 // Uniform random unit quaternion (Shoemake) for varied initial orientations.
 function randomQuaternion() {
@@ -29,9 +40,10 @@ function randomQuaternion() {
 
 function spawnPosition() {
     return {
-        x: 150 * SCALE,
-        y: (100 + Math.random() * 1000) * SCALE,
-        z: (-100 + Math.random() * 200) * SCALE,
+        // Inside the container footprint, well above it.
+        x: -3.5 + Math.random() * 7,
+        y: 20 + Math.random() * 10,
+        z: -3.5 + Math.random() * 7,
     };
 }
 
@@ -42,7 +54,12 @@ async function main() {
     scene.fixedDeltaMs = 1000 / PHYSICS_FPS;
     scene.clearColor = { r: 0.24, g: 0.25, b: 0.28, a: 1.0 };
 
-    const camera = createArcRotateCamera(-Math.PI / 6, Math.PI / 3, 16, { x: 1.5, y: 1.0, z: 0 });
+    // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+    const EYE = [18, 20, 30];
+    const eyeRadius = Math.hypot(EYE[0], EYE[1], EYE[2]);
+    const camera = createArcRotateCamera(
+        Math.atan2(EYE[2], EYE[0]), Math.acos(EYE[1] / eyeRadius), eyeRadius, { x: 0, y: 0, z: 0 });
+    camera.fov = 60 * Math.PI / 180;
     scene.camera = camera;
     attachControl(camera, canvas, scene);
 
@@ -54,7 +71,7 @@ async function main() {
     dir.intensity = 1.2;
     // Shadow camera sits at the light position with a fixed depth range, so keep it
     // well above the scene (opposite the light direction) to avoid near-plane clipping.
-    dir.position.set(5, 20, 10);
+    dir.position.set(12, 40, 12);
     addToScene(scene, dir);
 
     const shadowGenerator = createPcfDirectionalShadowGenerator(engine, dir, { mapSize: 1024, bias: 5e-4 });
@@ -70,9 +87,10 @@ async function main() {
     groundMat.diffuseColor = [0.24, 0.25, 0.28];
     groundMat.specularColor = [0, 0, 0];
 
-    const rampMat = createStandardMaterial();
-    rampMat.diffuseColor = [0.3, 0.32, 0.37];
-    rampMat.alpha = 0.6;
+    const wallMat = createStandardMaterial();
+    wallMat.diffuseColor = [0.24, 0.25, 0.28];
+    wallMat.specularColor = [0, 0, 0];
+    wallMat.alpha = 0.6;
 
     const fpsEl = document.getElementById('fps');
     let lastTime = performance.now();
@@ -92,41 +110,31 @@ async function main() {
 
     const allBodies = [];
 
-    // Ground: 400 x 40 x 400 (scaled) at y = -20*SCALE. Built from a unit cube, so the
-    // BOX collider size is passed explicitly via `extents` (node scaling is not synced).
-    const GW = 400 * SCALE, GH = 40 * SCALE, GD = 400 * SCALE;
-    const ground = createBox(engine, 1);
-    ground.scaling.set(GW, GH, GD);
-    ground.position.set(0, -20 * SCALE, 0);
-    ground.material = groundMat;
-    ground.receiveShadows = true;
-    addToScene(scene, ground);
-    const groundAgg = createPhysicsAggregate(world, ground, PhysicsShapeType.BOX, {
-        mass: 0, friction: 0.5, restitution: 0.1, extents: { x: GW, y: GH, z: GD },
-    });
-    allBodies.push(groundAgg.body);
+    // Static boxes are built from a unit cube, so the BOX collider size is passed explicitly
+    // via `extents` (node scaling is not synced).
+    function createStaticBox(def, material) {
+        const box = createBox(engine, 1);
+        box.scaling.set(def.size[0], def.size[1], def.size[2]);
+        box.position.set(def.pos[0], def.pos[1], def.pos[2]);
+        box.material = material;
+        box.receiveShadows = true;
+        addToScene(scene, box);
+        const agg = createPhysicsAggregate(world, box, PhysicsShapeType.BOX, {
+            mass: 0, friction: 0.5, restitution: 0.1,
+            extents: { x: def.size[0], y: def.size[1], z: def.size[2] },
+        });
+        allBodies.push(agg.body);
+    }
 
-    // Ramp: 200 x 30 x 390 (scaled) at (130,40,0)*SCALE, rotated 32deg around Z.
-    const RW = 200 * SCALE, RH = 30 * SCALE, RD = 390 * SCALE;
-    const rampAngle = 32 * Math.PI / 180;
-    const ramp = createBox(engine, 1);
-    ramp.scaling.set(RW, RH, RD);
-    ramp.position.set(130 * SCALE, 40 * SCALE, 0);
-    ramp.rotationQuaternion.set(0, 0, Math.sin(rampAngle / 2), Math.cos(rampAngle / 2));
-    ramp.material = rampMat;
-    ramp.receiveShadows = true;
-    addToScene(scene, ramp);
-    const rampAgg = createPhysicsAggregate(world, ramp, PhysicsShapeType.BOX, {
-        mass: 0, friction: 0.5, restitution: 0.1, extents: { x: RW, y: RH, z: RD },
-    });
-    allBodies.push(rampAgg.body);
+    createStaticBox(GROUND, groundMat);
+    for (const wall of WALLS) createStaticBox(wall, wallMat);
 
-    // Cone geometry (carrot): radiusTop 2.5, radiusBottom 12.5, height 50 (scaled by 1/50).
+    // Cone geometry (carrot): tip radius 0.1, base radius 1, height 4.
     const coneOpts = {
-        diameterTop: 2 * 2.5 * SCALE,
-        diameterBottom: 2 * 12.5 * SCALE,
-        height: 50 * SCALE,
-        tessellation: 30,
+        diameterTop: 2 * CONE_TOP_RADIUS,
+        diameterBottom: 2 * CONE_RADIUS,
+        height: 2 * CONE_HALF_HEIGHT,
+        tessellation: 20,
     };
 
     // One convex-hull shape built from a template cone is shared by every body.
@@ -157,7 +165,7 @@ async function main() {
     // Recycle cones that fall below the floor.
     onBeforeRender(scene, () => {
         for (const cone of cones) {
-            if (cone.mesh.position.y < -100 * SCALE) {
+            if (cone.mesh.position.y < -10) {
                 const p = spawnPosition();
                 const q = randomQuaternion();
                 setPhysicsBodyPreStep(cone.body, true);
