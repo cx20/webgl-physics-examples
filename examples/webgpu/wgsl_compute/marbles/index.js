@@ -651,14 +651,10 @@ function createStaticItems() {
 }
 
 function writeCamera(timeMs) {
-    const t = timeMs * 0.0002;
-    const eye = [
-        Math.sin(t) * 22,
-        10,
-        Math.cos(t) * 22,
-    ];
-    mat4Perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
-    mat4LookAt(viewMatrix, eye, [0, 2.5, 0], [0, 1, 0]);
+    // Reference view: 30 units from a point 1.5 above the ground, 60 deg from the vertical.
+    const eye = [25.98, GROUND_Y + 16.5, 0];
+    mat4Perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 150);
+    mat4LookAt(viewMatrix, eye, [0, GROUND_Y + 1.5, 0], [0, 1, 0]);
     mat4Multiply(viewProjectionMatrix, projectionMatrix, viewMatrix);
     device.queue.writeBuffer(cameraBuffer, 0, viewProjectionMatrix);
     device.queue.writeBuffer(cameraBuffer, 64, new Float32Array([eye[0], eye[1], eye[2], 1]));

@@ -44,8 +44,8 @@ async function init() {
     });
 
     // Camera
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 1000);
-    camera.position.set(18, 20, 30);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 1000);
+    camera.position.set(25.98, 15, 0);
 
     // Lights
     scene.add(new THREE.AmbientLight(0x404040, 3));
@@ -58,50 +58,27 @@ async function init() {
 
     // OrbitControls
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.0;
 
     // Ground mesh
-    const groundMat = new THREE.MeshLambertMaterial({ color: 0x3D4143 });
-    const groundMesh = new THREE.Mesh(new THREE.BoxGeometry(40, 4, 40), groundMat);
-    groundMesh.position.set(0, -2, 0);
+    const groundTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+    groundTexture.repeat.set(2, 2);
+    groundTexture.colorSpace = THREE.SRGBColorSpace;
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundTexture });
+    const groundMesh = new THREE.Mesh(new THREE.BoxGeometry(40, 0.4, 40), groundMat);
+    groundMesh.position.set(0, -1.5, 0);
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
 
-    // Enclosure walls (semi-transparent)
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0x3D4143, transparent: true, opacity: 0.4 });
-    const wallDefs = [
-        { size: [10, 10,  1], pos: [ 0, 5, -5] },
-        { size: [10, 10,  1], pos: [ 0, 5,  5] },
-        { size: [ 1, 10, 10], pos: [-5, 5,  0] },
-        { size: [ 1, 10, 10], pos: [ 5, 5,  0] },
-    ];
-    for (const { size, pos } of wallDefs) {
-        const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), wallMat);
-        wallMesh.position.set(pos[0], pos[1], pos[2]);
-        scene.add(wallMesh);
-    }
 
     // Rapier physics world
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
     // Ground physics body
-    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2, 0);
+    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1.5, 0);
     const groundBody = world.createRigidBody(groundBodyDesc);
-    world.createCollider(RAPIER.ColliderDesc.cuboid(20, 2, 20), groundBody);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(20, 0.2, 20), groundBody);
 
-    // Wall physics bodies
-    const wallBodyDefs = [
-        { half: [5, 5, 0.5], pos: [ 0, 5, -5] },
-        { half: [5, 5, 0.5], pos: [ 0, 5,  5] },
-        { half: [0.5, 5, 5], pos: [-5, 5,  0] },
-        { half: [0.5, 5, 5], pos: [ 5, 5,  0] },
-    ];
-    for (const { half, pos } of wallBodyDefs) {
-        const wallBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(pos[0], pos[1], pos[2]);
-        const wallBody = world.createRigidBody(wallBodyDesc);
-        world.createCollider(RAPIER.ColliderDesc.cuboid(half[0], half[1], half[2]), wallBody);
-    }
 
     // Load glTF (IridescenceMetallicSpheres)
     const loader = new GLTFLoader();
@@ -131,9 +108,10 @@ async function init() {
             mesh.receiveShadow = true;
             mesh.scale.copy(worldScale);
 
-            const dropX = (Math.random() - 0.5) * 8;
-            const dropY = 15 + Math.random() * 20;
-            const dropZ = (Math.random() - 0.5) * 8;
+            // Start on the model's own 7 x 7 x 7 grid, jittered in x/z like the reference.
+            const dropX = worldPos.x + Math.random();
+            const dropY = worldPos.y;
+            const dropZ = worldPos.z + Math.random();
             mesh.position.set(dropX, dropY, dropZ);
 
             const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
@@ -167,9 +145,9 @@ function updatePhysics() {
         mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
         if (mesh.position.y < -10) {
-            const x = (Math.random() - 0.5) * 8;
-            const y = 15 + Math.random() * 20;
-            const z = (Math.random() - 0.5) * 8;
+            const x = (Math.random() - 0.5) * 10;
+            const y = 20 + Math.random() * 20;
+            const z = (Math.random() - 0.5) * 10;
             body.setTranslation({ x, y, z }, true);
             body.setLinvel({ x: 0, y: 0, z: 0 }, true);
             body.setAngvel({ x: 0, y: 0, z: 0 }, true);

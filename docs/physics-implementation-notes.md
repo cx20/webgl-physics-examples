@@ -749,6 +749,29 @@ values are from *Falling Shogi*; the principle is general.)
 - [ ] **Camera.** Same eye/target/FOV (e.g. eye `(0,0,40)`, target origin, 45° vertical FOV) and
       **no auto‑rotation** — comparisons need a fixed, identical viewpoint.
 
+### 6.1 Reference values per scene
+
+The reference cell is `babylonjs/havok/<scene>`. Babylon.js is left‑handed, so a reference eye
+with a negative `z` becomes `+z` in the right‑handed renderers; the vertical FOV is Babylon's
+default `0.8` rad (45.84°).
+
+| Scene | Bodies | Ground | Start / recycle | Camera (right‑handed eye → target) |
+|-------|--------|--------|-----------------|------------------------------------|
+| `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` | `40 × 0.4 × 40` grass at `y = -1.5`, four `5 × 5 × 0.5` transparent boards | `x,z ∈ ±2.5`, `y ∈ 5..15`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin |
+| `coins` | one coin per Duck triangle (≈ 4212) | `20 × 20` at `y = -10` | model positions `× 0.1` | `(20.17, -2.19, 11.64)` → `(0, -8, 0)` |
+| `gltf` | unscaled Duck, box collider `1.5 × 1.5 × 1.0` | `20 × 20` light grey, top at `y = 0` | `y = 10`, tilt quaternion `(0.0695, -0.0061, 0.0869, 0.9938)`, angular velocity `(0, 0, 4.5)` | `(0, 14, 15.59)` → `(0, 5, 0)`, background `#33334b` |
+| `marbles` | all 343 spheres of the model, radius 1 | `40 × 0.4 × 40` grass (2 × 2 tiles) at `y = -1.5` | the model's own 7 × 7 × 7 grid (spacing 3.5, `±10.5`) plus `0..1` jitter in `x,z`; below `-10` → `x,z ∈ ±5`, `y ∈ 20..40` | `(25.98, 15, 0)` → origin |
+
+Notes:
+
+- *Falling Marbles* has no container: the lower grid layers start **below** the ground, fall
+  straight out and are recycled above it, which is what produces the continuous rain.
+- The marbles are metallic. A renderer without image‑based lighting draws them black, so a cell
+  that only adds a sky background also needs the IBL cube maps (Rhodonite:
+  `meshRenderer.setIBLCubeMap(diffuse, specular)` on each marble entity).
+- The `wgsl_compute` cells keep their own body count and world scale; only their camera
+  direction and background follow the reference.
+
 ---
 
 ## 7. Quick lessons

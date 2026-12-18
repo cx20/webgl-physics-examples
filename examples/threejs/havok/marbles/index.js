@@ -72,8 +72,8 @@ function initThree() {
     pmrem.dispose();
   });
 
-  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 1000);
-  camera.position.set(18, 20, 30);
+  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 1000);
+  camera.position.set(25.98, 15, 0);
 
   scene.add(new THREE.AmbientLight(0x404040, 3));
   const dirLight = new THREE.DirectionalLight(0xffffff, 3);
@@ -82,8 +82,6 @@ function initThree() {
   scene.add(dirLight);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.autoRotate = true;
-  controls.autoRotateSpeed = 1.0;
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -99,41 +97,23 @@ function initPhysics() {
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
-  const groundMat = new THREE.MeshLambertMaterial({ color: 0x3D4143 });
-  const groundMesh = new THREE.Mesh(new THREE.BoxGeometry(40, 4, 40), groundMat);
-  groundMesh.position.set(0, -2, 0);
+  const groundTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+  groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+  groundTexture.repeat.set(2, 2);
+  groundTexture.colorSpace = THREE.SRGBColorSpace;
+  const groundMat = new THREE.MeshLambertMaterial({ map: groundTexture });
+  const groundMesh = new THREE.Mesh(new THREE.BoxGeometry(40, 0.4, 40), groundMat);
+  groundMesh.position.set(0, -1.5, 0);
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
-  createStaticBox([40, 4, 40], [0, -2, 0]);
+  createStaticBox([40, 0.4, 40], [0, -1.5, 0]);
   if (SHOW_DEBUG_COLLIDERS) {
     const dbg = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(40, 4, 40)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(40, 0.4, 40)),
       new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
-    dbg.position.set(0, -2, 0);
+    dbg.position.set(0, -1.5, 0);
     scene.add(dbg);
-  }
-
-  const wallMat = new THREE.MeshLambertMaterial({ color: 0x3D4143, transparent: true, opacity: 0.4 });
-  const wallDefs = [
-    { size: [10, 10,  1], pos: [ 0, 5, -5] },
-    { size: [10, 10,  1], pos: [ 0, 5,  5] },
-    { size: [ 1, 10, 10], pos: [-5, 5,  0] },
-    { size: [ 1, 10, 10], pos: [ 5, 5,  0] },
-  ];
-  for (const { size, pos } of wallDefs) {
-    createStaticBox(size, pos);
-    const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), wallMat);
-    wallMesh.position.set(pos[0], pos[1], pos[2]);
-    scene.add(wallMesh);
-    if (SHOW_DEBUG_COLLIDERS) {
-      const dbg = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(size[0], size[1], size[2])),
-        new THREE.LineBasicMaterial({ color: 0x44ee88 })
-      );
-      dbg.position.set(pos[0], pos[1], pos[2]);
-      scene.add(dbg);
-    }
   }
 }
 
@@ -164,9 +144,10 @@ function loadMarbles() {
       mesh.castShadow = true;
       mesh.scale.copy(worldScale);
 
-      const dropX = (Math.random() - 0.5) * 8;
-      const dropY = 15 + Math.random() * 20;
-      const dropZ = (Math.random() - 0.5) * 8;
+      // Start on the model's own 7 x 7 x 7 grid, jittered in x/z like the reference.
+      const dropX = worldPos.x + Math.random();
+      const dropY = worldPos.y;
+      const dropZ = worldPos.z + Math.random();
       mesh.position.set(dropX, dropY, dropZ);
 
       const ssRes = HK.HP_Shape_CreateSphere([0, 0, 0], physicsRadius);
@@ -213,9 +194,9 @@ function updatePhysics() {
     }
 
     if (pos[1] < -10) {
-      const x = (Math.random() - 0.5) * 8;
-      const y = 15 + Math.random() * 20;
-      const z = (Math.random() - 0.5) * 8;
+      const x = (Math.random() - 0.5) * 10;
+      const y = 20 + Math.random() * 20;
+      const z = (Math.random() - 0.5) * 10;
       HK.HP_Body_SetPosition(bodyIds[i], [x, y, z]);
       HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
       HK.HP_Body_SetAngularVelocity(bodyIds[i], [0, 0, 0]);

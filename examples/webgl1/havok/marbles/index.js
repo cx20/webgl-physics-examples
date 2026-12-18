@@ -5,7 +5,7 @@ const MARBLES_GLTF_URL = 'https://cx20.github.io/gltf-test/tutorialModels/Irides
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
 const ENV_HDR_URL = 'https://cx20.github.io/gltf-test/textures/hdr/papermill.hdr';
 const MARBLE_SCALE = 1.0;
-const MAX_MARBLES = 120;
+const MAX_MARBLES = 343;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
 let canvas;
@@ -106,7 +106,7 @@ function drawPhysicsDebug() {
     gl.enableVertexAttribArray(lineAttribs.position);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, debugBoxMesh.ibo);
 
-    mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -5, 0], [80, 4, 80]);
+    mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -1.5, 0], [40, 0.4, 40]);
     gl.uniformMatrix4fv(lineUniforms.model, false, model);
     gl.uniform4fv(lineUniforms.color, [0.0, 1.0, 0.0, 1.0]);
     if (showWireframe) gl.drawElements(gl.LINES, debugBoxMesh.count, gl.UNSIGNED_SHORT, 0);
@@ -610,11 +610,11 @@ function createGroundMesh() {
     ]);
     const uvs = new Float32Array([
         0, 0,
-        8, 0,
-        8, 8,
+        2, 0,
+        2, 2,
         0, 0,
-        8, 8,
-        0, 8
+        2, 2,
+        0, 2
     ]);
     return createMeshBuffers(positions, normals, uvs, null);
 }
@@ -759,7 +759,9 @@ async function loadMarbleTemplates() {
         return {
             primitives: meshRec.primitives,
             scale: nodeScale,
-            radius
+            radius,
+            // Node position in the model: the marbles start on its 7 x 7 x 7 grid.
+            position: node.translation || [0, 0, 0]
         };
     });
 }
@@ -863,11 +865,11 @@ function initPhysics(templates) {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [80, 4, 80]);
+    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
     const groundShapeId = groundShapeResult[1];
 
-    createBody(groundShapeId, HK.MotionType.STATIC, [0, -5, 0], IDENTITY_QUATERNION, false);
+    createBody(groundShapeId, HK.MotionType.STATIC, [0, -1.5, 0], IDENTITY_QUATERNION, false);
 
     marbles.length = 0;
     for (const template of templates) {
@@ -879,7 +881,7 @@ function initPhysics(templates) {
         const body = createBody(
             sphereShapeId,
             HK.MotionType.DYNAMIC,
-            [rand(-5, 5), rand(8, 35), rand(-5, 5)],
+            [template.position[0] + rand(0, 1), template.position[1], template.position[2] + rand(0, 1)],
             IDENTITY_QUATERNION,
             true
         );
@@ -895,8 +897,8 @@ function initPhysics(templates) {
 
 function drawGround() {
     const model = mat4.create();
-    mat4.translate(model, model, [0, -3, 0]);
-    mat4.scale(model, model, [80, 1, 80]);
+    mat4.translate(model, model, [0, -1.3, 0]);
+    mat4.scale(model, model, [40, 1, 40]);
 
     bindMesh(groundMesh);
     gl.uniformMatrix4fv(uniforms.model, false, model);
@@ -996,8 +998,8 @@ function drawMarbles() {
             }
         }
 
-        if (p[1] < -20) {
-            checkResult(HK.HP_Body_SetPosition(marble.body, [rand(-5, 5), rand(12, 30), rand(-5, 5)]), 'HP_Body_SetPosition reset');
+        if (p[1] < -10) {
+            checkResult(HK.HP_Body_SetPosition(marble.body, [rand(-5, 5), rand(20, 40), rand(-5, 5)]), 'HP_Body_SetPosition reset');
             checkResult(HK.HP_Body_SetOrientation(marble.body, IDENTITY_QUATERNION), 'HP_Body_SetOrientation reset');
             resetBodyVelocity(marble.body);
         }
@@ -1074,10 +1076,10 @@ function drawSkybox() {
 function render(timeMs) {
     checkResult(HK.HP_World_Step(worldId, 1 / 60), 'HP_World_Step');
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 10, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 2, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
+    // Reference view: 30 units from the origin, 60 deg from the vertical.
+    const eye = vec3.fromValues(25.98, 15, 0);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 200);
     mat4.multiply(viewProj, projection, view);
 
     gl.clearColor(0.12, 0.12, 0.14, 1.0);
