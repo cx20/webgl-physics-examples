@@ -70,7 +70,7 @@ function initOimo() {
     world.gravity = new OIMO.Vec3(0, -9.81, 0);
     
     let groundShapec = new OIMO.ShapeConfig();
-    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(10, 0.2, 10));
+    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(20, 0.2, 20));
     groundShapec.friction  = 0.6;
     groundShapec.restitution  = 0.5;
     let groundBodyc = new OIMO.RigidBodyConfig();
@@ -83,10 +83,10 @@ function initOimo() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
     camera.position.x = 0;
-    camera.position.y = 10;
-    camera.position.z = 24;
+    camera.position.y = 2;
+    camera.position.z = 30;
     scene = new THREE.Scene();
 
     loader = new THREE.TextureLoader();
@@ -94,19 +94,18 @@ function initThree() {
     texture_football = loader.load('../../../../assets/textures/football.png');
 
     let material = new THREE.MeshBasicMaterial({map: texture_grass});
-    let geometryGround = new THREE.PlaneGeometry(20, 20);
+    let geometryGround = new THREE.PlaneGeometry(40, 40);
     meshGround = new THREE.Mesh(geometryGround, material);
     meshGround.rotation.x = -Math.PI * 90 / 180;
-    meshGround.position.y = -5;
+    meshGround.position.y = -1.8;
     scene.add(meshGround);
 
     renderer = new THREE.WebGLRenderer();
-    renderer.setClearColor(0x000000);
+    renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
 
     setInterval( () => {
         updatePhysics();
@@ -116,10 +115,10 @@ function initThree() {
 // initialize lights
 function initLights() {
     let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight = new THREE.DirectionalLight(0xffffff, 3);
     directionalLight.position.set(0.2, 0.5, 0.3);
     scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x101020);
+    ambientLight = new THREE.AmbientLight(0x404040);
     scene.add(ambientLight);
 }
 
@@ -149,13 +148,13 @@ function createBall(x, y, z, w, h, d, mass, color) {
 }
 
 function createBalls() {
-    const BOX_SIZE = 1;
+    const BOX_SIZE = 1.5;
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
             let i = x + (15 - y) * 16;
             let z = 0;
-            let x1 = -10 + x * BOX_SIZE * 1.5 + Math.random() * 0.1;
-            let y1 = 0 + (15 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1;
+            let x1 = -13 + x * BOX_SIZE * 1.2 + Math.random() * 0.1;
+            let y1 = 3 + (15 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1;
             let z1 = z * BOX_SIZE * 1 + Math.random() * 0.1;
             let color = getRgbColor(dataSet[y * 16 + x]);
             let w = BOX_SIZE * 1;
@@ -185,6 +184,14 @@ function updatePhysics() {
             mesh.quaternion.y = mesh.rigidBody.getOrientation().y;
             mesh.quaternion.z = mesh.rigidBody.getOrientation().z;
             mesh.quaternion.w = mesh.rigidBody.getOrientation().w;
+
+            if (mesh.position.y < -10) {
+                let x = -2.5 + Math.random() * 5;
+                let y = 20 + Math.random() * 10;
+                let z = -2.5 + Math.random() * 5;
+                mesh.rigidBody.setPosition(new OIMO.Vec3(x, y, z));
+                mesh.rigidBody.setLinearVelocity(new OIMO.Vec3(0, 0, 0));
+            }
         }
         if (mesh.children) {
             mesh.children.map(updateObject3D);

@@ -240,7 +240,7 @@ function drawPhysicsDebug() {
     gl.enableVertexAttribArray(lineAttribs.position);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, debugBoxMesh.ibo);
 
-    mat4.fromRotationTranslationScale(modelMatrix, IDENTITY_QUATERNION, [0, -2, 0], [30, 2, 30]);
+    mat4.fromRotationTranslationScale(modelMatrix, IDENTITY_QUATERNION, [0, -2, 0], [40, 0.4, 40]);
     gl.uniformMatrix4fv(lineUniforms.model, false, modelMatrix);
     gl.uniform4fv(lineUniforms.color, [0.0, 1.0, 0.0, 1.0]);
     if (showWireframe) gl.drawElements(gl.LINES, debugBoxMesh.count, gl.UNSIGNED_SHORT, 0);
@@ -254,7 +254,7 @@ function drawPhysicsDebug() {
         const posResult = HK.HP_Body_GetPosition(ballBodyIds[i]);
         checkResult(posResult[0], 'HP_Body_GetPosition debug');
         const rotResult = HK.HP_Body_GetOrientation(ballBodyIds[i]);
-        mat4.fromRotationTranslationScale(modelMatrix, rotResult[1], posResult[1], [0.5, 0.5, 0.5]);
+        mat4.fromRotationTranslationScale(modelMatrix, rotResult[1], posResult[1], [0.75, 0.75, 0.75]);
         gl.uniformMatrix4fv(lineUniforms.model, false, modelMatrix);
         if (showWireframe) gl.drawElements(gl.LINES, debugSphereMesh.count, gl.UNSIGNED_SHORT, 0);
     }
@@ -434,12 +434,12 @@ function initPhysics() {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [30, 2, 30]);
+    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
     HK.HP_Shape_SetMaterial(groundShapeResult[1], [0.6, 0.6, 0.3, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     groundBodyId = createBody(groundShapeResult[1], HK.MotionType.STATIC, [0, -2, 0], IDENTITY_QUATERNION, false);
 
-    const ballShapeResult = HK.HP_Shape_CreateSphere([0, 0, 0], 0.5);
+    const ballShapeResult = HK.HP_Shape_CreateSphere([0, 0, 0], 0.75);
     checkResult(ballShapeResult[0], 'HP_Shape_CreateSphere (ball)');
     const ballShapeId = ballShapeResult[1];
     checkResult(HK.HP_Shape_SetDensity(ballShapeId, 1), 'HP_Shape_SetDensity');
@@ -449,8 +449,8 @@ function initPhysics() {
         const row = DOT_ROWS[y];
         for (let x = 0; x < row.length; x++) {
             const spawn = [
-                -10 + x * 1.5 + Math.random() * 0.1,
-                (DOT_ROWS.length - 1 - y) * 1.2 + Math.random() * 0.1,
+                -13 + x * 1.8 + Math.random() * 0.1,
+                3 + (DOT_ROWS.length - 1 - y) * 1.8 + Math.random() * 0.1,
                 Math.random() * 0.1
             ];
             const bodyId = createBody(ballShapeId, HK.MotionType.DYNAMIC, spawn, IDENTITY_QUATERNION, true);
@@ -465,8 +465,8 @@ function resetIfOut(bodyId, spawn) {
     const posResult = HK.HP_Body_GetPosition(bodyId);
     checkResult(posResult[0], 'HP_Body_GetPosition');
 
-    if (posResult[1][1] < -30) {
-        const resetPos = [spawn[0], spawn[1] + 20 + Math.random() * 5, spawn[2]];
+    if (posResult[1][1] < -10) {
+        const resetPos = [-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5];
         checkResult(HK.HP_Body_SetPosition(bodyId, resetPos), 'HP_Body_SetPosition reset');
         checkResult(HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION), 'HP_Body_SetOrientation reset');
         checkResult(HK.HP_Body_SetLinearVelocity(bodyId, [0, 0, 0]), 'HP_Body_SetLinearVelocity reset');
@@ -496,14 +496,13 @@ function render(timeMs) {
         resetIfOut(ballBodyIds[i], ballSpawnPositions[i]);
     }
 
-    const t = timeMs * 0.001;
-    const eye = [Math.sin(t * 0.2) * 20, 10, Math.cos(t * 0.2) * 20];
+    const eye = [0, 2, 30];
 
-    mat4.perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 120);
-    mat4.lookAt(viewMatrix, eye, [0, 8, 0], [0, 1, 0]);
+    mat4.perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 120);
+    mat4.lookAt(viewMatrix, eye, [0, 0, 0], [0, 1, 0]);
     mat4.multiply(viewProjMatrix, projectionMatrix, viewMatrix);
 
-    gl.clearColor(0.97, 0.97, 0.98, 1.0);
+    gl.clearColor(0.2, 0.2, 0.3, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(program);
@@ -511,7 +510,7 @@ function render(timeMs) {
     gl.uniform3fv(uniformLightDir, [0.6, 0.9, 0.4]);
     gl.uniform1i(uniformTexture, 0);
 
-    drawMesh(planeMesh, grassTexture, [1, 1, 1], 1.0, [0, -2, 0], IDENTITY_QUATERNION, [1, 1, 1]);
+    drawMesh(planeMesh, grassTexture, [1, 1, 1], 1.0, [0, -1.8, 0], IDENTITY_QUATERNION, [1, 1, 1]);
 
     for (let i = 0; i < BALL_COUNT; i++) {
         const posResult = HK.HP_Body_GetPosition(ballBodyIds[i]);
@@ -589,8 +588,8 @@ window.addEventListener('keydown', event => {
 
     debugSphereMesh = createDebugWireframeSphereMesh();
 
-    sphereMesh = createSphereGeometry(0.5, 18, 24);
-    planeMesh = createPlaneGeometry(30, 6);
+    sphereMesh = createSphereGeometry(0.75, 18, 24);
+    planeMesh = createPlaneGeometry(40, 6);
 
     footballTexture = await loadTexture(FOOTBALL_TEXTURE);
     grassTexture = await loadTexture(GROUND_TEXTURE);

@@ -332,7 +332,7 @@ function initPhysics() {
         gravity: [0, -9.81, 0]
     });
 
-    ground = { size: [30, 0.4, 30], pos: [0, -2, 0] };
+    ground = { size: [40, 0.4, 40], pos: [0, -2, 0] };
 
     world.add({
         type: 'box',
@@ -346,7 +346,7 @@ function initPhysics() {
     });
 
     balls = [];
-    const boxSize = 1;
+    const boxSize = 1.5;
     for (let y = 0; y < DOT_ROWS.length; y++) {
         const row = DOT_ROWS[y];
         for (let x = 0; x < row.length; x++) {
@@ -355,8 +355,8 @@ function initPhysics() {
                 type: 'sphere',
                 size: [radius],
                 pos: [
-                    -10 + x * boxSize * 1.5 + Math.random() * 0.1,
-                    (DOT_ROWS.length - 1 - y) * boxSize * 1.2 + Math.random() * 0.1,
+                    -13 + x * boxSize * 1.2 + Math.random() * 0.1,
+                    3 + (DOT_ROWS.length - 1 - y) * boxSize * 1.2 + Math.random() * 0.1,
                     Math.random() * 0.1
                 ],
                 rot: [0, 0, 0],
@@ -388,13 +388,18 @@ function drawMesh(mesh, texture, tint, transform) {
 function render(timeMs) {
     world.step();
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 20, 10, Math.cos(t * 0.2) * 20);
-    mat4.lookAt(view, eye, [0, 8, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 120);
+    for (const item of balls) {
+        if (item.body.getPosition().y < -10) {
+            item.body.resetPosition(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+        }
+    }
+
+    const eye = vec3.fromValues(0, 2, 30);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 120);
     mat4.multiply(viewProj, projection, view);
 
-    gl.clearColor(0.97, 0.97, 0.98, 1.0);
+    gl.clearColor(0.2, 0.2, 0.3, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(program);

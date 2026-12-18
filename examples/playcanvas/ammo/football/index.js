@@ -2,8 +2,8 @@
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { loadWasmModuleAsync } from "https://rawcdn.githack.com/playcanvas/engine/f8e929634cf7b057f7c80ac206a4f3d2d11843dc/examples/src/wasm-loader.js";
 
-let DOT_SIZE = 0.3;
-let X_START_POS = -7;
+let DOT_SIZE = 1.5;
+let X_START_POS = -13;
 let Y_START_POS =  0;
 let Z_START_POS =  0;
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
@@ -159,14 +159,15 @@ function init() {
     function Camera() {
       let cam = new pc.Entity('camera');
       app.systems.camera.addComponent(cam, {
-        clearColor: new pc.Color(0.1, 0.1, 0.1),
+        clearColor: new pc.Color(0.2, 0.2, 0.3),
+        fov: 45.84,
         farClip: 1000
       });
       cam.addComponent('script');
       app.root.addChild(cam);
       const cc = cam.script.create(CameraControls);
       cc.enableFly = false;
-      cc.reset(new pc.Vec3(0, 2, 0), new pc.Vec3(0, 5, 6));
+      cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 2, 30));
       this.entity = cam;
     }
 
@@ -189,8 +190,8 @@ function init() {
     // Create ground
     function Ground() {
       let ground = new pc.Entity();
-      ground.setPosition(0, -0.5, 0);
-      ground.setLocalScale(10, 1, 10);
+      ground.setPosition(0, -2, 0);
+      ground.setLocalScale(40, 0.4, 40);
       app.systems.model.addComponent(ground, {
         type: "box"
       });
@@ -201,7 +202,7 @@ function init() {
       });
       app.systems.collision.addComponent(ground, {
         type: "box",
-        halfExtents: [5, 0.5, 5]
+        halfExtents: [20, 0.2, 20]
       });
       let material = createMaterial(new pc.Color(1, 1, 1), texture_grass);
       ground.model.model.meshInstances[0].material = material;
@@ -224,9 +225,9 @@ function init() {
     Wall.prototype.reset = function () {
       for (let i = 0; i < this.balls.length; i++) {
         let e = this.balls[i].entity;
-        let x = (X_START_POS+(i % 16)) * DOT_SIZE;
-        let y = (15-Math.floor( i / 16 )) * DOT_SIZE;
-        let z = 0;
+        let x = X_START_POS + (i % 16) * DOT_SIZE * 1.2 + Math.random() * 0.1;
+        let y = 3 + (15-Math.floor( i / 16 )) * DOT_SIZE * 1.2;
+        let z = Math.random() * 0.1;
         e.setPosition(x, y, z);
         e.setEulerAngles(0, 0, 0);
         e.rigidbody.linearVelocity = pc.Vec3.ZERO;
@@ -245,7 +246,7 @@ function init() {
       app.systems.rigidbody.addComponent(e, {
         type: "dynamic",
         friction: 0.4,
-        restitution: 0.8
+        restitution: 0.6
       });
       app.systems.collision.addComponent(e, {
         type: "sphere",
@@ -270,17 +271,22 @@ function init() {
     let ground = new Ground();
     let wall = new Wall();
 
-    // Reset the wall and fire the ball every 4 seconds
-    let n = 0;
-    setInterval(function () {
-      n++;
-      if (n % 4 === 0)
-        wall.reset();
-    }, 1000);
+    // Recycle the balls that fell off the ground
+    function recycle() {
+      for (const ball of wall.balls) {
+        const e = ball.entity;
+        if (e.getPosition().y < -10) {
+          e.rigidbody.teleport(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+          e.rigidbody.linearVelocity = pc.Vec3.ZERO;
+          e.rigidbody.angularVelocity = pc.Vec3.ZERO;
+        }
+      }
+    }
 
     const debugEntities = [ground.entity, ...wall.balls.map(b => b.entity)];
 
     app.on("update", function (dt) {
+      recycle();
       if (showWireframe) drawPhysicsDebug(app, debugEntities);
     });
 

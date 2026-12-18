@@ -56,13 +56,13 @@ const colorHash = {
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const BALL_SIZE = 1;
+const BALL_SIZE = 1.5;
 const BALL_RADIUS = BALL_SIZE / 2;
 const BALL_ROUGHNESS = 0.8;
 const SPHERE_SEGMENTS = 20;
 const SPHERE_RINGS = 14;
 const RESET_Y_THRESHOLD = -10;
-const GROUND = { size: [40, 0.4, 40], pos: [0, 0, 0] };
+const GROUND = { size: [40, 0.4, 40], pos: [0, -2, 0] };
 const GROUND_TILES = 16;
 const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the textured surfaces
 
@@ -366,7 +366,7 @@ function addBallBody(shapeId, entity, wireframeEntity, pos) {
 }
 
 function randomRespawn() {
-  return [-5 + Math.random() * 10, 20 + Math.random() * 10, -5 + Math.random() * 10];
+  return [-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5];
 }
 
 // Scratch buffers reused by stepAndSync so the per-frame transform updates don't allocate. They
@@ -472,7 +472,7 @@ async function main() {
   // at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.1, 0.1, 0.15, 1.0], clear: true });
+  renderer.setClearOptions({ clearColor: [0.0331, 0.0331, 0.0732, 1.0], clear: true });
 
   // Physics world + static ground.
   HK = await HavokPhysics();
@@ -490,8 +490,8 @@ async function main() {
       ballSpecs.push({
         colorKey: colorHash[key] ? key : '無',
         position: [
-          -10 + x * BALL_SIZE * 1.5 + Math.random() * 0.1,
-          (15 - y) * BALL_SIZE * 1.2 + 2 + Math.random() * 0.1,
+          -13 + x * BALL_SIZE * 1.2 + Math.random() * 0.1,
+          3 + (15 - y) * BALL_SIZE * 1.2 + Math.random() * 0.1,
           Math.random() * 0.1,
         ],
       });
@@ -537,10 +537,10 @@ async function main() {
   }
   console.log('[Filament+Havok] balls ready:', balls.length, 'static wires:', staticWireframeEntities.length);
 
-  const camTarget = [0, 4, 0];
-  let camTheta  = 0.5;   // azimuth (rad)
-  let camPhi    = 0.21;   // elevation (rad)
-  let camRadius = 28.6;
+  const camTarget = [0, 0, 0];
+  let camTheta  = 0;   // azimuth (rad)
+  let camPhi    = Math.atan2(2, 30);   // elevation (rad)
+  let camRadius = Math.hypot(2, 30);
 
   let aspect = 1;
   function resize() {
@@ -550,7 +550,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 1000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 1000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

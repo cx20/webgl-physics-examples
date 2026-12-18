@@ -11,9 +11,9 @@
 <script type="text/goml" id="main">
   <goml width="fit" height="fit">
       <scene>
-          <camera class="camera" near="0.01" far="4000.0" position="0,20,15">
+          <camera class="camera" near="0.01" far="400.0" aspect="1.0" fovy="45.84d" position="0,-1.97,20" rotation="x(-3.8d)">
               <camera.components>
-                  <MouseCameraControl></MouseCameraControl>
+                  <MouseCameraControl center="0,-3.3,0"></MouseCameraControl>
               </camera.components>
           </camera>
           <mesh geometry="cube" position="0,-5,0" scale="20, 0.5, 20" texture="../../../../assets/textures/grass.jpg">
