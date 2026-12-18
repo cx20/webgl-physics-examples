@@ -14,10 +14,12 @@ const BH = 2.0;
 const SPACING = 3.0;
 
 let device, context, format, depthTexture;
-let renderPipeline, computePipeline;
+let renderPipeline, computePipeline, wirePipeline;
 let vertexBuffer, normalBuffer, indexBuffer, indexCount;
+let wireVertexBuffer, wireIndexBuffer, wireIndexCount;
 let cameraBuffer, stateBuffer, colorBuffer, simParamsBuffer;
-let renderBindGroup, computeBindGroup;
+let renderBindGroup, computeBindGroup, wireBindGroup;
+let showWireframe = true;
 let lastTime = -1;
 
 const projectionMatrix = new Float32Array(16);
@@ -100,6 +102,22 @@ function createBoxGeometry() {
     indexCount = indices.length;
 }
 
+// The 12 edges of the unit box, for the collider outline.
+function createWireframeGeometry() {
+    const corners = new Float32Array([
+        -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
+        -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
+    ]);
+    const edges = new Uint16Array([
+        0,1, 1,2, 2,3, 3,0,  4,5, 5,6, 6,7, 7,4,  0,4, 1,5, 2,6, 3,7,
+    ]);
+    wireVertexBuffer = device.createBuffer({ size: corners.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    wireIndexBuffer = device.createBuffer({ size: edges.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(wireVertexBuffer, 0, corners);
+    device.queue.writeBuffer(wireIndexBuffer, 0, edges);
+    wireIndexCount = edges.length;
+}
+
 function createInitialStates() {
     const states = new Float32Array(INSTANCE_COUNT * STATE_FLOATS);
     for (let i = 0; i < COUNT; i++) {
@@ -175,6 +193,14 @@ function frame(timeMs) {
     renderPass.setIndexBuffer(indexBuffer, 'uint16');
     renderPass.setBindGroup(0, renderBindGroup);
     renderPass.drawIndexed(indexCount, INSTANCE_COUNT);
+
+    if (showWireframe) {
+        renderPass.setPipeline(wirePipeline);
+        renderPass.setVertexBuffer(0, wireVertexBuffer);
+        renderPass.setIndexBuffer(wireIndexBuffer, 'uint16');
+        renderPass.setBindGroup(0, wireBindGroup);
+        renderPass.drawIndexed(wireIndexCount, INSTANCE_COUNT);
+    }
     renderPass.end();
 
     device.queue.submit([encoder.finish()]);
@@ -190,6 +216,7 @@ async function init() {
     format = navigator.gpu.getPreferredCanvasFormat();
 
     createBoxGeometry();
+    createWireframeGeometry();
 
     stateBuffer = device.createBuffer({
         size: INSTANCE_COUNT * STATE_FLOATS * 4,
@@ -237,12 +264,36 @@ async function init() {
         },
     });
 
+    wirePipeline = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: {
+            module: device.createShaderModule({ code: document.getElementById('wvs').textContent }),
+            entryPoint: 'main',
+            buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }],
+        },
+        fragment: {
+            module: device.createShaderModule({ code: document.getElementById('wfs').textContent }),
+            entryPoint: 'main',
+            targets: [{ format }],
+        },
+        primitive: { topology: 'line-list' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
+    });
+
     renderBindGroup = device.createBindGroup({
         layout: renderPipeline.getBindGroupLayout(0),
         entries: [
             { binding: 0, resource: { buffer: cameraBuffer } },
             { binding: 1, resource: { buffer: stateBuffer } },
             { binding: 2, resource: { buffer: colorBuffer } },
+        ],
+    });
+
+    wireBindGroup = device.createBindGroup({
+        layout: wirePipeline.getBindGroupLayout(0),
+        entries: [
+            { binding: 0, resource: { buffer: cameraBuffer } },
+            { binding: 1, resource: { buffer: stateBuffer } },
         ],
     });
 
@@ -307,5 +358,18 @@ function mat4Multiply(out, a, b) {
         }
     }
 }
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    const hint = document.getElementById('hint');
+    if (hint) hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) return;
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
 
 init().catch(err => console.error(err));
