@@ -74,16 +74,16 @@ async function init() {
 
     // Three.js の初期設定
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.position.set(8, 10, 24);
-    camera.lookAt(new THREE.Vector3(0, 4, 0));
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 2, 30);
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
 
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x33334b);
     parentElement.appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.autoRotate = true;
 
     initLights();
 
@@ -103,23 +103,24 @@ async function init() {
 }
 
 function initLights() {
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 3);
     directionalLight.position.set(0.4, 1, 0.3);
     scene.add(directionalLight);
 
-    const ambientLight = new THREE.AmbientLight(0x101020);
+    const ambientLight = new THREE.AmbientLight(0x404040);
     scene.add(ambientLight);
 }
 
 function initGround() {
     // Rapier の床のコライダー
-    const groundColliderDesc = RAPIER.ColliderDesc.cuboid(10, 0.2, 10);
-    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed();
+    const groundColliderDesc = RAPIER.ColliderDesc.cuboid(20, 0.2, 20);
+    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2, 0);
     const groundBody = world.createRigidBody(groundBodyDesc);
     world.createCollider(groundColliderDesc, groundBody);
 
     // Three.js の床メッシュ
-    const box = createBox(20, 0.4, 20);
+    const box = createBox(40, 0.4, 40);
+    box.position.y = -2;
     scene.add(box);
 }
 
@@ -147,13 +148,13 @@ function createBall(x, y, z, radius, mass, color) {
 }
 
 function createBalls() {
-    const BALL_SIZE = 1;
+    const BALL_SIZE = 1.5;
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
             let z = 0;
             const color = getRgbColor(dataSet[y * 16 + x]);
-            const x1 = -10 + x * BALL_SIZE * 1.5 + Math.random() * 0.1;
-            const y1 = 0 + (15 - y) * BALL_SIZE * 1.2 + Math.random() * 0.1;
+            const x1 = -13 + x * BALL_SIZE * 1.2 + Math.random() * 0.1;
+            const y1 = 3 + (15 - y) * BALL_SIZE * 1.2 + Math.random() * 0.1;
             const z1 = z * BALL_SIZE * 1 + Math.random() * 0.1;
             const radius = BALL_SIZE / 2;
             const mass = 1;
@@ -182,9 +183,9 @@ function updatePhysics() {
         mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
         if (mesh.position.y < -10) {
-            const x = -5 + Math.random() * 10;
+            const x = -2.5 + Math.random() * 5;
             const y = 20 + Math.random() * 10;
-            const z = -5 + Math.random() * 10;
+            const z = -2.5 + Math.random() * 5;
 
             body.setTranslation({ x, y, z }, true);
             body.setLinvel({ x: 0, y: 0, z: 0 }, true);

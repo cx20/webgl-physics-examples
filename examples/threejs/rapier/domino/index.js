@@ -61,16 +61,18 @@ async function init() {
 
     // Three.js シーンの初期化
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.position.set(8, 10, 24);
-    camera.lookAt(new THREE.Vector3(0, 4, 0));
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
+    camera.position.set(-2.7, 15.7, 40);
+    camera.lookAt(new THREE.Vector3(-2.7, 2.4, 0));
 
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x33334b);
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.autoRotate = true;
+    controls.target.set(-2.7, 2.4, 0);
 
     // Rapier の物理ワールド初期化
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });

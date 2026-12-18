@@ -48,7 +48,7 @@ const colorHash = {
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const BOX_SIZE = 1;
+const BOX_SIZE = 1.5;
 const BASE_URL = 'https://cx20.github.io/webgl-physics-examples/assets/textures/';
 const _DBG_COLOR_DYNAMIC = new pc.Color(0, 1, 0, 1);
 const _DBG_COLOR_STATIC  = new pc.Color(1, 1, 0, 1);
@@ -91,11 +91,11 @@ function initPhysics() {
 
     // Ground
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
-    const gsId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [30 * 2, 0.4 * 2, 30 * 2])[1];
+    const gsId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20 * 2, 0.2 * 2, 20 * 2])[1];
     const gbId = HK.HP_Body_Create()[1];
     HK.HP_Body_SetShape(gbId, gsId);
     HK.HP_Body_SetMotionType(gbId, HK.MotionType.STATIC);
-    HK.HP_Body_SetPosition(gbId, [0, 0, 0]);
+    HK.HP_Body_SetPosition(gbId, [0, -10, 0]);
     HK.HP_Body_SetOrientation(gbId, IDENTITY_QUATERNION);
     HK.HP_World_AddBody(worldId, gbId, false);
 
@@ -104,9 +104,10 @@ function initPhysics() {
     grassMat.update();
     const groundEntity = new pc.Entity();
     groundEntity.addComponent('model', { type: 'box', material: grassMat });
-    groundEntity.setLocalScale(60, 0.8, 60);
+    groundEntity.setLocalScale(40, 0.4, 40);
+    groundEntity.setPosition(0, -10, 0);
     app.root.addChild(groundEntity);
-    staticDebugShapes.push({ pos: [0, 0, 0], hw: [30, 0.4, 30] });
+    staticDebugShapes.push({ pos: [0, -10, 0], hw: [20, 0.2, 20] });
 
     // Shared box shape (half-extent; full size = hw*2, kept below the grid spacing
     // of BOX_SIZE*1.2 so the boxes don't overlap and explode at spawn).
@@ -118,8 +119,8 @@ function initPhysics() {
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
             const [r, g, b] = colorHash[dataSet[y * 16 + x]];
-            const x1 = -12 + x * BOX_SIZE * 1.5 + Math.random() * 0.1;
-            const y1 = (15 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1;
+            const x1 = -13 + x * BOX_SIZE * 1.2 + Math.random() * 0.1;
+            const y1 = 3 + (15 - y) * BOX_SIZE * 1.2;
             const z1 = Math.random() * 0.1;
 
             const bodyId = HK.HP_Body_Create()[1];
@@ -151,7 +152,7 @@ function updatePhysics() {
         obj.entity.setRotation(new pc.Quat(ori[0], ori[1], ori[2], ori[3]));
 
         if (pos[1] < -10) {
-            const x = -5 + Math.random() * 10, y = 20 + Math.random() * 10, z = -5 + Math.random() * 10;
+            const x = -2.5 + Math.random() * 5, y = 20 + Math.random() * 10, z = -2.5 + Math.random() * 5;
             HK.HP_Body_SetPosition(obj.bodyId, [x, y, z]);
             HK.HP_Body_SetLinearVelocity(obj.bodyId, [0, 0, 0]);
         }
@@ -176,12 +177,12 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.5, 0.8), farClip: 300 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.2, 0.2, 0.3), fov: 45.84, farClip: 300 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 4, 0), new pc.Vec3(0, 14, 32));
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 3, 30));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

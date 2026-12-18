@@ -73,14 +73,14 @@ function init() {
     // initialize three.js's scene, camera and renderer
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x33334b);
     parentElement.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.position.x = 8;
-    camera.position.y = 10;
-    camera.position.z = 24;
-    camera.lookAt(new THREE.Vector3(0, 4, 0));
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
+    camera.position.set(-2.7, 15.7, 40);
+    camera.lookAt(new THREE.Vector3(-2.7, 2.4, 0));
 
     initLights();
     initGround();
@@ -89,7 +89,7 @@ function init() {
     createShapes();
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
+    controls.target.set(-2.7, 2.4, 0);
 
     setInterval( () => {
         updatePhysics();

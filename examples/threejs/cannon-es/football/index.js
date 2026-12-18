@@ -77,14 +77,15 @@ function init() {
 
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x33334b);
     parentElement.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.position.x = 8;
-    camera.position.y = 10;
-    camera.position.z = 24;
-    camera.lookAt(new THREE.Vector3(0, 4, 0));
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.x = 0;
+    camera.position.y = 2;
+    camera.position.z = 30;
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
 
     initLights();
     initGround();
@@ -92,7 +93,6 @@ function init() {
     createBalls();
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
 
     setInterval( () => {
         updatePhysics();
@@ -101,20 +101,22 @@ function init() {
 
 function initLights() {
     let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight = new THREE.DirectionalLight(0xffffff, 3);
     directionalLight.position.set(0.4, 1, 0.3);
     scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x101020);
+    ambientLight = new THREE.AmbientLight(0x404040);
     scene.add(ambientLight);
 }
 
 function initGround() {
-    let groundShape = new CANNON.Box(new CANNON.Vec3(20/2, 0.4/2, 20/2));
+    let groundShape = new CANNON.Box(new CANNON.Vec3(40/2, 0.4/2, 40/2));
     let groundBody = new CANNON.Body({mass: 0});
     groundBody.addShape(groundShape);
+    groundBody.position.set(0, -2, 0);
     world.addBody(groundBody);
 
-    let box = createBox(20, 0.4, 20);
+    let box = createBox(40, 0.4, 40);
+    box.position.y = -2;
     scene.add(box);
 }
 
@@ -147,13 +149,13 @@ function createBall(x, y, z, w, h, d, mass, color) {
 }
 
 function createBalls() {
-    const BALL_SIZE = 1;
+    const BALL_SIZE = 1.5;
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
             let i = x + (15 - y) * 16;
             let z = 0;
-            let x1 = -10 + x * BALL_SIZE * 1.5 + Math.random() * 0.1;
-            let y1 = 0 + (15 - y) * BALL_SIZE * 1.2 + Math.random() * 0.1;
+            let x1 = -13 + x * BALL_SIZE * 1.2 + Math.random() * 0.1;
+            let y1 = 3 + (15 - y) * BALL_SIZE * 1.2 + Math.random() * 0.1;
             let z1 = z * BALL_SIZE * 1 + Math.random() * 0.1;
             let color = getRgbColor(dataSet[y * 16 + x]);
             let w = BALL_SIZE * 1;
@@ -185,9 +187,9 @@ function updatePhysics() {
             mesh.quaternion.w = mesh.rigidBody.quaternion.w;
 
             if (mesh.position.y < -10) {
-                let x = -5 + Math.random() * 10;
+                let x = -2.5 + Math.random() * 5;
                 let y = 20 + Math.random() * 10;
-                let z = -5 + Math.random() * 10;
+                let z = -2.5 + Math.random() * 5;
                 mesh.rigidBody.position.set(x, y, z);
                 mesh.rigidBody.velocity.set(0, 0, 0);
             }

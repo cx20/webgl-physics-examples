@@ -187,12 +187,12 @@ const load = async function() {
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0 * PHYSICS_SCALE, 60.0 * PHYSICS_SCALE, 120 * PHYSICS_SCALE]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.5, 0.0, 0.0]);
+    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([-1.07, 6.39, 14.72]);
+    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(10, 30), 0.0, 0.0]);
     const cameraComponent = cameraEntity.getCamera();
     cameraComponent.zNear = 0.1;
     cameraComponent.zFar = 300;
-    cameraComponent.setFovyAndChangeFocalLength(45);
+    cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
     // Lights
@@ -210,7 +210,7 @@ const load = async function() {
     const renderPass = new Rn.RenderPass(engine);
     renderPass.cameraComponent = cameraComponent;
     renderPass.toClearColorBuffer = true;
-    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0, 0, 0, 1]);
+    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
     renderPass.addEntities(entities);
 
     // Collider wireframes drawn in a second pass on top (no depth test)

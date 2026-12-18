@@ -72,8 +72,8 @@ function makeSphereWireGeo() {
 
 async function initScene() {
     scene  = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
-    camera.position.set(0, 10, 20);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 150);
+    camera.position.set(0, 0.53, 20);
 
     const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(0.55, 0.9, 0.35).normalize();
@@ -302,14 +302,12 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
-    renderer.setClearColor(0xF7F7FA);
+    renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 8, 0);
-    controls.autoRotate      = true;
-    controls.autoRotateSpeed = 0.5;
+    controls.target.set(0, -0.8, 0);
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;

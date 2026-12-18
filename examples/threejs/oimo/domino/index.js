@@ -85,10 +85,9 @@ function initOimo() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.x = 0;
-    camera.position.y = 8;
-    camera.position.z = 14;
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
+    camera.position.set(1.33, 7.47, 22.05);
     scene = new THREE.Scene();
 
     let loader = new THREE.TextureLoader();
@@ -101,12 +100,12 @@ function initThree() {
     scene.add(meshGround);
 
     renderer = new THREE.WebGLRenderer();
-    renderer.setClearColor(0x000000);
+    renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
+    controls.target.set(1.33, 1.14, 3.05);
 
     setInterval( () => {
         updatePhysics();

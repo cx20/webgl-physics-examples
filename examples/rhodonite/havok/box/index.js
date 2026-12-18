@@ -35,7 +35,7 @@ const colorHash = {
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const BOX_SIZE = 1;
+const BOX_SIZE = 1.5;
 
 let HK, worldId, engine;
 const entities = [];
@@ -112,24 +112,24 @@ const load = async function() {
   const grassTex = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/grass.jpg');
 
   // Ground
-  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [30, 0.4, 30]);
+  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   const groundId = gbRes[1];
   HK.HP_Body_SetShape(groundId, gsRes[1]);
   HK.HP_Body_SetMotionType(groundId, HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(groundId, [0, 0, 0]);
+  HK.HP_Body_SetPosition(groundId, [0, -10, 0]);
   HK.HP_Body_SetOrientation(groundId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundId, false);
 
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
   groundMat.setTextureParameter('baseColorTexture', grassTex, sampler);
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
-  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, 0, 0]);
-  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([30, 0.4, 30]);
+  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -10, 0]);
+  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
   entities.push(groundEntity);
-  createDebugBox([30, 0.4, 30], [0, 0, 0], DEBUG_COLOR_STATIC);
+  createDebugBox([40, 0.4, 40], [0, -10, 0], DEBUG_COLOR_STATIC);
 
   // Shared box physics shape
   const bsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE]);
@@ -163,8 +163,8 @@ const load = async function() {
   for (let x = 0; x < 16; x++) {
     for (let y = 0; y < 16; y++) {
       const colorKey = dataSet[y * 16 + x];
-      const x1 = -12 + x * BOX_SIZE * 1.5 + Math.random() * 0.1;
-      const y1 = (15 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1;
+      const x1 = -13 + x * BOX_SIZE * 1.2 + Math.random() * 0.1;
+      const y1 = 3 + (15 - y) * BOX_SIZE * 1.2;
       const z1 = Math.random() * 0.1;
 
       const bRes = HK.HP_Body_Create();
@@ -193,12 +193,12 @@ const load = async function() {
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([8, 10, 24]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.35, 0.3, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 3, 30]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(3, 30), 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 300;
-  cameraComponent.setFovyAndChangeFocalLength(45);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Light
@@ -212,7 +212,7 @@ const load = async function() {
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
   renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.1, 0.1, 0.15, 1]);
+  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
   renderPass.addEntities(entities);
 
   // Collider wireframes are drawn in a second pass on top of the model (no depth test)
@@ -230,7 +230,6 @@ const load = async function() {
 
   const physicsEntityOffset = 1;
 
-  let angle = 0;
   const draw = function() {
     HK.HP_World_Step(worldId, FIXED_TIMESTEP);
 
@@ -246,21 +245,13 @@ const load = async function() {
       debugEntity.getTransform().localRotation = Rn.Quaternion.fromCopyArray([ori[0], ori[1], ori[2], ori[3]]);
 
       if (pos[1] < -10) {
-        const nx = -5 + Math.random() * 10;
+        const nx = -2.5 + Math.random() * 5;
         const ny = 20 + Math.random() * 10;
-        const nz = -5 + Math.random() * 10;
+        const nz = -2.5 + Math.random() * 5;
         HK.HP_Body_SetPosition(bodyIds[i], [nx, ny, nz]);
         HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
       }
     }
-
-    angle += 0.005;
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-      Math.sin(angle) * 28,
-      10,
-      Math.cos(angle) * 28,
-    ]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.35, angle, 0]);
 
     engine.process([expression]);
     requestAnimationFrame(draw);

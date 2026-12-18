@@ -267,12 +267,13 @@ const load = async function() {
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([8, 10, 24]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.35, 0.3, 0]);
+  // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([-2.7, 15.7, 40]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(10, 30), 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 300;
-  cameraComponent.setFovyAndChangeFocalLength(45);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Light
@@ -286,7 +287,7 @@ const load = async function() {
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
   renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.1, 0.1, 0.15, 1]);
+  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
   renderPass.addEntities(entities);
 
   // Collider wireframes are drawn in a second pass on top of the model (no depth test)
@@ -305,7 +306,6 @@ const load = async function() {
   // Physics entities start at index 1 (after ground)
   const physicsEntityOffset = 1;
 
-  let angle = 0;
   const draw = function() {
     HK.HP_World_Step(worldId, FIXED_TIMESTEP);
 
@@ -320,14 +320,6 @@ const load = async function() {
       debugEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([pos[0], pos[1], pos[2]]);
       debugEntity.getTransform().localRotation = Rn.Quaternion.fromCopyArray([ori[0], ori[1], ori[2], ori[3]]);
     }
-
-    angle += 0.005;
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-      Math.sin(angle) * 28,
-      10,
-      Math.cos(angle) * 28,
-    ]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.35, angle, 0]);
 
     engine.process([expression]);
     requestAnimationFrame(draw);

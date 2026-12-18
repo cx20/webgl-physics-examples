@@ -73,16 +73,20 @@ function init() {
     let width = window.innerWidth;
     let height = window.innerHeight;
     glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
-    renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0, green:0, blue:0, alpha:1}});
+    renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0.2, green:0.2, blue:0.3, alpha:1}});
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
+    // Reference view in this cell's units: eye (0, 5.02, 16) looking at (0, 3.42, 0).
+    // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
+    // offset given here is pre-divided by that.
+    const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 12, 24),
-        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
+        eye: new GLBoost.Vector3(0.0, 3.42 + 1.6 * eyeScale, 16 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 3.42, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
-        fovy: 45.0,
+        fovy: 45.84,
         aspect: width/height,
         zNear: 0.001,
         zFar: 300.0
@@ -199,10 +203,6 @@ function animate() {
         mesh.translate = new GLBoost.Vector3(p.x, p.y, p.z);
         mesh.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
     }
-
-    let rotateMatrix = GLBoost.Matrix33.rotateY(0.1);
-    let rotatedVector = rotateMatrix.multiplyVector(camera.eye);
-    camera.eye = rotatedVector;
 
     requestAnimationFrame(animate);
 }

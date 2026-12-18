@@ -45,7 +45,7 @@ const colorHash = {
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const BALL_SIZE = 1;
+const BALL_SIZE = 1.5;
 const SHOW_DEBUG_COLLIDERS = true;
 let showWireframe = true;
 
@@ -75,21 +75,21 @@ function checkResult(result, label) {
 function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
-  camera.position.set(8, 10, 24);
-  camera.lookAt(new THREE.Vector3(0, 4, 0));
+  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+  camera.position.set(0, 2, 30);
+  camera.lookAt(new THREE.Vector3(0, 0, 0));
 
   renderer = new THREE.WebGLRenderer();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x33334b);
   container.appendChild(renderer.domElement);
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 3);
   dirLight.position.set(0.4, 1, 0.3);
   scene.add(dirLight);
-  scene.add(new THREE.AmbientLight(0x101020));
+  scene.add(new THREE.AmbientLight(0x404040));
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.autoRotate = true;
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -110,27 +110,29 @@ function initPhysics() {
   const footballTex = loader.load('../../../../assets/textures/football.png');
 
   // Ground
-  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.4, 20]);
+  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   const groundBodyId = gbRes[1];
   HK.HP_Body_SetShape(groundBodyId, gsRes[1]);
   HK.HP_Body_SetMotionType(groundBodyId, HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(groundBodyId, [0, 0, 0]);
+  HK.HP_Body_SetPosition(groundBodyId, [0, -2, 0]);
   HK.HP_Body_SetOrientation(groundBodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundBodyId, false);
 
   const groundMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(20, 0.4, 20),
+    new THREE.BoxGeometry(40, 0.4, 40),
     new THREE.MeshBasicMaterial({ map: grassTex })
   );
+  groundMesh.position.y = -2;
   scene.add(groundMesh);
   if (SHOW_DEBUG_COLLIDERS) {
     const dbg = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.4, 20)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(40, 0.4, 40)),
       new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    dbg.position.y = -2;
     scene.add(dbg);
   }
 
@@ -148,8 +150,8 @@ function initPhysics() {
   for (let x = 0; x < 16; x++) {
     for (let y = 0; y < 16; y++) {
       const color = colorHash[dataSet[y * 16 + x]];
-      const x1 = -10 + x * BALL_SIZE * 1.5 + Math.random() * 0.1;
-      const y1 = (15 - y) * BALL_SIZE * 1.2 + 2 + Math.random() * 0.1;
+      const x1 = -13 + x * BALL_SIZE * 1.2 + Math.random() * 0.1;
+      const y1 = 3 + (15 - y) * BALL_SIZE * 1.2 + Math.random() * 0.1;
       const z1 = Math.random() * 0.1;
 
       const bRes = HK.HP_Body_Create();
@@ -191,9 +193,9 @@ function updatePhysics() {
     }
 
     if (pos[1] < -10) {
-      const x = -5 + Math.random() * 10;
+      const x = -2.5 + Math.random() * 5;
       const y = 20 + Math.random() * 10;
-      const z = -5 + Math.random() * 10;
+      const z = -2.5 + Math.random() * 5;
       HK.HP_Body_SetPosition(bodyIds[i], [x, y, z]);
       HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
       HK.HP_Body_SetAngularVelocity(bodyIds[i], [0, 0, 0]);

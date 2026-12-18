@@ -120,6 +120,19 @@ class Box {
     }
 
     move() {
+        if (this.physxObj.getGlobalPose().get_p().get_y() < -10) {
+            let pose = this.physxObj.getGlobalPose();
+            let p = pose.get_p();
+            p.set_x(-2.5 + Math.random() * 5);
+            p.set_y(20 + Math.random() * 10);
+            p.set_z(-2.5 + Math.random() * 5);
+            pose.set_p(p);
+            this.physxObj.setGlobalPose(pose, true);
+            let zero = new PhysX.PxVec3(0, 0, 0);
+            this.physxObj.setLinearVelocity(zero, true);
+            this.physxObj.setAngularVelocity(zero, true);
+            PhysX.destroy(zero);
+        }
         this.threeObj.position.x = this.physxObj.getGlobalPose().get_p().get_x();
         this.threeObj.position.y = this.physxObj.getGlobalPose().get_p().get_y();
         this.threeObj.position.z = this.physxObj.getGlobalPose().get_p().get_z();
@@ -216,10 +229,10 @@ function init(module) {
     console.log('Created scene');
     
     // create three.js scene
-    const camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.01, 300 );
+    const camera = new THREE.PerspectiveCamera( 45.84, window.innerWidth / window.innerHeight, 0.01, 300 );
     camera.position.x = 0;
-    camera.position.y = 100 * SCALE;
-    camera.position.z = 150 * SCALE;
+    camera.position.y = 30 * SCALE;
+    camera.position.z = 300 * SCALE;
 
     const sceneThree = new THREE.Scene();
     
@@ -232,7 +245,7 @@ function init(module) {
     texture_grass.wrapS   = texture_grass.wrapT = THREE.RepeatWrapping;
     texture_grass.repeat.set( 5, 5 );  
 
-    let ground = new Ground(0, -10 * SCALE, 0, 200 * SCALE, 1, 200 * SCALE, texture_grass, 0xdddddd);
+    let ground = new Ground(0, -100 * SCALE, 0, 400 * SCALE, 4 * SCALE, 400 * SCALE, texture_grass, 0xdddddd);
     sceneThree.add(ground.threeObj);
     scenePhysx.addActor(ground.physxObj);
     
@@ -242,18 +255,19 @@ function init(module) {
 
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
     renderer.setSize( window.innerWidth, window.innerHeight );
+    renderer.setClearColor(0x33334b);
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
     const controls = new OrbitControls( camera, renderer.domElement );
 
     function createBoxes() {
-        const BOX_SIZE = 5;
+        const BOX_SIZE = 15;
         for (let x = 0; x < 16; x++) {
             for (let y = 0; y < 16; y++) {
                 let i = x + (15 - y) * 16;
                 let z = 0;
-                let x1 = (-7 + x) * BOX_SIZE * SCALE * 1.5 + Math.random() * 0.1;
-                let y1 = (15 - y) * BOX_SIZE * SCALE * 1.2 + Math.random() * 0.1;
+                let x1 = -130 * SCALE + x * BOX_SIZE * SCALE * 1.2 + Math.random() * 0.1;
+                let y1 = 30 * SCALE + (15 - y) * BOX_SIZE * SCALE * 1.2;
                 let z1 = z * BOX_SIZE * SCALE * 1 + Math.random() * 0.1;
                 let color = getRgbColor( dataSet[y * 16 + x] );
                 let w = BOX_SIZE * SCALE;
