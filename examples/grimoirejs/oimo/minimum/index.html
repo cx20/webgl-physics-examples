@@ -12,7 +12,9 @@
 <script type="text/goml" id="main">
   <goml width="fit" height="fit">
       <scene>
-          <camera class="camera" position="0,0.8,4" rotation="x(-5.71d)" fovy="45.84d">
+          <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
+               alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
+          <camera class="camera" position="0,0.8,4">
               <camera.components>
                   <MouseCameraControl center="0,0.4,0"></MouseCameraControl>
               </camera.components>
