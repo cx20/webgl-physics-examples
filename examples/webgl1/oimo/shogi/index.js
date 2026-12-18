@@ -1,6 +1,6 @@
 let c = document.getElementById("c");
 let gl = c.getContext("experimental-webgl");
-gl.clearColor(0.0, 0.0, 0.0, 1.0);
+gl.clearColor(0.17, 0.18, 0.22, 1.0);
 gl.enable(gl.DEPTH_TEST);
 let lineProgram, linePosLoc, lineVPLoc, lineModelLoc, lineColorLoc;
 let showWireframe = true;

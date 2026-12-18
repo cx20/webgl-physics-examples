@@ -483,7 +483,8 @@ async function main() {
   view.setScene(scene);
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.13, 0.14, 0.16, 1.0], clear: true });
+  // Linear value of the reference background, sRGB (0.17, 0.18, 0.22).
+  renderer.setClearOptions({ clearColor: [0.0245, 0.0273, 0.0398, 1.0], clear: true });
 
   // Physics world + static ground / walls (walls are wireframe-only).
   HK = await HavokPhysics();

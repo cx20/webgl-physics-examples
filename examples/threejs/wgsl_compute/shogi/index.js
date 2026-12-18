@@ -268,7 +268,7 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
-    renderer.setClearColor(0x000000);
+    renderer.setClearColor(0x2b2e38);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 

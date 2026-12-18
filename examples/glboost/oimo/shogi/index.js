@@ -32,7 +32,7 @@ function init() {
     scene = glBoostContext.createScene();
     renderer = glBoostContext.createRenderer({
         canvas: canvas,
-        clearColor: {red: 0, green: 0, blue: 0, alpha: 1}
+        clearColor: {red: 0.17, green: 0.18, blue: 0.22, alpha: 1}
     });
     renderer.resize(width, height);
     camera = glBoostContext.createPerspectiveCamera({
