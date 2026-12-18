@@ -186,7 +186,6 @@ const createScene = function() {
                     mesh.physicsImpostor.setAngularVelocity(new BABYLON.Vector3(0,0,0));
                 }
             });
-            camera1.alpha -= 0.005 * scene.getAnimationRatio();
             camera3.setPosition(cameraTarget.position);
          });
     });

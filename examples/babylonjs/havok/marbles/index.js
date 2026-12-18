@@ -205,7 +205,6 @@ const createScene = function() {
                     body.setAngularVelocity(new BABYLON.Vector3(0,0,0));
                 }
             });
-            camera1.alpha -= 0.005 * scene.getAnimationRatio();
             camera3.setPosition(cameraTarget.position);
          });
     });

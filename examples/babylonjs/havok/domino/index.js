@@ -247,7 +247,6 @@ const createScene = function() {
                 body.setAngularVelocity(new BABYLON.Vector3(0,0,0));
             }
         });
-        scene.activeCamera.alpha += Math.PI * 0.5 / 180.0 * scene.getAnimationRatio();
     });
 
     return scene;

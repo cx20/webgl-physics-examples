@@ -243,7 +243,6 @@ function createScene() {
             }
         }
 
-        camera.alpha -= 0.003 * scene.getAnimationRatio();
     });
 
     return scene;
