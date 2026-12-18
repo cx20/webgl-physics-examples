@@ -53,8 +53,8 @@ const CUBE_UVS = new Float32Array([
   0, 0, 1, 0, 1, 1, 0, 1,   // Left
 ]);
 const CUBE_INDICES = new Uint32Array([
-  0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11,
-  12, 13, 14, 12, 14, 15, 16, 17, 18, 16, 18, 19, 20, 21, 22, 20, 22, 23,
+  0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 8, 10, 9, 8, 11, 10,
+  12, 14, 13, 12, 15, 14, 16, 18, 17, 16, 19, 18, 20, 21, 22, 20, 22, 23,
 ]);
 
 let HK = null;
@@ -215,8 +215,8 @@ function buildSceneGlb(textureBytes) {
     0, 0, 1, 0, 1, 1, 0, 1,   // Left
   ]);
   const groundIndices = new Uint32Array([
-     0,  1,  2,  0,  2,  3,   4,  5,  6,  4,  6,  7,   8,  9, 10,  8, 10, 11,
-    12, 13, 14, 12, 14, 15,  16, 17, 18, 16, 18, 19,  20, 21, 22, 20, 22, 23,
+     0,  1,  2,  0,  2,  3,   4,  6,  5,  4,  7,  6,   8, 10,  9,  8, 11, 10,
+    12, 14, 13, 12, 15, 14,  16, 18, 17, 16, 19, 18,  20, 21, 22, 20, 22, 23,
   ]);
   const ground = addTriMeshAccessors(
     groundPositions, groundNormals, groundUVs, groundIndices,
@@ -265,11 +265,10 @@ function buildSceneGlb(textureBytes) {
       { primitives: [{ mode: 1, attributes: { POSITION: groundWire.POSITION }, indices: groundWire.indices, material: 3 }] },
     ],
     materials: [
-      // doubleSided so back-face culling can't hide faces whose winding happens to be reversed
-      // (the hand-authored cube indices are not all CCW outward; doubleSided keeps every face
-      // visible without having to rewind every index).
-      { name: 'cube',   pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: CUBE_ROUGHNESS }, doubleSided: true },
-      { name: 'ground', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 0.9 },            doubleSided: true },
+      // Both boxes are closed and wound counter-clockwise seen from outside, so they stay
+      // single-sided (a reversed face would be shaded with a flipped normal if double-sided).
+      { name: 'cube',   pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: CUBE_ROUGHNESS } },
+      { name: 'ground', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 0.9 } },
       // Unlit so the wireframes show as solid coloured lines regardless of lighting.
       { name: 'cubeWireframe',   extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: [1.0, 0.5, 0.2, 1.0] } },
       { name: 'groundWireframe', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: [0.2, 1.0, 0.4, 1.0] } },

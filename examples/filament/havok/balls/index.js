@@ -93,7 +93,7 @@ function buildSphereGeometry(radius, segments, rings) {
   for (let y = 0; y < rings; y++) {
     for (let x = 0; x < segments; x++) {
       const a = y * (segments + 1) + x, b = a + segments + 1;
-      indices.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a, a + 1, b, a + 1, b + 1, b);   // counter-clockwise seen from outside
     }
   }
   return {
@@ -111,7 +111,7 @@ function buildQuadGeometry(halfX, halfZ, y, tiles) {
     positions: new Float32Array([-halfX, y, -halfZ, halfX, y, -halfZ, halfX, y, halfZ, -halfX, y, halfZ]),
     normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
     uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    indices: new Uint32Array([0, 2, 1, 0, 3, 2]),   // counter-clockwise seen from above
     min: [-halfX, y, -halfZ],
     max: [halfX, y, halfZ],
   };
