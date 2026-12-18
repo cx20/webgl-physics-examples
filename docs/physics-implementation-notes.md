@@ -713,6 +713,31 @@ Also note the raw `webgl1|webgl2/oimo` shaders carry their own `lookAt()`; its t
 must be `-dot(u, eye), -dot(v, eye), -dot(w, eye)` — a copy that repeated `u` went unnoticed while
 every target was the origin.
 
+### 5.7 Legacy renderers — drawing the collider wireframe
+
+The `W` overlay (static = green, dynamic = orange) has one idiom per renderer; copy the sibling
+cell. Things that were not obvious:
+
+- **Grimoire.js** — a geometry type added with `GeometryFactory.addType()` is **not built unless
+  the goml declares it** (`<geometry name="collider-box-wire" type="collider-box-wire"/>` before
+  `<scene>`); only `quad`, `cube` and `sphere` exist by default. Without the declaration a mesh
+  that names the geometry is created without error and simply never draws. The outline is a child
+  `mesh` of the rigid node (the node transform *is* the collider), so it needs no per-frame sync;
+  the built-in geometries also carry a triangle `indexGroup="wireframe"`, but it has diagonals and
+  the default sphere (50×50) is too dense to read.
+- **Hilo3d / CZPG / Ashes** — a real `LINES` mesh: `new Hilo3d.Geometry({ mode: LINES, … })` under
+  the body mesh; `new CZPG.Mesh(…, { drawMode: CZPG.LINES })` with `GridAxisShader` (its
+  `u_colors` palette gives the two colours; toggle with `scene.add` / `scene.remove`); an Ashes
+  `Mesh` built with `WebGL2RenderingContext.LINES` on a child entity (toggle with
+  `Transform.isVisible`). Ashes 0.3.0 uploads a `vec4` uniform with `uniform4f(location, array)`
+  and throws, so the colour uniform is a `vec3`.
+- **XenoGL** — one program and one vertex layout per sample, so the outline is the cube drawn a
+  second time with `uWire = 1`: the fragment shader keeps only a `fwidth`-wide border of each
+  face's 0..1 UVs, and the vertex shader pulls it slightly toward the camera.
+- **ClayGL / GLBoost / Rhodonite / three.js** — line meshes (`clay.Mesh.LINES`, `GLBoost.LINES`),
+  Rhodonite's `RN_USE_WIREFRAME` material in a second render pass, and `EdgesGeometry`
+  `LineSegments` parented to the body mesh.
+
 ---
 
 ## 6. Cross‑implementation consistency checklist

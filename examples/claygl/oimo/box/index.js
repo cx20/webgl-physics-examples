@@ -53,6 +53,112 @@ function getRgbColor( c )
 let meshCubes = [];
 let oimoCubes = [];
 
+// collider wireframe (W key)
+let debugMeshes = [];        // all collider wireframes (for the W toggle)
+let debugLinks = [];         // wireframe / Oimo body pairs, synced every frame
+let showWireframe = true;
+const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2];
+const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4];
+
+// Outline of an Oimo body: a 'box' with its full size, or a 'sphere' with its radius in size[0].
+function addColliderWireframe(app, type, size, body, isStatic) {
+    let color = isStatic ? DEBUG_COLOR_STATIC : DEBUG_COLOR_DYNAMIC;
+    let pos = body.getPosition();
+    let mesh = type === 'sphere'
+        ? addWireframeSphere(app, size[0], [pos.x, pos.y, pos.z], color)
+        : addWireframeBox(app, size[0], size[1], size[2], [pos.x, pos.y, pos.z], color);
+    mesh.invisible = !showWireframe;
+    debugLinks.push({ mesh: mesh, body: body });
+    return mesh;
+}
+
+function syncColliderWireframes() {
+    for (let i = 0; i < debugLinks.length; i++) {
+        let pos = debugLinks[i].body.getPosition();
+        let rot = debugLinks[i].body.getQuaternion();
+        debugLinks[i].mesh.position.set(pos.x, pos.y, pos.z);
+        debugLinks[i].mesh.rotation.set(rot.x, rot.y, rot.z, rot.w);
+    }
+}
+
+// Build a box-edge wireframe (full size w x h x d, centred on the origin) as GL LINES.
+function addWireframeBox(app, w, h, d, position, color) {
+    let x = w / 2, y = h / 2, z = d / 2;
+    let c = [
+        [-x, -y, -z], [ x, -y, -z], [ x,  y, -z], [-x,  y, -z],
+        [-x, -y,  z], [ x, -y,  z], [ x,  y,  z], [-x,  y,  z]
+    ];
+    let edges = [
+        [0, 1], [1, 5], [5, 4], [4, 0], // bottom face
+        [3, 2], [2, 6], [6, 7], [7, 3], // top face
+        [0, 3], [1, 2], [5, 6], [4, 7]  // verticals
+    ];
+    let positions = [];
+    for (let e = 0; e < edges.length; e++) {
+        positions.push(c[edges[e][0]][0], c[edges[e][0]][1], c[edges[e][0]][2]);
+        positions.push(c[edges[e][1]][0], c[edges[e][1]][1], c[edges[e][1]][2]);
+    }
+    return createLineMesh(app, positions, position, color);
+}
+
+// Build a sphere wireframe (radius r) as three great circles drawn with GL LINES.
+function addWireframeSphere(app, r, position, color) {
+    let SEG = 24;
+    let positions = [];
+    for (let ring = 0; ring < 3; ring++) {
+        for (let i = 0; i < SEG; i++) {
+            let a0 = (i / SEG) * Math.PI * 2;
+            let a1 = ((i + 1) / SEG) * Math.PI * 2;
+            let p0, p1;
+            if (ring === 0) {
+                p0 = [Math.cos(a0) * r, Math.sin(a0) * r, 0];
+                p1 = [Math.cos(a1) * r, Math.sin(a1) * r, 0];
+            } else if (ring === 1) {
+                p0 = [Math.cos(a0) * r, 0, Math.sin(a0) * r];
+                p1 = [Math.cos(a1) * r, 0, Math.sin(a1) * r];
+            } else {
+                p0 = [0, Math.cos(a0) * r, Math.sin(a0) * r];
+                p1 = [0, Math.cos(a1) * r, Math.sin(a1) * r];
+            }
+            positions.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+    }
+    return createLineMesh(app, positions, position, color);
+}
+
+function createLineMesh(app, positions, position, color) {
+    let geometry = new clay.Geometry();
+    geometry.attributes.position.value = new Float32Array(positions);
+    geometry.dirty();
+    let material = new clay.Material({ shader: clay.shader.library.get('clay.basic') });
+    material.set('color', color);
+    // Draw collider wireframes on top of the (opaque) balls so they stay visible.
+    material.depthTest = false;
+    let mesh = app.createMesh(geometry, material);
+    mesh.mode = (clay.Mesh.LINES !== undefined ? clay.Mesh.LINES : 1);
+    mesh.position.set(position[0], position[1], position[2]);
+    debugMeshes.push(mesh);
+    return mesh;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (let i = 0; i < debugMeshes.length; i++) {
+        debugMeshes[i].invisible = !visible;
+    }
+    let hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', function(event) {
+    if (event.repeat) return;
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 let app = clay.application.create('#main', {
     init: function (app) {
         this._world = new OIMO.World({ 
@@ -91,6 +197,7 @@ let app = clay.application.create('#main', {
             move: false,
             density: 1
         });
+        addColliderWireframe(app, 'box', [40*2, 0.4*2, 40*2], this._oimoGround, true);
         
         let box_size = 0.8;
         let i = 0;
@@ -114,6 +221,7 @@ let app = clay.application.create('#main', {
                     move: true,
                     density: 1
                 });
+                addColliderWireframe(app, 'box', [box_size*2, box_size*2, box_size*2], oimoCube, false);
                 oimoCubes.push(oimoCube);
             }
         }
@@ -141,6 +249,7 @@ let app = clay.application.create('#main', {
         this._control.update(app.deltaTime);
 
         this._world.step();
+        syncColliderWireframes();
         
         for ( let i = 0; i < oimoCubes.length; i++ ) {
             let oimoCube = oimoCubes[i];

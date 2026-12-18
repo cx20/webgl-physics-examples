@@ -1,6 +1,46 @@
 ﻿import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+
+// Adds the outline of a collider `geometry` under `parent` (a mesh follows its body, so the outline
+// does too). Static colliders are green, dynamic ones orange.
+function addColliderWireframe(parent, geometry, isStatic) {
+    const lineGeometry = geometry.type === 'SphereGeometry'
+        ? new THREE.WireframeGeometry(new THREE.SphereGeometry(geometry.parameters.radius, 8, 6))
+        : new THREE.EdgesGeometry(geometry);
+    const lines = new THREE.LineSegments(
+        lineGeometry,
+        new THREE.LineBasicMaterial({ color: isStatic ? 0x44ee88 : 0xff8844 })
+    );
+    lines.visible = showWireframe;
+    parent.add(lines);
+    colliderWireframes.push(lines);
+    return lines;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const lines of colliderWireframes) {
+        lines.visible = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 let container;
 let camera, scene, renderer;
 let meshGround;
@@ -93,6 +133,7 @@ function initThree() {
     meshGround.rotation.x = -Math.PI * 90 / 180;
     meshGround.position.y = 0; // -20;
     scene.add(meshGround);
+    addColliderWireframe(scene, new THREE.BoxGeometry(20*SCALE, 0.2*SCALE, 20*SCALE), true);
 
     renderer = new THREE.WebGLRenderer();
     renderer.setClearColor(0x33334b);
@@ -139,6 +180,7 @@ function createDomino(x, y, z, w, h, d, mass, color) {
     mesh = new THREE.Mesh(geometry, material);
     mesh.rigidBody = body;
     scene.add(mesh);
+    addColliderWireframe(mesh, geometry, false);
 }
 
 function createBall(x, y, z, radius) {
@@ -161,6 +203,7 @@ function createBall(x, y, z, radius) {
     let mesh = new THREE.Mesh(geometry, material);
     mesh.rigidBody = body;
     scene.add(mesh);
+    addColliderWireframe(mesh, geometry, false);
 }
 
 function createDominos() {

@@ -2,6 +2,46 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
 
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+
+// Adds the outline of a collider `geometry` under `parent` (a mesh follows its body, so the outline
+// does too). Static colliders are green, dynamic ones orange.
+function addColliderWireframe(parent, geometry, isStatic) {
+    const lineGeometry = geometry.type === 'SphereGeometry'
+        ? new THREE.WireframeGeometry(new THREE.SphereGeometry(geometry.parameters.radius, 8, 6))
+        : new THREE.EdgesGeometry(geometry);
+    const lines = new THREE.LineSegments(
+        lineGeometry,
+        new THREE.LineBasicMaterial({ color: isStatic ? 0x44ee88 : 0xff8844 })
+    );
+    lines.visible = showWireframe;
+    parent.add(lines);
+    colliderWireframes.push(lines);
+    return lines;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const lines of colliderWireframes) {
+        lines.visible = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 let loader;
 let texture_grass;
 let texture_football;
@@ -119,6 +159,7 @@ function initGround() {
     const ground = createGround(40, 0.4, 40);
     ground.position.y = -10;
     scene.add(ground);
+    addColliderWireframe(ground, ground.geometry, true);
 }
 
 function createGround(w, h, d) {
@@ -132,6 +173,7 @@ function createBox(x, y, z, w, h, d, mass, color) {
     const material = new THREE.MeshLambertMaterial({ color: Math.round(color) });
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
+    addColliderWireframe(mesh, geometry, false);
 
     const colliderDesc = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2);
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z);

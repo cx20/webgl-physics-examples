@@ -22,6 +22,96 @@ gr(function() {
     });
 });
 
+// Collider wireframe overlay; the W key toggles it.
+let debugNodes = [];
+let showWireframe = true;
+
+// Line geometries for the outlines. A custom geometry type is only built when the goml declares it
+// (<geometry name="collider-box-wire" type="collider-box-wire"/> in index.html).
+// Box: the 12 edges of Grimoire's 2-unit "cube", so a node scale is the collider half extent.
+gr.lib.fundamental.Geometry.GeometryFactory.addType("collider-box-wire", {}, function(gl, attrs) {
+    const geometry = new gr.lib.fundamental.Geometry.Geometry(gl);
+    const c = [
+        [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+        [-1, -1,  1], [1, -1,  1], [1, 1,  1], [-1, 1,  1]
+    ];
+    const positions = [];
+    const normals = [];
+    const inv = 1 / Math.sqrt(3);
+    for (let i = 0; i < c.length; i++) {
+        positions.push(c[i][0], c[i][1], c[i][2]);
+        normals.push(c[i][0] * inv, c[i][1] * inv, c[i][2] * inv);
+    }
+    geometry.addAttributes(new Float32Array(positions), { POSITION: { size: 3 } });
+    geometry.addAttributes(new Float32Array(normals), { NORMAL: { size: 3 } });
+    geometry.addAttributes(new Float32Array((positions.length / 3) * 2), { TEXCOORD: { size: 2 } });
+    const indices = [0,1, 1,5, 5,4, 4,0, 3,2, 2,6, 6,7, 7,3, 0,3, 1,2, 5,6, 4,7];
+    geometry.addIndex("default", indices, WebGLRenderingContext.LINES);
+    return geometry;
+});
+
+// Sphere: three great circles of radius 1.
+gr.lib.fundamental.Geometry.GeometryFactory.addType("collider-sphere-wire", {}, function(gl, attrs) {
+    const geometry = new gr.lib.fundamental.Geometry.Geometry(gl);
+    const SEG = 24;
+    const positions = [];
+    const normals = [];
+    const indices = [];
+    let idx = 0;
+    for (let ring = 0; ring < 3; ring++) {
+        const base = idx;
+        for (let i = 0; i < SEG; i++) {
+            const a = (i / SEG) * Math.PI * 2;
+            let p;
+            if (ring === 0) p = [Math.cos(a), Math.sin(a), 0];
+            else if (ring === 1) p = [Math.cos(a), 0, Math.sin(a)];
+            else p = [0, Math.cos(a), Math.sin(a)];
+            positions.push(p[0], p[1], p[2]);
+            normals.push(p[0], p[1], p[2]);
+            indices.push(base + i, base + ((i + 1) % SEG));
+            idx++;
+        }
+    }
+    geometry.addAttributes(new Float32Array(positions), { POSITION: { size: 3 } });
+    geometry.addAttributes(new Float32Array(normals), { NORMAL: { size: 3 } });
+    geometry.addAttributes(new Float32Array((positions.length / 3) * 2), { TEXCOORD: { size: 2 } });
+    geometry.addIndex("default", indices, WebGLRenderingContext.LINES);
+    return geometry;
+});
+
+// Adds the outline of a rigid node's collider as a child of that node: the collider is the node's
+// own transform (box half extent / sphere radius = scale), so the child needs no syncing.
+// Static colliders are green, dynamic ones orange.
+function addColliderWireframe(node, shape, isStatic) {
+    const color = isStatic ? "#44ee88" : "#ff8844";
+    const wireNode = node.addChildByName("mesh", {
+        geometry: shape === "sphere" ? "collider-sphere-wire" : "collider-box-wire",
+        albedo: color,
+        emission: color
+    });
+    wireNode.enabled = showWireframe;
+    debugNodes.push(wireNode);
+    return wireNode;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (let i = 0; i < debugNodes.length; i++) {
+        debugNodes[i].enabled = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', function(event) {
+    if (event.repeat) return;
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 gr.register(() => {
     gr.registerComponent("OimoScene", {
         attributes: {
@@ -62,6 +152,7 @@ gr.register(() => {
             this.body.setRotationXyz(new OIMO.Vec3(r.X, r.Y, r.Z));
             this.body.addShape(new OIMO.Shape(shapec));
             oimoScene.world.addRigidBody(this.body);
+            addColliderWireframe(this.node, this.shape, !this.move);
         },
         $update: function() {
             const p = this.body.getPosition();

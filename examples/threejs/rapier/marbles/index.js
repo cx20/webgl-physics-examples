@@ -4,6 +4,46 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRCubeTextureLoader } from 'three/addons/loaders/HDRCubeTextureLoader.js';
 import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
 
+// Collider wireframe overlay; the W key toggles it.
+let showWireframe = true;
+const colliderWireframes = [];
+
+// Adds the outline of a collider `geometry` under `parent` (a mesh follows its body, so the outline
+// does too). Static colliders are green, dynamic ones orange.
+function addColliderWireframe(parent, geometry, isStatic) {
+    const lineGeometry = geometry.type === 'SphereGeometry'
+        ? new THREE.WireframeGeometry(new THREE.SphereGeometry(geometry.parameters.radius, 8, 6))
+        : new THREE.EdgesGeometry(geometry);
+    const lines = new THREE.LineSegments(
+        lineGeometry,
+        new THREE.LineBasicMaterial({ color: isStatic ? 0x44ee88 : 0xff8844 })
+    );
+    lines.visible = showWireframe;
+    parent.add(lines);
+    colliderWireframes.push(lines);
+    return lines;
+}
+
+function setWireframeVisible(visible) {
+    showWireframe = visible;
+    for (const lines of colliderWireframes) {
+        lines.visible = visible;
+    }
+    const hint = document.getElementById('hint');
+    if (hint) {
+        hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+        return;
+    }
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 const GLTF_URL = 'https://cx20.github.io/gltf-test/tutorialModels/IridescenceMetallicSpheres/glTF/IridescenceMetallicSpheres.gltf';
 
 let camera, scene, renderer, controls;
@@ -69,6 +109,7 @@ async function init() {
     groundMesh.position.set(0, -1.5, 0);
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
+    addColliderWireframe(groundMesh, groundMesh.geometry, true);
 
 
     // Rapier physics world
@@ -107,6 +148,8 @@ async function init() {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             mesh.scale.copy(worldScale);
+            // The mesh is scaled, so the outline uses the unscaled radius.
+            addColliderWireframe(mesh, new THREE.SphereGeometry(physicsRadius / worldScale.x), false);
 
             // Start on the model's own 7 x 7 x 7 grid, jittered in x/z like the reference.
             const dropX = worldPos.x + Math.random();
