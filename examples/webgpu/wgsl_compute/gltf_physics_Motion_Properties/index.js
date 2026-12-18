@@ -598,7 +598,7 @@ function frame(timeMs) {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1 },
+            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1 },
             loadOp: 'clear',
             storeOp: 'store',
         }],
