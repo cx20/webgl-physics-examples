@@ -99,16 +99,6 @@ const createScene = function() {
     camera.setTarget(BABYLON.Vector3.Zero());
     camera.attachControl(canvas, true);
 
-    const camera1 = camera;
-    const camera2 = new BABYLON.ArcRotateCamera("camera", 0, 1, 10, BABYLON.Vector3.Zero(), scene);
-    const camera3 = new BABYLON.ArcRotateCamera("camera", 0, 1, 10, BABYLON.Vector3.Zero(), scene);
-    camera1.viewport = new BABYLON.Viewport(0.4, 0.0, 0.6, 1.0);
-    camera2.viewport = new BABYLON.Viewport(0.0, 0.0, 0.4, 0.5);
-    camera3.viewport = new BABYLON.Viewport(0.0, 0.5, 0.4, 0.5);
-    scene.activeCameras.push(camera1);
-    scene.activeCameras.push(camera2);
-    scene.activeCameras.push(camera3);
-
     const cubeTexture = new BABYLON.CubeTexture(BASE_URL + "/textures/env/papermillSpecularHDR.env", scene);
     const currentSkybox = scene.createDefaultSkybox(cubeTexture, true);
     const light1 = new BABYLON.HemisphericLight("light1", new BABYLON.Vector3(1, 1, 0), scene); 
@@ -173,10 +163,6 @@ const createScene = function() {
             mesh.physicsImpostor = new BABYLON.PhysicsImpostor(mesh, BABYLON.PhysicsImpostor.SphereImpostor, { mass: 1, friction:0.1, restitution:0.3 }, scene);
         });
 
-        const cameraTarget = meshes[0];
-        cameraTarget.showBoundingBox = true;
-        camera2.parent = cameraTarget;
-
         scene.onBeforeRenderObservable.add(() => {
             meshes.forEach((mesh) => {
                 if (mesh.position.y < -100 * PHYSICS_SCALE) {
@@ -185,7 +171,6 @@ const createScene = function() {
                     mesh.physicsImpostor.setAngularVelocity(new BABYLON.Vector3(0,0,0));
                 }
             });
-            camera3.setPosition(cameraTarget.position);
          });
     });
 
