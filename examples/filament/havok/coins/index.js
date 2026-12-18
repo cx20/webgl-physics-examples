@@ -539,10 +539,12 @@ async function main() {
   if (groundWire) staticWireframeEntities.push(groundWire);
   console.log('[Filament+Havok] coins ready:', coins.length);
 
-  const camTarget = [0, 6, 0];
-  let camTheta  = 0.5;   // azimuth (rad)
-  let camPhi    = 0.36;   // elevation (rad)
-  let camRadius = 34.2;
+  // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24, target 2 above
+  // the slab) in this cell's units, which are 2x the reference ones.
+  const camTarget = [0, 4, 0];
+  let camTheta  = 60 * Math.PI / 180;   // azimuth (rad)
+  let camPhi    = 14 * Math.PI / 180;   // elevation (rad)
+  let camRadius = 48;
 
   let aspect = 1;
   function resize() {
@@ -552,7 +554,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 1000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 1000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

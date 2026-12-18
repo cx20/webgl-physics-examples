@@ -222,12 +222,14 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.13, 0.14, 0.16), nearClip: 0.01, farClip: 1000, fov: 60 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.13, 0.14, 0.16), nearClip: 0.01, farClip: 1000, fov: 45.84 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 6, 0), new pc.Vec3(0, 18, 32));
+    // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24, target 2 above
+    // the slab) in this cell's units, which are 2x the reference ones.
+    cc.reset(new pc.Vec3(0, 4, 0), new pc.Vec3(40.34, 15.62, 23.28));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);
