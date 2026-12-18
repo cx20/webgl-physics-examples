@@ -501,7 +501,7 @@ function init() {
     app.root.addChild(fillLight);
 
     const camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 45 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 22.92 });
     camera.addComponent('script');
     camera.setPosition(0, 2, 15);
     app.root.addChild(camera);
@@ -530,9 +530,8 @@ function init() {
         debugEntities      = result.debugEntities;
         meshStaticEntities = result.meshStaticEntities;
 
-        const { center, radius } = computeBodyBounds(dynamicBodies);
-        const startPos = new pc.Vec3(center.x, center.y + 1.5, center.z + radius);
-        controls.reset(center, startPos);
+        // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+        controls.reset(new pc.Vec3(-0.28, 2.49, 0.19), new pc.Vec3(-0.28, 7.28, 21.28));
 
         app.on('update', () => {
             if (showWireframe) {

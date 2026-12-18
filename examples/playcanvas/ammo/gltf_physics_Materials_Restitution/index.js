@@ -367,7 +367,7 @@ function init() {
     app.root.addChild(light);
 
     const camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 45 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 22.92 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
@@ -397,9 +397,8 @@ function init() {
         };
         visitForDebug(root);
 
-        const { center, radius } = computeWorldBounds(root);
-        const k = radius / Math.hypot(0.4, 1);   // keep the (0, 0.4, 1) view direction at distance `radius`
-        cc.reset(center, new pc.Vec3(center.x, center.y + k * 0.4, center.z + k));
+        // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+        cc.reset(new pc.Vec3(-0.02, 0.39, 0.12), new pc.Vec3(-0.02, 2.53, 7.24));
 
         app.on('update', dt => {
             if (showWireframe) drawPhysicsDebug(app, debugEntities);

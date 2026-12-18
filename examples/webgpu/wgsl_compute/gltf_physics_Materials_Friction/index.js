@@ -211,10 +211,9 @@ let computePipeline;
 let showWireframe = true;
 let renderModel = null;
 
-// Camera: match the WebGPU + Havok sample framing.
-let camRadius = 18;
-let cameraHeight = 7;
-const CAM_TARGET = [0, 5, 0];
+// Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+const CAM_EYE = [-13.78, 8.08, 13.24];
+const CAM_TARGET = [0.19, 1.3, -0.57];
 
 // SimParams struct size (bytes): 8 f32 + 4 vec4 + 4 f32 = (8+16+4)*4 = 112
 const SIM_PARAMS_SIZE = (8 + 4*4 + 4) * 4; // = 112 bytes
@@ -466,13 +465,8 @@ function frame(timeMs) {
     lastTime = timeMs;
 
     // ── Camera ────────────────────────────────────────────────────────────
-    const t = timeMs * 0.001;
-    const eye = [
-        CAM_TARGET[0] + Math.sin(t * 0.2) * camRadius,
-        CAM_TARGET[1] + cameraHeight,
-        CAM_TARGET[2] + Math.cos(t * 0.2) * camRadius,
-    ];
-    const proj = mat4Perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
+    const eye = CAM_EYE;
+    const proj = mat4Perspective(0.4, canvas.width / canvas.height, 0.1, 200);
     const view = mat4LookAt(eye, CAM_TARGET, [0, 1, 0]);
     const vp   = mat4Mul(proj, view);
 

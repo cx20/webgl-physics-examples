@@ -439,16 +439,16 @@ const load = async function () {
 
   initPhysics();
 
-  // Camera: a fixed, level 3/4 view that looks at the scene centre (no roll).
-  const camEye = [0, 10, -20];
-  const camTarget = [0, 2, 2.5];
+  // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+  const camEye = [-0.03, 5.09, -14.08];
+  const camTarget = [0.09, 1.55, 0.29];
   const cameraEntity = Rn.createCameraEntity(engine);
   cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camEye);
   cameraEntity.localRotation = Rn.Quaternion.fromCopyArray(lookAtQuaternion(camEye, camTarget, [0, 1, 0]));
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;
-  cameraComponent.setFovyAndChangeFocalLength(45);
+  cameraComponent.setFovyAndChangeFocalLength(22.92);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Light

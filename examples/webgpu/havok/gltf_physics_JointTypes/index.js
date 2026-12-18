@@ -26,9 +26,6 @@ let worldId;
 const viewProj = mat4.create();
 const projection = mat4.create();
 const view = mat4.create();
-const cameraCenter = vec3.fromValues(0, 5, 0);
-let cameraRadius = 18;
-let cameraHeight = 7;
 
 let duckModel = null;
 const physicsNodes = [];
@@ -1608,15 +1605,11 @@ function render(timeMs) {
     resetDynamicBodiesIfNeeded();
     updatePhysicsTransforms();
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(
-        cameraCenter[0],
-        cameraCenter[1] + cameraHeight,
-        cameraCenter[2] - cameraRadius
-    );
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+    const eye = vec3.fromValues(0.45, 4.92, 15.3);
     vec3.copy(eyePos, eye);
-    mat4.lookAt(view, eye, cameraCenter, [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 2000);
+    mat4.lookAt(view, eye, [0.4, 2.78, -0.42], [0, 1, 0]);
+    mat4.perspective(projection, 0.4, canvas.width / canvas.height, 0.1, 2000);
     mat4.multiply(viewProj, projection, view);
 
     const encoder = device.createCommandEncoder();
@@ -1771,10 +1764,7 @@ async function main() {
     const centerY = (bbox.min[1] + bbox.max[1]) * 0.5;
     const centerZ = (bbox.min[2] + bbox.max[2]) * 0.5;
 
-    vec3.set(cameraCenter, centerX, centerY, centerZ);
     const diagonal = Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ);
-    cameraRadius = Math.max(diagonal * 0.72, 5.8);
-    cameraHeight = Math.min(sizeY * 0.25, 2.0);
 
     initPhysics();
     updatePhysicsTransforms();

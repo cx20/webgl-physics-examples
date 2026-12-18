@@ -977,9 +977,10 @@ async function init() {
     // ---- Babylon scene: camera, skybox/environment, and the RTT the WGSL passes render into ----
     scene = new BABYLON.Scene(engine);
     scene.useRightHandedSystem = true;   // match the glTF (right-handed) geometry we render ourselves
-    camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 180 * 55, Math.PI / 180 * 62, 24,
-        BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 1.5, 0));
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed. The scene is right-handed, so no mirroring.
+    camera = new BABYLON.ArcRotateCamera('camera', 0, 0, 10, new BABYLON.Vector3(0.09, 1.55, 0.29), scene);
+    camera.setPosition(new BABYLON.Vector3(-0.03, 5.09, -14.08));
+    camera.fov = 0.4;
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 300;

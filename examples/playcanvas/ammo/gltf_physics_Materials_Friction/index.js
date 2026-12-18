@@ -182,7 +182,7 @@ function init() {
         clearColor: new pc.Color(0.96, 0.97, 0.99),
         nearClip: 0.05,
         farClip: 1000,
-        fov: 45
+        fov: 22.92
     });
     camera.addComponent('script');
     app.root.addChild(camera);
@@ -300,10 +300,8 @@ function init() {
         };
         visitForDebug(root);
 
-        const bounds = computeWorldBounds(root);
-        const center = bounds.center;
-        const radius = bounds.radius;
-        cc.reset(center, new pc.Vec3(center.x, center.y + radius * 0.4, center.z + radius));
+        // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+        cc.reset(new pc.Vec3(0.19, 1.3, -0.57), new pc.Vec3(-13.78, 8.08, 13.24));
 
         app.on('update', function(dt) {
             if (showWireframe) drawPhysicsDebug(app, debugEntities);
