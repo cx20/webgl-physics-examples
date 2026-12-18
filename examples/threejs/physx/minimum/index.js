@@ -155,10 +155,10 @@ function init(module) {
     console.log('Created scene');
     
     // create three.js scene
-    const camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.1, 100 );
+    const camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100 );
     camera.position.x = 0;
-    camera.position.y = 3;
-    camera.position.z = 6;
+    camera.position.y = 0.8;
+    camera.position.z = 4;
 
     const sceneThree = new THREE.Scene();
 
@@ -186,10 +186,13 @@ function init(module) {
     box.move();
 
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
+    renderer.setClearColor(0xffffff);
     renderer.setSize( window.innerWidth, window.innerHeight );
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
     const controls = new OrbitControls( camera, renderer.domElement );
+    controls.target.set(0, 0.4, 0);
+    controls.update();
 
     function animation( time ) {
 

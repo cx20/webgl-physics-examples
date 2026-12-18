@@ -46,9 +46,9 @@ function initOimo() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.y = 3;
-    camera.position.z = 6;
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.y = 0.8;
+    camera.position.z = 4;
     scene = new THREE.Scene();
 
     let loader = new THREE.TextureLoader();
@@ -81,7 +81,7 @@ function initThree() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
+    controls.target.set(0, 0.4, 0);
 
     setInterval( () => {
         updatePhysics();

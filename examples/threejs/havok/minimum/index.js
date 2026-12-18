@@ -32,9 +32,9 @@ function checkResult(result, label) {
 function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.y = 3;
-  camera.position.z = 6;
+  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.y = 0.8;
+  camera.position.z = 4;
 
   const loader = new THREE.TextureLoader();
   const texture = loader.load('../../../../assets/textures/frog.jpg');
@@ -53,7 +53,7 @@ function initThree() {
   container.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.autoRotate = true;
+  controls.target.set(0, 0.4, 0);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;

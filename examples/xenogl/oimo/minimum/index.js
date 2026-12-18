@@ -214,19 +214,18 @@ let rad = 0;
 async function draw() {
     world.step();
 
-    rad += Math.PI * 0.1 / 180.0;
 
     let pos = oimoCube.getPosition();
     let rot = oimoCube.getQuaternion();
 
     // Camera
-    const camera = new Vector3(6 * Math.sin(rad), 3, 6 * Math.cos(rad));
-    const lookAt = new Vector3(0, 0, 0);
+    const camera = new Vector3(0, 0.8, 4);
+    const lookAt = new Vector3(0, 0.4, 0);
     const cameraUpDirection = new Vector3(0, 1, 0);
     const view = Matrix4.lookAt(camera, lookAt, cameraUpDirection);
     
     // Cube
-    let pMatrix = Matrix4.perspective({fovYRadian: 45 * Math.PI/180, aspectRatio: window.innerWidth/window.innerHeight, near: 0.1, far: 100});
+    let pMatrix = Matrix4.perspective({fovYRadian: 0.8, aspectRatio: window.innerWidth/window.innerHeight, near: 0.1, far: 100});
     let identity = Matrix4.identity();
     let translation = Matrix4.translation(pos.x, pos.y, pos.z);
     let q = new Quaternion(rot.x, rot.y, rot.z, rot.w);

@@ -171,10 +171,10 @@ function init() {
     let width = window.innerWidth;
     let height = window.innerHeight;
 
-    let camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    let camera = new THREE.PerspectiveCamera(45.84, width / height, 0.1, 100);
     camera.position.x = 0;
-    camera.position.y = 60 * SCALE;
-    camera.position.z = 120 * SCALE;
+    camera.position.y = 16 * SCALE;
+    camera.position.z = 80 * SCALE;
 
     scene = new THREE.Scene();
 
@@ -196,7 +196,7 @@ function init() {
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
+    controls.target.set(0, 8 * SCALE, 0);
 
     setInterval( () => {
         updatePhysics();

@@ -46,15 +46,15 @@ function initWebGL() {
     mvMatrix = mat4.create();
     pMatrix = mat4.create();
     qMatrix = mat4.create();
-    mat4.perspective(pMatrix, 45, 465 / 465, 0.1, 1000.0);
+    mat4.perspective(pMatrix, 0.8, 465 / 465, 0.1, 1000.0);
     translation = vec3.create();
     scale = vec3.create();
     
     eye = vec3.create();
     center = vec3.create();
     up = vec3.create();
-    vec3.set(eye, 0, 3, 6);
-    vec3.set(center, 0, 0, 0);
+    vec3.set(eye, 0, 0.8, 4);
+    vec3.set(center, 0, 0.4, 0);
     vec3.set(up, 0, 1, 0);
     view = mat4.create();
     mat4.lookAt(view, eye, center, up);
@@ -272,14 +272,14 @@ function draw() {
     let p;
     let r;
     world.step();
-    rad -= Math.PI * 1.0 / 180.0 * 0.1;
 
     // Camera
-    vec3.set(eye, 6 * Math.sin(rad), 3, 6 * Math.cos(rad));
-    vec3.set(center, 0, 0, 0);
+    // Fixed reference view (ground is 4 wide at y = 0), 0.8 rad vertical FOV.
+    vec3.set(eye, 0, 0.8, 4);
+    vec3.set(center, 0, 0.4, 0);
     vec3.set(up, 0, 1, 0);
     mat4.lookAt(view, eye, center, up);
-    mat4.perspective(pMatrix, 45, c.width / c.height, 0.1, 100.0);
+    mat4.perspective(pMatrix, 0.8, c.width / c.height, 0.1, 100.0);
     mat4.multiply(pMatrix, pMatrix, view);
 
     // Ground

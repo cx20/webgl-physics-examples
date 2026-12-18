@@ -132,9 +132,10 @@ function frame(timeMs) {
     ]));
 
     const t   = timeMs * 0.001;
-    const eye = [Math.sin(t * 0.3) * 35, 20, Math.cos(t * 0.3) * 35];
-    mat4.perspective(projMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
-    mat4.lookAt(viewMatrix, eye, [0, 3, 0], [0, 1, 0]);
+    // Fixed reference view: eye 2 above and 20 in front of the origin, 0.8 rad vertical FOV.
+    const eye = [0, 2, 20];
+    mat4.perspective(projMatrix, 0.8, canvas.width / canvas.height, 0.1, 200);
+    mat4.lookAt(viewMatrix, eye, [0, 0, 0], [0, 1, 0]);
     mat4.multiply(vpMatrix, projMatrix, viewMatrix);
 
     mat4.fromRotationTranslationScale(modelMatrix, [0,0,0,1], GROUND_POS, GROUND_SCL);

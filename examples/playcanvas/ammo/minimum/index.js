@@ -94,21 +94,23 @@ function init() {
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
-        clearColor: new pc.Color(0.5, 0.5, 0.8),
+        clearColor: new pc.Color(1, 1, 1),
+        fov: 45.84,
         farClip: 50
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 5, 10));
+    // Fixed reference view (ground is 10 wide at y = 0): eye (0, 2, 10) looking at (0, 1, 0).
+    cc.reset(new pc.Vec3(0, 1, 0), new pc.Vec3(0, 2, 10));
 
     let box = new pc.Entity("box");
-    box.setLocalPosition(0, 10, 0);
-    box.addComponent("collision", { type: "box", halfExtents: [1, 1, 1] });
+    box.setLocalPosition(0, 6, 0);
+    box.addComponent("collision", { type: "box", halfExtents: [1.25, 1.25, 1.25] });
     box.addComponent("rigidbody", { type: "dynamic", restitution: 0.5 });
     let boxModel = new pc.Entity("boxModel");
-    boxModel.setLocalScale(2, 2, 2);
+    boxModel.setLocalScale(2.5, 2.5, 2.5);
     boxModel.addComponent("model", { type: "box", material: textureMaterial });
     box.addChild(boxModel);
     app.root.addChild(box);

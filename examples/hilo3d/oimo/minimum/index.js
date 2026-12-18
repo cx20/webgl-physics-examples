@@ -17,8 +17,9 @@ function initScene() {
         far: 100,
         near: 0.1,
         x: 0,
-        y: 3,
-        z: 6
+        fov: 45.84,
+        y: 0.8,
+        z: 4
     });
 
     stage = new Hilo3d.Stage({
@@ -121,10 +122,9 @@ function animate() {
         let rot = oimoBox.getQuaternion();
         meshBox.quaternion.set(rot.x, rot.y, rot.z, rot.w);
         
-        camera.lookAt( new Hilo3d.Vector3(0,0,0));
-        camera.setPosition( 6 * Math.sin(rad), 3, 6 * Math.cos(rad));
-        
-        rad += Math.PI/180 * 0.1;
+        camera.setPosition(0, 0.8, 4);
+        camera.lookAt(new Hilo3d.Vector3(0, 0.4, 0));
+
     };
 
     ticker = new Hilo3d.Ticker(60);

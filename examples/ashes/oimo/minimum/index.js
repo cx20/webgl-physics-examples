@@ -8,11 +8,15 @@ async function main() {
 
     // Camera
     let mainCamera = EntityMgr.create('camera');
-    let cam = EntityMgr.addComponent(mainCamera, new Camera(screen.width / screen.height));
+    let cam = EntityMgr.addComponent(mainCamera, new Camera(screen.width / screen.height, 45.84));
 
     // Set default position
     let cameraTrans = mainCamera.components.Transform;
-    vec3.set(cameraTrans.translate, 0, 3, 6);
+    // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0). Ashes 0.3.0 applies the camera
+    // translation twice (in lookAt and again as the inverse world matrix), so the translation is
+    // half the eye position and the lookAt point is translation + view direction.
+    vec3.set(cameraTrans.translate, 0, 0.4, 2);
+    vec3.set(cam.lookAt, 0, 0, -2);
 
     // Add it to scene
     scene.appendChild(mainCamera);

@@ -26,8 +26,8 @@ const cubeRot = [0, 0, 0, 1]; // quaternion xyzw
 
 function initScene() {
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
-    camera.position.set(0, 20, 35);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 2, 20);
 
     const loader = new THREE.TextureLoader();
     const texture = loader.load('../../../../assets/textures/frog.jpg');
@@ -178,9 +178,7 @@ async function main() {
     document.getElementById('container').appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 3, 0);
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.0;
+    controls.target.set(0, 0, 0);
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;

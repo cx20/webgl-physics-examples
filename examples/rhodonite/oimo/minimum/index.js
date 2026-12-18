@@ -94,19 +94,20 @@ const load = async function() {
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 3, 6]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.4, 0, 0]);
+    // Fixed reference view (ground is 4 wide at y = 0): eye (0, 0.8, 4) looking at (0, 0.4, 0).
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 0.8, 4]);
+    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(0.4, 4), 0, 0]);
     const cameraComponent = cameraEntity.getCamera();
     cameraComponent.zNear = 0.1;
     cameraComponent.zFar = 100;
-    cameraComponent.setFovyAndChangeFocalLength(45);
+    cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
     // renderPass
     const renderPass = new Rn.RenderPass(engine);
     renderPass.cameraComponent = cameraComponent;
     renderPass.toClearColorBuffer = true;
-    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0, 0, 0, 1]);
+    renderPass.clearColor = Rn.Vector4.fromCopyArray4([1, 1, 1, 1]);
     renderPass.addEntities(entities);
 
     // expression
