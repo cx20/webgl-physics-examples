@@ -76,7 +76,6 @@ async function main() {
 
     const fpsEl = document.getElementById('fps');
     let lastTime = performance.now();
-    let lastFrameTime = 0;
     let frameCount = 0;
     onBeforeRender(scene, () => {
         frameCount++;
@@ -86,12 +85,6 @@ async function main() {
             frameCount = 0;
             lastTime = now;
         }
-        // Match the Babylon.js sample's framerate-independent spin. Babylon multiplies the
-        // per-frame step by scene.getAnimationRatio() (= deltaMs / (1000/60), i.e. 1.0 at 60 FPS);
-        // the Lite build does not expose that, so derive the same ratio from the frame delta.
-        const animationRatio = lastFrameTime ? (now - lastFrameTime) / (1000 / 60) : 1;
-        lastFrameTime = now;
-        camera.alpha += (Math.PI / 180.0) * animationRatio;
     });
 
     const hknp = await HavokPhysics();

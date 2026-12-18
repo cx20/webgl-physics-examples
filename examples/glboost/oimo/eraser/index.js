@@ -121,13 +121,13 @@ function init() {
     let height = window.innerHeight;
     let canvas = document.getElementById("world");
     glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
-    renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0, green:0, blue:0, alpha:1}});
+    renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0.5, green:0.5, blue:0.8, alpha:1}});
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
     renderer = glBoostContext.createRenderer({
         canvas: canvas,
-        clearColor: {red: 0, green: 0, blue: 0, alpha: 1}
+        clearColor: {red: 0.5, green: 0.5, blue: 0.8, alpha: 1}
     });
 
     // Head-on camera matching the reference Havok eraser sample (eye at (0,0,40) looking at the

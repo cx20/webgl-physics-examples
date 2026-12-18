@@ -141,7 +141,7 @@ function buildQuadGeometry(halfX, halfZ, y, tiles) {
     positions,
     normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
     uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    indices: new Uint32Array([0, 2, 1, 0, 3, 2]),   // counter-clockwise seen from above
     min: [-halfX, y, -halfZ],
     max: [halfX, y, halfZ],
   };
@@ -219,7 +219,6 @@ function buildSceneGlb(eraserSpecs, eraserGeo, atlasImage, grassImage) {
   materials.push({
     name: 'eraser',
     pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: ERASER_ROUGHNESS },
-    doubleSided: true,
   });
   meshes.push({ primitives: [{ attributes: { POSITION: eraserAccs.POSITION, NORMAL: eraserAccs.NORMAL, TEXCOORD_0: eraserAccs.TEXCOORD_0 }, indices: eraserAccs.indices, material: materials.length - 1 }] });
   const eraserMeshIndex = meshes.length - 1;
@@ -473,7 +472,8 @@ async function main() {
   view.setScene(scene);
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.5, 0.5, 0.8, 1.0], clear: true });
+  // Linear value of the reference background, sRGB (0.5, 0.5, 0.8).
+  renderer.setClearOptions({ clearColor: [0.214, 0.214, 0.604, 1.0], clear: true });
 
   // Physics world + static ground / walls (walls are wireframe-only renderables but solid colliders).
   HK = await HavokPhysics();

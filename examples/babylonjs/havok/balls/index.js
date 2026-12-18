@@ -230,9 +230,6 @@ const createScene = function() {
                 body.setAngularVelocity(new BABYLON.Vector3(0,0,0));
             }
         });
-        // Rotate ~0.2 rad/s to match the WebGL/WebGPU samples (getAnimationRatio keeps it
-        // frame-rate independent: getAnimationRatio() / 60 is the per-frame time in seconds).
-        scene.activeCamera.alpha += 0.2 * scene.getAnimationRatio() / 60;
     });
 
     return scene;

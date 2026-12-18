@@ -308,7 +308,7 @@ function render() {
         colorAttachments: [{
             view:       ctx.getCurrentTexture().createView(),
             loadOp:     'clear',
-            clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
+            clearValue: { r: 0.17, g: 0.18, b: 0.22, a: 1.0 },
             storeOp:    'store',
         }],
         depthStencilAttachment: {

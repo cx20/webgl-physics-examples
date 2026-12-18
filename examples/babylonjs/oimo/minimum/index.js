@@ -117,10 +117,6 @@ const createScene = function() {
     cube.rotation.z = Math.PI * 10/180;
     cube.physicsImpostor = new BABYLON.PhysicsImpostor(cube, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 1, friction: 0.2, restitution: 0.5}, scene);
 
-    scene.registerBeforeRender(function() {
-        scene.activeCamera.alpha += Math.PI * 1.0 / 180.0 * scene.getAnimationRatio();
-    });
-
     return scene;
 }
 

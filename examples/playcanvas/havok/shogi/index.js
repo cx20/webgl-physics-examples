@@ -230,7 +230,7 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.13, 0.14, 0.16), nearClip: 0.1, farClip: 1000, fov: 45 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.17, 0.18, 0.22), nearClip: 0.1, farClip: 1000, fov: 45 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);

@@ -1,7 +1,9 @@
 import Rn from 'rhodonite';
 
 const DOT_SIZE = 10;
-const PHYSICS_SCALE = 1/10;
+// Model units (DOT_SIZE) -> world units: a piece is 1.6 x 1.6 x 0.32, as in the reference
+// Havok shogi sample.
+const PHYSICS_SCALE = 1/5;
 
 let entities = [];
 let shogiPieces = [];
@@ -108,8 +110,10 @@ const load = async function() {
     });
 
     // Create ground (physics) - Oimo.js size is full width, not half
-    const groundSize = [7.5, 0.2, 7.5];
-    const groundY = -1;
+    // Small, low floor (no walls), matching the reference Havok shogi sample: a 13 x 0.1 x 13
+    // slab at y = -10 that the heap overflows.
+    const groundSize = [13, 0.1, 13];
+    const groundY = -10;
     world.add({
         type: 'box',
         size: groundSize,
@@ -155,7 +159,9 @@ const load = async function() {
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 5, 15]);
+    // Fixed head-on view matching the reference (eye at (0,0,40) looking at the origin).
+    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 0, 40]);
+    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([0, 0, 0]);
     const cameraComponent = cameraEntity.getCamera();
     cameraComponent.zNear = 0.1;
     cameraComponent.zFar = 1000;
@@ -179,7 +185,7 @@ const load = async function() {
     const renderPass = new Rn.RenderPass(engine);
     renderPass.cameraComponent = cameraComponent;
     renderPass.toClearColorBuffer = true;
-    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.2, 1]);
+    renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.17, 0.18, 0.22, 1]);
     renderPass.addEntities(entities);
 
     // Collider wireframes are drawn in a second pass on top of the model (no depth test).
@@ -195,7 +201,6 @@ const load = async function() {
 
     setWireframeVisible(showWireframe);
 
-    let angle = 0;
     const draw = function(time) {
         // Update physics
         world.step();
@@ -209,10 +214,10 @@ const load = async function() {
             const quat = body.getQuaternion();
 
             // If piece falls below the ground, reset it to above
-            if (pos.y < -10) {
-                const newX = (Math.random() - 0.5) * 5;
-                const newY = 10 + Math.random() * 10;
-                const newZ = (Math.random() - 0.5) * 5;
+            if (pos.y < -15) {
+                const newX = (Math.random() - 0.5) * 15;
+                const newY = (Math.random() + 1.0) * 15;
+                const newZ = (Math.random() - 0.5) * 15;
                 body.resetPosition(newX, newY, newZ);
                 body.resetRotation(Math.random() * 360, Math.random() * 360, Math.random() * 360);
             }
@@ -224,19 +229,6 @@ const load = async function() {
             debugEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([pos.x, pos.y, pos.z]);
             debugEntity.getTransform().localRotation = Rn.Quaternion.fromCopyArray([quat.x, quat.y, quat.z, quat.w]);
         }
-
-        // Rotate camera around the scene
-        angle += 0.01;
-        cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-            Math.sin(angle) * 15,
-            5,
-            Math.cos(angle) * 15
-        ]);
-        cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([
-            -0.3,
-            angle,
-            0
-        ]);
 
         engine.process([expression]);
 
@@ -407,7 +399,8 @@ function populate(shogiTexture, sampler) {
     // Shogi piece size for physics (scaled)
     const pieceW = w * PHYSICS_SCALE;
     const pieceH = h * PHYSICS_SCALE;
-    const pieceD = d * PHYSICS_SCALE;
+    // Depth x1.4 covers the bevelled faces, as in the other shogi samples' box collider.
+    const pieceD = d * PHYSICS_SCALE * 1.4;
 
     // Build shared mesh once
     const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
@@ -430,9 +423,9 @@ function populate(shogiTexture, sampler) {
 
     for (let i = 0; i < max; i++) {
         // Random position above the ground (within ground bounds)
-        const x = (Math.random() - 0.5) * 5;
-        const y = 5 + Math.random() * 10;
-        const z = (Math.random() - 0.5) * 5;
+        const x = (Math.random() - 0.5) * 15;
+        const y = (Math.random() + 1.0) * 15;
+        const z = (Math.random() - 0.5) * 15;
 
         // Create physics body for each piece
         const body = world.add({

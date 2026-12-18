@@ -146,9 +146,6 @@ const createScene = function() {
         // duck settles sitting upright like those samples.
         meshParent.aggregate.body.setAngularVelocity(new BABYLON.Vector3(0, 0, 4.5));
 
-        scene.registerBeforeRender(function() {
-            scene.activeCamera.alpha += Math.PI * 1.0 / 180.0 * scene.getAnimationRatio();
-        });
     
         window.addEventListener("click", function () {
             const pickResult = scene.pick(scene.pointerX, scene.pointerY);

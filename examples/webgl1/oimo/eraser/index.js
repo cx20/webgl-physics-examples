@@ -2,7 +2,7 @@ const SCALE = 0.01;
 
 let c = document.getElementById("c");
 let gl = c.getContext("experimental-webgl");
-gl.clearColor(0.7, 0.7, 0.7, 1.0);
+gl.clearColor(0.5, 0.5, 0.8, 1.0);
 gl.enable(gl.DEPTH_TEST);
 let eraserIBO, eraserPosVBO;
 let lineProgram, linePosLoc, lineVPLoc, lineModelLoc, lineColorLoc;

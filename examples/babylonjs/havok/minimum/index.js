@@ -126,10 +126,6 @@ const createScene = function() {
     cube.rotation.x = Math.PI * 10/180;
     cube.rotation.z = Math.PI * 10/180;
 
-    scene.registerBeforeRender(function() {
-        scene.activeCamera.alpha += Math.PI * 1.0 / 180.0 * scene.getAnimationRatio();
-    });
-
     return scene;
 }
 

@@ -142,7 +142,7 @@ function buildQuadGeometry(halfX, halfZ, y, tiles) {
     positions,
     normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
     uvs: new Float32Array([0, 0, tiles, 0, tiles, tiles, 0, tiles]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    indices: new Uint32Array([0, 2, 1, 0, 3, 2]),   // counter-clockwise seen from above
     min: [-halfX, y, -halfZ],
     max: [halfX, y, halfZ],
   };
@@ -238,7 +238,6 @@ function buildSceneGlb(pieceSpecs, pieceGeo, shogiImage, grassImage) {
   materials.push({
     name: 'piece',
     pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: PIECE_ROUGHNESS },
-    doubleSided: true,
   });
   meshes.push({ primitives: [{ attributes: { POSITION: pieceAccs.POSITION, NORMAL: pieceAccs.NORMAL, TEXCOORD_0: pieceAccs.TEXCOORD_0 }, indices: pieceAccs.indices, material: materials.length - 1 }] });
   const pieceMeshIndex = meshes.length - 1;
@@ -484,7 +483,8 @@ async function main() {
   view.setScene(scene);
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.13, 0.14, 0.16, 1.0], clear: true });
+  // Linear value of the reference background, sRGB (0.17, 0.18, 0.22).
+  renderer.setClearOptions({ clearColor: [0.0245, 0.0273, 0.0398, 1.0], clear: true });
 
   // Physics world + static ground / walls (walls are wireframe-only).
   HK = await HavokPhysics();

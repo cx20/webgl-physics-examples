@@ -4,8 +4,8 @@ import { loadWasmModuleAsync } from "https://rawcdn.githack.com/playcanvas/engin
 
 const PIECE_W     = 1.6;
 const PIECE_H     = 1.6;
-const PIECE_D     = 0.45;
-const PIECE_COUNT = 220;
+const PIECE_D     = 0.32;
+const PIECE_COUNT = 300;
 
 // Pentagon-prism shogi piece geometry.
 // Vertex layout matches the three.js / Filament versions so the same shogi.png UV mapping works.
@@ -163,15 +163,6 @@ function init() {
 
     app.scene.ambientLight = new pc.Color(0.8, 0.8, 0.8);
 
-    function createTransparentMaterial(color) {
-        const m = new pc.StandardMaterial();
-        m.diffuse = color;
-        m.opacity = 0.3;
-        m.blendType = pc.BLEND_NORMAL;
-        m.update();
-        return m;
-    }
-
     function getTexture(imageFile, w, h, flipY) {
         // Pre-allocate at the EXACT image dimensions — PlayCanvas uses texSubImage2D for
         // setSource() and throws GL_INVALID_VALUE if the sizes don't match.
@@ -213,54 +204,34 @@ function init() {
 
     const camera = new pc.Entity("camera");
     camera.addComponent("camera", {
-        clearColor: new pc.Color(0.13, 0.14, 0.16),
-        nearClip: 0.01,
+        clearColor: new pc.Color(0.17, 0.18, 0.22),
+        nearClip: 0.1,
         farClip: 1000,
-        fov: 60
+        fov: 45
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 4, 0), new pc.Vec3(0, 14, 28));
+    // Head-on view matching the reference Havok shogi sample (eye at (0,0,40) looking at origin).
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 0, 40));
 
-    const wallMat  = createTransparentMaterial(new pc.Color(1, 1, 1));
     const floorMat = createTextureMaterial("../../../../assets/textures/grass.jpg", 512, 512);
     const shogiMat = createTextureMaterial("../../../../assets/textures/shogi_001/shogi.png", 1024, 512, false);
 
+    // Small, low floor (no walls), matching the reference Havok shogi sample: a 13 x 0.1 x 13
+    // slab at y = -10 that the heap overflows.
     const floor = new pc.Entity("floor");
-    floor.setLocalPosition(0, -2, 0);
-    floor.addComponent("collision", { type: "box", halfExtents: [20, 2, 20] });
-    floor.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.2 });
+    floor.setLocalPosition(0, -10, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [6.5, 0.05, 6.5] });
+    floor.addComponent("rigidbody", { type: "static", friction: 0.5, restitution: 0.0 });
     const floorModel = new pc.Entity("floorModel");
-    floorModel.setLocalScale(40, 4, 40);
+    floorModel.setLocalScale(13, 0.1, 13);
     floorModel.addComponent("model", { type: "box", material: floorMat });
     floor.addChild(floorModel);
     app.root.addChild(floor);
 
-    const wallData = [
-        { size: [10, 10,  1], pos: [ 0, 5, -5] },
-        { size: [10, 10,  1], pos: [ 0, 5,  5] },
-        { size: [ 1, 10, 10], pos: [-5, 5,  0] },
-        { size: [ 1, 10, 10], pos: [ 5, 5,  0] },
-    ];
-
     const staticDebugEntities = [floor];
-    for (const wd of wallData) {
-        const box = new pc.Entity("wall");
-        box.setLocalPosition(wd.pos[0], wd.pos[1], wd.pos[2]);
-        box.addComponent("collision", {
-            type: "box",
-            halfExtents: [wd.size[0] / 2, wd.size[1] / 2, wd.size[2] / 2]
-        });
-        box.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.2 });
-        const boxModel = new pc.Entity("wallModel");
-        boxModel.setLocalScale(wd.size[0], wd.size[1], wd.size[2]);
-        boxModel.addComponent("model", { type: "box", material: wallMat });
-        box.addChild(boxModel);
-        app.root.addChild(box);
-        staticDebugEntities.push(box);
-    }
 
     // Build the shared shogi mesh (pentagon-prism).
     const geo     = buildShogiGeometry(PIECE_W, PIECE_H, PIECE_D);
@@ -272,9 +243,15 @@ function init() {
     shogiMesh.setIndices(geo.indices);
     shogiMesh.update();
 
+    // Collider matches the Havok samples' SHOGI_PHYSICS_SIZE = [w, h*1.2, d*1.4] (full extents).
     const halfW = PIECE_W / 2;
-    const halfH = PIECE_H / 2;
+    const halfH = PIECE_H * 0.6;
     const halfD = PIECE_D * 0.7;
+
+    // Same spawn volume as the reference: x/z in [-7.5, 7.5], y in [15, 30].
+    function randomSpawn() {
+        return [(Math.random() - 0.5) * 15, (Math.random() + 1.0) * 15, (Math.random() - 0.5) * 15];
+    }
 
     function createPiece(x, y, z) {
         const piece = new pc.Entity("piece");
@@ -291,8 +268,8 @@ function init() {
         piece.addComponent("rigidbody", {
             type: "dynamic",
             mass: 1,
-            friction: 0.4,
-            restitution: 0.3
+            friction: 0.5,
+            restitution: 0.0
         });
         const visual = new pc.Entity("visual");
         visual.addComponent("render", {
@@ -305,18 +282,14 @@ function init() {
 
     const pieces = [];
     for (let i = 0; i < PIECE_COUNT; i++) {
-        const x = (Math.random() - 0.5) * 8;
-        const y = 2 + Math.random() * 36;
-        const z = (Math.random() - 0.5) * 8;
+        const [x, y, z] = randomSpawn();
         pieces.push(createPiece(x, y, z));
     }
 
     app.on("update", function (dt) {
         for (const piece of pieces) {
-            if (piece.getPosition().y < -10) {
-                const x = (Math.random() - 0.5) * 8;
-                const y = 12 + Math.random() * 26;
-                const z = (Math.random() - 0.5) * 8;
+            if (piece.getPosition().y < -15) {
+                const [x, y, z] = randomSpawn();
                 piece.setLocalPosition(x, y, z);
                 piece.setLocalEulerAngles(
                     Math.random() * 360,

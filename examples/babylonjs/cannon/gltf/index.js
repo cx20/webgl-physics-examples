@@ -129,9 +129,6 @@ const createScene = function() {
         light1.groundColor = new BABYLON.Color3(1, 0, 0);
         light1.position = new BABYLON.Vector3(20, 40, 20);
 
-        scene.registerBeforeRender(function() {
-            scene.activeCamera.alpha += Math.PI * 1.0 / 180.0 * scene.getAnimationRatio();
-        });
     
         //When click event is raised
         window.addEventListener("click", function () {

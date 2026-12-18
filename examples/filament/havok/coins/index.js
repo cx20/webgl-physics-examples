@@ -98,7 +98,7 @@ function buildCylinderGeometry(radius, halfHeight, segments) {
   }
   for (let i = 0; i < segments; i++) {
     const t0 = i * 2, b0 = i * 2 + 1, t1 = (i + 1) * 2, b1 = (i + 1) * 2 + 1;
-    indices.push(t0, b0, b1, t0, b1, t1);
+    indices.push(t0, b1, b0, t0, t1, b1);
   }
   const topCenter = positions.length / 3;
   positions.push(0, halfHeight, 0); normals.push(0, 1, 0); uvs.push(0.5, 0.5);
@@ -108,7 +108,7 @@ function buildCylinderGeometry(radius, halfHeight, segments) {
     positions.push(radius * Math.cos(a), halfHeight, radius * Math.sin(a)); normals.push(0, 1, 0);
     uvs.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
   }
-  for (let i = 0; i < segments; i++) indices.push(topCenter, topRing + i, topRing + ((i + 1) % segments));
+  for (let i = 0; i < segments; i++) indices.push(topCenter, topRing + ((i + 1) % segments), topRing + i);
   const botCenter = positions.length / 3;
   positions.push(0, -halfHeight, 0); normals.push(0, -1, 0); uvs.push(0.5, 0.5);
   const botRing = positions.length / 3;
@@ -117,7 +117,7 @@ function buildCylinderGeometry(radius, halfHeight, segments) {
     positions.push(radius * Math.cos(a), -halfHeight, radius * Math.sin(a)); normals.push(0, -1, 0);
     uvs.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
   }
-  for (let i = 0; i < segments; i++) indices.push(botCenter, botRing + ((i + 1) % segments), botRing + i);
+  for (let i = 0; i < segments; i++) indices.push(botCenter, botRing + i, botRing + ((i + 1) % segments));
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
@@ -133,7 +133,7 @@ function buildQuadGeometry(halfX, halfZ, y) {
     positions: new Float32Array([-halfX, y, -halfZ, halfX, y, -halfZ, halfX, y, halfZ, -halfX, y, halfZ]),
     normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
     uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    indices: new Uint32Array([0, 2, 1, 0, 3, 2]),   // counter-clockwise seen from above
     min: [-halfX, y, -halfZ],
     max: [halfX, y, halfZ],
   };
@@ -234,7 +234,6 @@ function buildSceneGlb(coinSpecs, normalImageBytes) {
     const mat = {
       name: t.name,
       pbrMetallicRoughness: { baseColorFactor: [lin[0], lin[1], lin[2], 1.0], metallicFactor: t.metalness, roughnessFactor: t.roughness },
-      doubleSided: true,
     };
     if (normalImageBytes) mat.normalTexture = { index: 0, scale: 0.6 };
     materials.push(mat);

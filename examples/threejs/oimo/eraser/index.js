@@ -89,6 +89,7 @@ function init() {
     
     renderer = new THREE.WebGLRenderer({precision: "mediump", antialias:false });
     renderer.setSize( window.innerWidth, window.innerHeight );
+    renderer.setClearColor(0x8080cc);
     renderer.autoClear = false;
     
     controls = new OrbitControls( camera, renderer.domElement );
