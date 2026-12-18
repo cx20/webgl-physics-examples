@@ -9,53 +9,36 @@
 <body>
 
 <script id="vs" type="x-shader/x-vertex">
-#define PI 3.14159265359
-#define PI2 ( PI * 2.0 )
-
-mat4 lookAt(in vec3 eye, in vec3 center, in vec3 up) {
-    vec3 w = normalize(eye - center);
-    vec3 u = normalize(cross(up, w));
-    vec3 v = normalize(cross(w, u));
-    return mat4(
-        u.x, v.x, w.x, 0.0,
-        u.y, v.y, w.y, 0.0,
-        u.z, v.z, w.z, 0.0,
-        -dot(u, eye), -dot(v, eye), -dot(w, eye), 1.0);    
-}    
-
-vec3 qtransform(in vec4 q, in vec3 p) {
-	return p + 2.0 * cross(cross(p, q.xyz) - q.w * p, q.xyz);
-}
-          
 attribute vec3 position;
 attribute vec3 normal;
-attribute vec3 offset;
-attribute vec4 quat;
-attribute vec3 col;
-uniform mat4 pMatrix;
-varying vec3 vColor;
+attribute vec2 uv;
+uniform mat4 pjMatrix;
+uniform mat4 mvMatrix;
+uniform vec2 uUvScale;
+varying vec3 vNormal;
+varying vec2 vUv;
 
 void main() {
-    mat4 vMatrix = lookAt(vec3(55.5, 23.6, 4.0), vec3(-4.5, 3.6, 4.0), vec3(0.0, 1.0, 0.0));
-    vec3 nor = qtransform(quat, normal);
-    //vec3 col = vec3(1.0, 0.8, 0.2);
-    vec3 light = normalize(vec3(1.0));
-    vColor = col * max(dot(light, nor), 0.4);
-    vec3 pos = qtransform(quat, position);
-    pos += offset;
-    gl_Position = pMatrix * vMatrix * vec4(pos, 1.0);      
+    vNormal = normalize(mat3(mvMatrix) * normal);
+    vUv = uv * uUvScale;
+    gl_Position = pjMatrix * mvMatrix * vec4(position, 1.0);
 }
 </script>
 
 <script id="fs" type="x-shader/x-fragment">
 precision mediump float;
-
-varying vec3 vColor;
+uniform vec3 uColor;
+uniform sampler2D uTexture;
+varying vec3 vNormal;
+varying vec2 vUv;
 
 void main() {
+    vec3 light = normalize(vec3(0.3, 1.0, 0.6));
+    float diff = 0.55 + 0.45 * max(dot(normalize(vNormal), light), 0.0);
     float fog = min(1.0, pow(gl_FragCoord.w, 2.0) * 5000.0);
-    vec3 col = pow(vColor * fog, vec3(0.8));
-    gl_FragColor = vec4(col, 1.0);   
+    vec3 base = uColor * texture2D(uTexture, vUv).rgb;
+    vec3 col = pow(base * diff * fog, vec3(0.8));
+    gl_FragColor = vec4(col, 1.0);
 }
 </script>
 
@@ -67,6 +50,7 @@ void main() {
     gl_Position = uViewProj * uModel * vec4(aPosition, 1.0);
 }
 </script>
+
 <script id="fs-line" type="x-shader/x-fragment">
 precision mediump float;
 uniform vec4 uColor;
@@ -75,7 +59,7 @@ void main() {
 }
 </script>
 
-<canvas id="c" width="465" height="465"></canvas>
+<canvas id="c"></canvas>
 
 <div id="hint">W: wireframe ON</div>
 <script src="index.js"></script>

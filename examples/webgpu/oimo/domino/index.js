@@ -1,5 +1,4 @@
 // WebGPU + Oimo.js Domino Example
-let showWireframe = true;
 // forked from gaziya's "Domino (WebGL2 + Oimo.js)" http://jsdo.it/gaziya/46vq
 
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
@@ -51,374 +50,581 @@ const colorMap = {
     "紫": [0x80/255, 0.0, 0x80/255]
 };
 
-const NUMBER = 256;
-const BW = 1, BH = 2, BD = 0.3;
+function getRgbColor(c) {
+    return colorMap[c];
+}
 
-let canvas, device, ctx, format;
-let pipeline, uniformBuffer, bindGroup;
-let positionBuf, normalBuf, indexBuf, indexCount;
-let offsetBuf, quatBuf, colBuf;
+// Scene parameters shared with the reference cell (Babylon.js + Havok domino), mirrored along z for
+// this right-handed view.
+const ROWS = 16;
+const COLS = 16;
+const DOMINO_COUNT = ROWS * COLS;
+const BALL_COUNT = ROWS;
+const DOMINO_SIZE = [0.2, 1.8, 1.5];
+const BALL_RADIUS = 0.75;
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_POS = [0, -2, 0];
+const GROUND_TOP = GROUND_POS[1] + GROUND_SIZE[1] / 2;
+const GROUND_UV_TILES = 2;
+const CAMERA_EYE = [0, 10, 30];
+const CAMERA_TARGET = [0, 0, 0];
+const CAMERA_FOV = 0.8;
+const IDENTITY_QUATERNION = [0, 0, 0, 1];
+const TEXTURE_DIR = '../../../../assets/textures/';
+
+
+// Uniform buffer layout: viewProjection(64) + model(64) + color(12) + pad(4) + uvScale(8) + pad(8) = 160 bytes
+const UNIFORM_BUFFER_SIZE = 160;
+
+const LINE_ALIGN = 256;
+const LINE_STRUCT_SIZE = 144;
+const NUM_LINE_BOXES = 1 + DOMINO_COUNT;
+const NUM_LINE_OBJECTS = NUM_LINE_BOXES + BALL_COUNT;
+
+const vertexShaderWGSL = document.getElementById('vs').textContent;
+const fragmentShaderWGSL = document.getElementById('fs').textContent;
+
+const canvas = document.getElementById('c');
+
+const dominoColors = [];
+
+let device;
+let context;
+let format;
+let pipeline;
 let depthTexture;
-let world, bodys;
-let posArray, quatArray;
+let sampler;
 
-let linePipeline, lineVtxBuf, lineIdxBuf, lineUniformBuf, lineBG;
-const LINE_STRUCT_SIZE = 144, LINE_ALIGN = 256;
-const BOX_WIRE_VERTS = new Float32Array([
-    -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
-    -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5
-]);
-const BOX_WIRE_INDICES = new Uint16Array([0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7]);
-const LINE_MAX = 257;
-const lineUniformData = new Float32Array(LINE_ALIGN / 4 * LINE_MAX);
-const lineModelTmp = new Float32Array(16);
-// View matrix for lookAt(55.5,23.6,4 -> -4.5,3.6,4): column-major
-const DOMINO_VIEW = new Float32Array([
-    0, -0.3162278, 0.9486833, 0,
-    0,  0.9486833, 0.3162278, 0,
-   -1,  0,         0,         0,
-    4, -4.8383,   -60.11490,  1
-]);
-let lineViewProj = new Float32Array(16);
+let boxMesh;
+let sphereMesh;
+let debugBoxMesh;
+let debugSphereMesh;
 
-function computeLineViewProj(aspect) {
-    const p = makePerspective(45.84, aspect, 0.1, 200);
-    for (let c = 0; c < 4; c++)
-        for (let row = 0; row < 4; row++) {
-            let s = 0;
-            for (let k = 0; k < 4; k++) s += p[k*4+row] * DOMINO_VIEW[c*4+k];
-            lineViewProj[c*4+row] = s;
-        }
-}
+let groundObject;
+const dominoObjects = [];
+const ballObjects = [];
 
-function makeModelMatrix(out, px, py, pz, qx, qy, qz, qw, sx, sy, sz) {
-    const x2=qx+qx, y2=qy+qy, z2=qz+qz;
-    const xx=qx*x2, xy=qx*y2, xz=qx*z2, yy=qy*y2, yz=qy*z2, zz=qz*z2, wx=qw*x2, wy=qw*y2, wz=qw*z2;
-    out[0]=(1-(yy+zz))*sx; out[1]=(xy+wz)*sx;    out[2]=(xz-wy)*sx;    out[3]=0;
-    out[4]=(xy-wz)*sy;     out[5]=(1-(xx+zz))*sy; out[6]=(yz+wx)*sy;   out[7]=0;
-    out[8]=(xz+wy)*sz;     out[9]=(yz-wx)*sz;    out[10]=(1-(xx+yy))*sz; out[11]=0;
-    out[12]=px; out[13]=py; out[14]=pz; out[15]=1;
-}
+let linePipeline;
+let showWireframe = true;
+let lineUniformBuffer;
+let lineUniformData;
+let lineBindGroup;
 
-async function init() {
-    canvas = document.getElementById('c');
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
+const projectionMatrix = mat4.create();
+const viewMatrix = mat4.create();
+const modelMatrix = mat4.create();
+const viewProjectionMatrix = mat4.create();
+const uniformData = new Float32Array(UNIFORM_BUFFER_SIZE / 4);
 
-    window.addEventListener('resize', () => {
-        canvas.width  = window.innerWidth;
-        canvas.height = window.innerHeight;
-        depthTexture.destroy();
-        depthTexture = createDepthTexture();
-        const pMatrix = makePerspective(45.84, canvas.width / canvas.height, 0.1, 200);
-        device.queue.writeBuffer(uniformBuffer, 0, pMatrix);
-        computeLineViewProj(canvas.width / canvas.height);
+function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+
+    context.configure({
+        device,
+        format,
+        alphaMode: 'opaque'
     });
 
-    const gpu = navigator['gpu'];
-    if (!gpu) { alert('WebGPU is not supported.'); return; }
-    const adapter = await gpu.requestAdapter();
-    if (!adapter) { alert('Failed to get GPU adapter.'); return; }
-    device = await adapter.requestDevice();
+    depthTexture = device.createTexture({
+        size: { width: canvas.width, height: canvas.height, depthOrArrayLayers: 1 },
+        format: 'depth24plus',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT
+    });
+}
 
-    ctx = canvas.getContext('webgpu');
-    format = gpu.getPreferredCanvasFormat();
-    ctx.configure({ device, format, alphaMode: 'opaque' });
+function createGpuBuffer(data, usage) {
+    const buffer = device.createBuffer({
+        size: Math.ceil(data.byteLength / 4) * 4,
+        usage: usage | GPUBufferUsage.COPY_DST,
+        mappedAtCreation: true
+    });
+    new data.constructor(buffer.getMappedRange(), 0, data.length).set(data);
+    buffer.unmap();
+    return buffer;
+}
 
-    // --- Geometry ---
+function createMesh(positions, normals, uvs, indices) {
+    return {
+        positionBuffer: createGpuBuffer(positions, GPUBufferUsage.VERTEX),
+        normalBuffer: createGpuBuffer(normals, GPUBufferUsage.VERTEX),
+        uvBuffer: createGpuBuffer(uvs, GPUBufferUsage.VERTEX),
+        indexBuffer: createGpuBuffer(indices, GPUBufferUsage.INDEX),
+        count: indices.length
+    };
+}
+
+function createLineMesh(positions, indices) {
+    return {
+        positionBuffer: createGpuBuffer(positions, GPUBufferUsage.VERTEX),
+        indexBuffer: createGpuBuffer(indices, GPUBufferUsage.INDEX),
+        count: indices.length
+    };
+}
+
+function createBoxGeometry() {
     const positions = new Float32Array([
-        -BW, -BH, -BD, -BW, -BH,  BD,  BW, -BH,  BD,  BW, -BH, -BD,
-        -BW,  BH, -BD, -BW,  BH,  BD,  BW,  BH,  BD,  BW,  BH, -BD,
-        -BW, -BH, -BD, -BW,  BH, -BD,  BW,  BH, -BD,  BW, -BH, -BD,
-        -BW, -BH,  BD, -BW,  BH,  BD,  BW,  BH,  BD,  BW, -BH,  BD,
-        -BW, -BH, -BD, -BW, -BH,  BD, -BW,  BH,  BD, -BW,  BH, -BD,
-         BW, -BH, -BD,  BW, -BH,  BD,  BW,  BH,  BD,  BW,  BH, -BD]);
+        // front
+        -0.5, -0.5,  0.5,   0.5, -0.5,  0.5,   0.5,  0.5,  0.5,  -0.5,  0.5,  0.5,
+        // back
+         0.5, -0.5, -0.5,  -0.5, -0.5, -0.5,  -0.5,  0.5, -0.5,   0.5,  0.5, -0.5,
+        // left
+        -0.5, -0.5, -0.5,  -0.5, -0.5,  0.5,  -0.5,  0.5,  0.5,  -0.5,  0.5, -0.5,
+        // right
+         0.5, -0.5,  0.5,   0.5, -0.5, -0.5,   0.5,  0.5, -0.5,   0.5,  0.5,  0.5,
+        // top
+        -0.5,  0.5,  0.5,   0.5,  0.5,  0.5,   0.5,  0.5, -0.5,  -0.5,  0.5, -0.5,
+        // bottom
+        -0.5, -0.5, -0.5,   0.5, -0.5, -0.5,   0.5, -0.5,  0.5,  -0.5, -0.5,  0.5
+    ]);
+
     const normals = new Float32Array([
-         0, -1,  0,  0, -1,  0,  0, -1,  0,  0, -1,  0,
-         0,  1,  0,  0,  1,  0,  0,  1,  0,  0,  1,  0,
-         0,  0, -1,  0,  0, -1,  0,  0, -1,  0,  0, -1,
-         0,  0,  1,  0,  0,  1,  0,  0,  1,  0,  0,  1,
-        -1,  0,  0, -1,  0,  0, -1,  0,  0, -1,  0,  0,
-         1,  0,  0,  1,  0,  0,  1,  0,  0,  1,  0,  0]);
-    const indices = new Uint16Array([
-         0,  2,  1,  0,  3,  2,
-         4,  5,  6,  4,  6,  7,
-         8,  9, 10,  8, 10, 11,
-        12, 15, 14, 12, 14, 13,
-        16, 17, 18, 16, 18, 19,
-        20, 23, 22, 20, 22, 21]);
-    indexCount = indices.length;
+         0,  0,  1,   0,  0,  1,   0,  0,  1,   0,  0,  1,
+         0,  0, -1,   0,  0, -1,   0,  0, -1,   0,  0, -1,
+        -1,  0,  0,  -1,  0,  0,  -1,  0,  0,  -1,  0,  0,
+         1,  0,  0,   1,  0,  0,   1,  0,  0,   1,  0,  0,
+         0,  1,  0,   0,  1,  0,   0,  1,  0,   0,  1,  0,
+         0, -1,  0,   0, -1,  0,   0, -1,  0,   0, -1,  0
+    ]);
 
-    positionBuf = makeVertexBuffer(positions);
-    normalBuf   = makeVertexBuffer(normals);
-    indexBuf    = makeIndexBuffer(indices);
-
-    // --- Instance buffers ---
-    posArray  = new Float32Array(NUMBER * 3);
-    quatArray = new Float32Array(NUMBER * 4);
-    const colData = new Float32Array(NUMBER * 3);
-    for (let i = 0; i < NUMBER; i++) {
-        const c = colorMap[dataSet[i]];
-        colData[i * 3 + 0] = c[0];
-        colData[i * 3 + 1] = c[1];
-        colData[i * 3 + 2] = c[2];
+    const uvs = new Float32Array(6 * 8);
+    for (let face = 0; face < 6; face++) {
+        uvs.set([0, 0, 1, 0, 1, 1, 0, 1], face * 8);
     }
 
-    offsetBuf = device.createBuffer({
-        size: NUMBER * 3 * 4,
-        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
-    });
-    quatBuf = device.createBuffer({
-        size: NUMBER * 4 * 4,
-        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
-    });
-    colBuf = makeVertexBuffer(colData);
+    const indices = new Uint16Array([
+         0,  1,  2,   0,  2,  3,
+         4,  5,  6,   4,  6,  7,
+         8,  9, 10,   8, 10, 11,
+        12, 13, 14,  12, 14, 15,
+        16, 17, 18,  16, 18, 19,
+        20, 21, 22,  20, 22, 23
+    ]);
 
-    // --- Uniform buffer (perspective matrix 64 bytes) ---
-    uniformBuffer = device.createBuffer({
-        size: 64,
+    return createMesh(positions, normals, uvs, indices);
+}
+
+function createSphereGeometry(segments, rings) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    for (let ring = 0; ring <= rings; ring++) {
+        const v = ring / rings;
+        const phi = v * Math.PI;
+        for (let seg = 0; seg <= segments; seg++) {
+            const u = seg / segments;
+            const theta = u * Math.PI * 2;
+            positions.push(-Math.cos(theta) * Math.sin(phi), Math.cos(phi), Math.sin(theta) * Math.sin(phi));
+            uvs.push(u, 1 - v);
+        }
+    }
+    for (let ring = 0; ring < rings; ring++) {
+        for (let seg = 0; seg < segments; seg++) {
+            const a = ring * (segments + 1) + seg;
+            const b = a + segments + 1;
+            indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+    }
+
+    // A unit sphere's positions are also its normals.
+    const positionArray = new Float32Array(positions);
+    return createMesh(positionArray, positionArray, new Float32Array(uvs), new Uint16Array(indices));
+}
+
+function createDebugWireframeBoxMesh() {
+    const positions = new Float32Array([
+        -0.5, -0.5, -0.5,
+         0.5, -0.5, -0.5,
+         0.5,  0.5, -0.5,
+        -0.5,  0.5, -0.5,
+        -0.5, -0.5,  0.5,
+         0.5, -0.5,  0.5,
+         0.5,  0.5,  0.5,
+        -0.5,  0.5,  0.5
+    ]);
+    const indices = new Uint16Array([
+        0, 1, 1, 2, 2, 3, 3, 0,
+        4, 5, 5, 6, 6, 7, 7, 4,
+        0, 4, 1, 5, 2, 6, 3, 7
+    ]);
+    return createLineMesh(positions, indices);
+}
+
+// Three great circles of a unit sphere.
+function createDebugWireframeSphereMesh(segments) {
+    const positions = [];
+    const indices = [];
+    for (let axis = 0; axis < 3; axis++) {
+        for (let i = 0; i < segments; i++) {
+            const angle = i / segments * Math.PI * 2;
+            const c = Math.cos(angle);
+            const s = Math.sin(angle);
+            if (axis === 0) positions.push(0, c, s);
+            else if (axis === 1) positions.push(c, 0, s);
+            else positions.push(c, s, 0);
+            indices.push(axis * segments + i, axis * segments + (i + 1) % segments);
+        }
+    }
+    return createLineMesh(new Float32Array(positions), new Uint16Array(indices));
+}
+
+
+async function loadTexture(url) {
+    const response = await fetch(url);
+    const blob = await response.blob();
+    const imageBitmap = await createImageBitmap(blob);
+    const texture = device.createTexture({
+        size: [imageBitmap.width, imageBitmap.height, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT
+    });
+    // Flipped so that v = 1 is the top of the image, as the mesh UVs expect.
+    device.queue.copyExternalImageToTexture(
+        { source: imageBitmap, flipY: true },
+        { texture },
+        [imageBitmap.width, imageBitmap.height]
+    );
+    return texture.createView();
+}
+
+function createSolidTextureView(r, g, b, a) {
+    const texture = device.createTexture({
+        size: [1, 1, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+    });
+    device.queue.writeTexture({ texture }, new Uint8Array([r, g, b, a]), { bytesPerRow: 4 }, [1, 1, 1]);
+    return texture.createView();
+}
+
+// One uniform buffer and bind group per drawn object.
+function createObject(textureView) {
+    const uniformBuffer = device.createBuffer({
+        size: UNIFORM_BUFFER_SIZE,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
-    const pMatrix = makePerspective(45.84, canvas.width / canvas.height, 0.1, 200);
-    device.queue.writeBuffer(uniformBuffer, 0, pMatrix);
-    computeLineViewProj(canvas.width / canvas.height);
-
-    // --- Pipeline ---
-    const vModule = device.createShaderModule({ code: document.getElementById('vs').textContent });
-    const fModule = device.createShaderModule({ code: document.getElementById('fs').textContent });
-
-    pipeline = device.createRenderPipeline({
-        layout: 'auto',
-        vertex: {
-            module: vModule,
-            entryPoint: 'main',
-            buffers: [
-                { arrayStride: 3*4, stepMode: 'vertex',   attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-                { arrayStride: 3*4, stepMode: 'vertex',   attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }] },
-                { arrayStride: 3*4, stepMode: 'instance', attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x3' }] },
-                { arrayStride: 4*4, stepMode: 'instance', attributes: [{ shaderLocation: 3, offset: 0, format: 'float32x4' }] },
-                { arrayStride: 3*4, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x3' }] }
-            ]
-        },
-        fragment: {
-            module: fModule,
-            entryPoint: 'main',
-            targets: [{ format }]
-        },
-        primitive: { topology: 'triangle-list' },
-        depthStencil: {
-            depthWriteEnabled: true,
-            depthCompare: 'less',
-            format: 'depth24plus-stencil8'
-        }
-    });
-
-    bindGroup = device.createBindGroup({
+    const bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+        entries: [
+            { binding: 0, resource: { buffer: uniformBuffer } },
+            { binding: 1, resource: sampler },
+            { binding: 2, resource: textureView }
+        ]
     });
+    return { uniformBuffer, bindGroup };
+}
 
-    depthTexture = createDepthTexture();
+function writeObject(object, position, rotation, scale, color, uvScale) {
+    mat4.fromRotationTranslationScale(modelMatrix, rotation, position, scale);
 
-    // --- Physics ---
+    uniformData.set(viewProjectionMatrix, 0);   // offset 0:  16 floats (64 bytes)
+    uniformData.set(modelMatrix, 16);           // offset 16: 16 floats (64 bytes)
+    uniformData[32] = color[0];
+    uniformData[33] = color[1];
+    uniformData[34] = color[2];
+    uniformData[36] = uvScale;                  // offset 36: uvScale (vec2)
+    uniformData[37] = uvScale;
+    device.queue.writeBuffer(object.uniformBuffer, 0, uniformData);
+}
+
+function setLineSlot(slotIndex, position, rotation, scale, r, g, b, a) {
+    mat4.fromRotationTranslationScale(modelMatrix, rotation, position, scale);
+    const base = slotIndex * (LINE_ALIGN / 4);
+    lineUniformData.set(viewProjectionMatrix, base);
+    lineUniformData.set(modelMatrix, base + 16);
+    lineUniformData[base + 32] = r;
+    lineUniformData[base + 33] = g;
+    lineUniformData[base + 34] = b;
+    lineUniformData[base + 35] = a;
+}
+
+// Dominoes stand in 16 rows along x; a football waits above the first piece of each row.
+function dominoPosition(row, col) {
+    return [-10 + col * 1.5, GROUND_TOP + DOMINO_SIZE[1] / 2, 15 - row * 1.8];
+}
+
+function ballPosition(row) {
+    return [-10.5, 1.0 + Math.random() * 0.1, 15 - row * 1.8];
+}
+
+let world;
+const dominoBodies = [];
+const ballBodies = [];
+
+function initPhysics() {
     world = new OIMO.World({
         timestep: 1 / 60,
         iterations: 8,
-        broadphase: 2,
-        worldscale: 1,
-        random: true,
-        info: false,
+        broadphase: 2, // 1 brute force, 2 sweep and prune, 3 volume tree
+        worldscale: 1, // scale full world
+        random: true,  // randomize sample
+        info: false,   // calculate statistic or not
         gravity: [0, -9.81, 0]
     });
 
     world.add({
         type: 'box',
-        size: [100, 0.2, 100],
-        pos: [0, -0.1, 0],
-        rot: [0, 0, 0],
+        size: GROUND_SIZE,
+        pos: GROUND_POS,
         move: false,
         density: 1
     });
 
-    bodys = [];
-    for (let i = 0; i < NUMBER; i++) {
-        const x = (Math.floor(i / 16) - 8) * 3;
-        const y = BH;
-        const z = (8 - (i % 16)) * 3;
-        bodys[i] = world.add({
-            type: 'box',
-            size: [BW * 2, BH * 2, BD * 2],
-            pos: [x, y, z],
-            rot: [0, 0, 0],
+    // Every domino and every football weighs 1, as in the reference.
+    const dominoVolume = DOMINO_SIZE[0] * DOMINO_SIZE[1] * DOMINO_SIZE[2];
+    const ballVolume = 4 / 3 * Math.PI * BALL_RADIUS * BALL_RADIUS * BALL_RADIUS;
+
+    for (let row = 0; row < ROWS; row++) {
+        for (let col = 0; col < COLS; col++) {
+            dominoBodies.push(world.add({
+                type: 'box',
+                size: DOMINO_SIZE,
+                pos: dominoPosition(row, col),
+                move: true,
+                density: 1 / dominoVolume
+            }));
+            dominoColors.push(getRgbColor(dataSet[col + (ROWS - 1 - row) * COLS]));
+        }
+    }
+
+    for (let row = 0; row < ROWS; row++) {
+        ballBodies.push(world.add({
+            type: 'sphere',
+            size: [BALL_RADIUS],
+            pos: ballPosition(row),
             move: true,
-            density: 1
-        });
+            density: 1 / ballVolume
+        }));
     }
-    // Tilt first column to trigger chain reaction
-    for (let i = 0; i < 16; i++) {
-        bodys[i * 16].resetRotation(-15, 0, 0);
-    }
-
-    uploadInstanceData();
-
-    setInterval(function () {
-        world.step();
-        uploadInstanceData();
-    }, 1000 / 60);
-
-    lineVtxBuf = device.createBuffer({ size: BOX_WIRE_VERTS.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(lineVtxBuf, 0, BOX_WIRE_VERTS);
-    lineIdxBuf = device.createBuffer({ size: BOX_WIRE_INDICES.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(lineIdxBuf, 0, BOX_WIRE_INDICES);
-    lineUniformBuf = device.createBuffer({ size: LINE_ALIGN * LINE_MAX, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const lineBGLayout = device.createBindGroupLayout({
-        entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
-            buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: LINE_STRUCT_SIZE } }]
-    });
-    linePipeline = device.createRenderPipeline({
-        layout: device.createPipelineLayout({ bindGroupLayouts: [lineBGLayout] }),
-        vertex: { module: device.createShaderModule({ code: document.getElementById('vs-line').textContent }),
-            entryPoint: 'main', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
-        fragment: { module: device.createShaderModule({ code: document.getElementById('fs-line').textContent }),
-            entryPoint: 'main', targets: [{ format }] },
-        primitive: { topology: 'line-list' },
-        depthStencil: { format: 'depth24plus-stencil8', depthWriteEnabled: true, depthCompare: 'less' }
-    });
-    lineBG = device.createBindGroup({
-        layout: lineBGLayout,
-        entries: [{ binding: 0, resource: { buffer: lineUniformBuf, size: LINE_STRUCT_SIZE } }]
-    });
-
-    requestAnimationFrame(render);
 }
 
-function uploadInstanceData() {
-    let pIdx = 0, qIdx = 0;
-    for (let i = 0; i < NUMBER; i++) {
-        const p = bodys[i].getPosition();
-        posArray[pIdx++] = p.x;
-        posArray[pIdx++] = p.y;
-        posArray[pIdx++] = p.z;
-        const q = bodys[i].getQuaternion();
-        quatArray[qIdx++] = q.x;
-        quatArray[qIdx++] = q.y;
-        quatArray[qIdx++] = q.z;
-        quatArray[qIdx++] = q.w;
-    }
-    device.queue.writeBuffer(offsetBuf, 0, posArray);
-    device.queue.writeBuffer(quatBuf,   0, quatArray);
+function stepPhysics() {
+    world.step();
 }
 
-function makePerspective(fovy, aspect, near, far) {
-    const v = 1 / Math.tan(fovy * Math.PI / 360.0);
-    const u = v / aspect;
-    const w = near - far;
-    return new Float32Array([
-        u, 0, 0, 0,
-        0, v, 0, 0,
-        0, 0, (near + far) / w, -1,
-        0, 0, near * far * 2 / w, 0
-    ]);
+function getBodyTransform(body) {
+    const p = body.getPosition();
+    const q = body.getQuaternion();
+    return { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] };
 }
 
-function makeVertexBuffer(data) {
-    const buf = device.createBuffer({
-        size: data.byteLength,
-        usage: GPUBufferUsage.VERTEX,
-        mappedAtCreation: true
-    });
-    new Float32Array(buf.getMappedRange()).set(data);
-    buf.unmap();
-    return buf;
+function getDominoTransform(i) {
+    return getBodyTransform(dominoBodies[i]);
 }
 
-function makeIndexBuffer(data) {
-    const buf = device.createBuffer({
-        size: data.byteLength,
-        usage: GPUBufferUsage.INDEX,
-        mappedAtCreation: true
-    });
-    new Uint16Array(buf.getMappedRange()).set(data);
-    buf.unmap();
-    return buf;
+function getBallTransform(i) {
+    return getBodyTransform(ballBodies[i]);
 }
 
-function createDepthTexture() {
-    return device.createTexture({
-        size: { width: canvas.width, height: canvas.height, depthOrArrayLayers: 1 },
-        format: 'depth24plus-stencil8',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT
-    });
+function drawMesh(pass, mesh, object) {
+    pass.setBindGroup(0, object.bindGroup);
+    pass.drawIndexed(mesh.count, 1, 0, 0, 0);
+}
+
+function bindMesh(pass, mesh) {
+    pass.setVertexBuffer(0, mesh.positionBuffer);
+    pass.setVertexBuffer(1, mesh.normalBuffer);
+    pass.setVertexBuffer(2, mesh.uvBuffer);
+    pass.setIndexBuffer(mesh.indexBuffer, 'uint16');
 }
 
 function render() {
-    device.queue.writeBuffer(offsetBuf, 0, posArray);
-    device.queue.writeBuffer(quatBuf,   0, quatArray);
+    stepPhysics();
 
-    const textureView = ctx.getCurrentTexture().createView();
-    const commandEncoder = device.createCommandEncoder();
-    const passEncoder = commandEncoder.beginRenderPass({
+    mat4.perspective(projectionMatrix, CAMERA_FOV, canvas.width / canvas.height, 0.1, 300.0);
+    mat4.lookAt(viewMatrix, CAMERA_EYE, CAMERA_TARGET, [0, 1, 0]);
+    mat4.multiply(viewProjectionMatrix, projectionMatrix, viewMatrix);
+
+    const ballScale = [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS];
+
+    writeObject(groundObject, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1], GROUND_UV_TILES);
+    setLineSlot(0, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, 0, 1, 0, 1);
+
+    for (let i = 0; i < DOMINO_COUNT; i++) {
+        const t = getDominoTransform(i);
+        writeObject(dominoObjects[i], t.position, t.rotation, DOMINO_SIZE, dominoColors[i], 1);
+        setLineSlot(1 + i, t.position, t.rotation, DOMINO_SIZE, 1, 1, 0, 1);
+    }
+
+    for (let i = 0; i < BALL_COUNT; i++) {
+        const t = getBallTransform(i);
+        writeObject(ballObjects[i], t.position, t.rotation, ballScale, [1, 1, 1], 1);
+        setLineSlot(NUM_LINE_BOXES + i, t.position, t.rotation, ballScale, 1, 1, 0, 1);
+    }
+    device.queue.writeBuffer(lineUniformBuffer, 0, lineUniformData);
+
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
         colorAttachments: [{
-            view: textureView,
+            view: context.getCurrentTexture().createView(),
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1 },
             loadOp: 'clear',
-            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             storeOp: 'store'
         }],
         depthStencilAttachment: {
             view: depthTexture.createView(),
             depthClearValue: 1.0,
             depthLoadOp: 'clear',
-            depthStoreOp: 'store',
-            stencilClearValue: 0,
-            stencilLoadOp: 'clear',
-            stencilStoreOp: 'store'
+            depthStoreOp: 'store'
         }
     });
 
-    passEncoder.setPipeline(pipeline);
-    passEncoder.setVertexBuffer(0, positionBuf);
-    passEncoder.setVertexBuffer(1, normalBuf);
-    passEncoder.setVertexBuffer(2, offsetBuf);
-    passEncoder.setVertexBuffer(3, quatBuf);
-    passEncoder.setVertexBuffer(4, colBuf);
-    passEncoder.setIndexBuffer(indexBuf, 'uint16');
-    passEncoder.setBindGroup(0, bindGroup);
-    passEncoder.drawIndexed(indexCount, NUMBER, 0, 0, 0);
+    pass.setPipeline(pipeline);
 
-    makeModelMatrix(lineModelTmp, 0, -0.1, 0, 0, 0, 0, 1, 100, 0.2, 100);
-    lineUniformData.set(lineViewProj, 0); lineUniformData.set(lineModelTmp, 16);
-    lineUniformData[32]=0; lineUniformData[33]=1; lineUniformData[34]=0; lineUniformData[35]=1;
-    for (let i = 0; i < NUMBER; i++) {
-        const px=posArray[i*3], py=posArray[i*3+1], pz=posArray[i*3+2];
-        const qx=quatArray[i*4], qy=quatArray[i*4+1], qz=quatArray[i*4+2], qw=quatArray[i*4+3];
-        makeModelMatrix(lineModelTmp, px, py, pz, qx, qy, qz, qw, BW*2, BH*2, BD*2);
-        const base = (i + 1) * (LINE_ALIGN / 4);
-        lineUniformData.set(lineViewProj, base); lineUniformData.set(lineModelTmp, base + 16);
-        lineUniformData[base+32]=1; lineUniformData[base+33]=1; lineUniformData[base+34]=0; lineUniformData[base+35]=1;
+    bindMesh(pass, boxMesh);
+    drawMesh(pass, boxMesh, groundObject);
+    for (let i = 0; i < DOMINO_COUNT; i++) {
+        drawMesh(pass, boxMesh, dominoObjects[i]);
     }
-    device.queue.writeBuffer(lineUniformBuf, 0, lineUniformData);
+
+    bindMesh(pass, sphereMesh);
+    for (let i = 0; i < BALL_COUNT; i++) {
+        drawMesh(pass, sphereMesh, ballObjects[i]);
+    }
+
     if (showWireframe) {
-    passEncoder.setPipeline(linePipeline);
-    passEncoder.setVertexBuffer(0, lineVtxBuf);
-    passEncoder.setIndexBuffer(lineIdxBuf, 'uint16');
-    for (let i = 0; i < LINE_MAX; i++) {
-        passEncoder.setBindGroup(0, lineBG, [i * LINE_ALIGN]);
-        passEncoder.drawIndexed(24);
+        pass.setPipeline(linePipeline);
+
+        pass.setVertexBuffer(0, debugBoxMesh.positionBuffer);
+        pass.setIndexBuffer(debugBoxMesh.indexBuffer, 'uint16');
+        for (let i = 0; i < NUM_LINE_BOXES; i++) {
+            pass.setBindGroup(0, lineBindGroup, [i * LINE_ALIGN]);
+            pass.drawIndexed(debugBoxMesh.count);
+        }
+
+        pass.setVertexBuffer(0, debugSphereMesh.positionBuffer);
+        pass.setIndexBuffer(debugSphereMesh.indexBuffer, 'uint16');
+        for (let i = NUM_LINE_BOXES; i < NUM_LINE_OBJECTS; i++) {
+            pass.setBindGroup(0, lineBindGroup, [i * LINE_ALIGN]);
+            pass.drawIndexed(debugSphereMesh.count);
+        }
     }
 
-    }
-    passEncoder.end();
-    device.queue.submit([commandEncoder.finish()]);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+
     requestAnimationFrame(render);
 }
 
-init();
+async function init() {
+    if (!navigator.gpu) {
+        throw new Error('WebGPU is not supported in this browser.');
+    }
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) {
+        throw new Error('Failed to get GPU adapter.');
+    }
 
+    device = await adapter.requestDevice();
+    context = canvas.getContext('webgpu');
+    format = navigator.gpu.getPreferredCanvasFormat();
 
-window.addEventListener('keydown', event => {
-    const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
-    if (!isWKey || event.repeat) return;
-    showWireframe = !showWireframe;
-    const hint = document.getElementById('hint');
-    if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
+    const vs = device.createShaderModule({ code: vertexShaderWGSL });
+    const fs = device.createShaderModule({ code: fragmentShaderWGSL });
+
+    pipeline = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: {
+            module: vs,
+            entryPoint: 'main',
+            buffers: [
+                { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+                { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }] },
+                { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] }
+            ]
+        },
+        fragment: {
+            module: fs,
+            entryPoint: 'main',
+            targets: [{ format }]
+        },
+        primitive: {
+            topology: 'triangle-list',
+            cullMode: 'none'
+        },
+        depthStencil: {
+            format: 'depth24plus',
+            depthWriteEnabled: true,
+            depthCompare: 'less'
+        }
+    });
+
+    sampler = device.createSampler({
+        magFilter: 'linear',
+        minFilter: 'linear',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat'
+    });
+
+    boxMesh = createBoxGeometry();
+    sphereMesh = createSphereGeometry(32, 16);
+    debugBoxMesh = createDebugWireframeBoxMesh();
+    debugSphereMesh = createDebugWireframeSphereMesh(24);
+
+    const whiteTextureView = createSolidTextureView(255, 255, 255, 255);
+    const [grassTextureView, footballTextureView] = await Promise.all([
+        loadTexture(TEXTURE_DIR + 'grass.jpg'),
+        loadTexture(TEXTURE_DIR + 'football.png')
+    ]);
+
+    groundObject = createObject(grassTextureView);
+    for (let i = 0; i < DOMINO_COUNT; i++) {
+        dominoObjects.push(createObject(whiteTextureView));
+    }
+    for (let i = 0; i < BALL_COUNT; i++) {
+        ballObjects.push(createObject(footballTextureView));
+    }
+
+    const vsLine = device.createShaderModule({ code: document.getElementById('vs-line').textContent });
+    const fsLine = device.createShaderModule({ code: document.getElementById('fs-line').textContent });
+
+    const lineBGL = device.createBindGroupLayout({
+        entries: [{
+            binding: 0,
+            visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+            buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: LINE_STRUCT_SIZE }
+        }]
+    });
+
+    linePipeline = device.createRenderPipeline({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [lineBGL] }),
+        vertex: {
+            module: vsLine,
+            entryPoint: 'main',
+            buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }]
+        },
+        fragment: { module: fsLine, entryPoint: 'main', targets: [{ format }] },
+        primitive: { topology: 'line-list' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }
+    });
+
+    lineUniformBuffer = device.createBuffer({ size: NUM_LINE_OBJECTS * LINE_ALIGN, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    lineUniformData = new Float32Array(NUM_LINE_OBJECTS * LINE_ALIGN / 4);
+    lineBindGroup = device.createBindGroup({
+        layout: lineBGL,
+        entries: [{ binding: 0, resource: { buffer: lineUniformBuffer, size: LINE_STRUCT_SIZE } }]
+    });
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    window.addEventListener('keydown', event => {
+        const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
+        if (!isWKey || event.repeat) return;
+        showWireframe = !showWireframe;
+        const hint = document.getElementById('hint');
+        if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
+    });
+
+    initPhysics();
+
+    requestAnimationFrame(render);
+}
+
+init().catch((err) => {
+    console.error(err);
 });
