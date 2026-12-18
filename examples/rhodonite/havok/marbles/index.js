@@ -63,6 +63,43 @@ function createStaticBody(size, pos) {
   HK.HP_World_AddBody(worldId, bodyId, false);
 }
 
+// Environment background: an inside-out sphere textured with the papermill cube map, drawn in its
+// own pass before the scene (same idiom as the Rhodonite marbles samples).
+async function createSkyRenderPass(cameraComponent) {
+  const environmentCubeTexture = new Rn.CubeTexture(engine);
+  await environmentCubeTexture.loadTextureImages({
+    baseUrl: 'https://cx20.github.io/gltf-test/textures/papermill_hdr/environment/environment',
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.LDR_SRGB,
+    mipmapLevelNumber: 1,
+  });
+  const material = Rn.MaterialHelper.createEnvConstantMaterial(engine);
+  const sampler = new Rn.Sampler(engine, {
+    wrapS: Rn.TextureParameter.ClampToEdge,
+    wrapT: Rn.TextureParameter.ClampToEdge,
+    minFilter: Rn.TextureParameter.Linear,
+    magFilter: Rn.TextureParameter.Linear,
+  });
+  material.setTextureParameter('colorEnvTexture', environmentCubeTexture, sampler);
+  material.setParameter('envHdriFormat', Rn.HdriFormat.LDR_SRGB.index);
+  material.setParameter('makeOutputSrgb', 0);
+
+  const primitive = new Rn.Sphere(engine);
+  primitive.generate({ radius: 1, widthSegments: 40, heightSegments: 40, material });
+  const mesh = new Rn.Mesh(engine);
+  mesh.addPrimitive(primitive);
+  const entity = Rn.createMeshEntity(engine);
+  entity.getTransform().localScale = Rn.Vector3.fromCopyArray([-400, 400, 400]);
+  entity.getMesh().setMesh(mesh);
+
+  const pass = new Rn.RenderPass(engine);
+  pass.cameraComponent = cameraComponent;
+  pass.toClearColorBuffer = true;
+  pass.clearColor = Rn.Vector4.fromCopyArray4([0.12, 0.12, 0.14, 1.0]);
+  pass.addEntities([entity]);
+  return pass;
+}
+
 const load = async function() {
   HK = await HavokPhysics();
 
@@ -85,41 +122,32 @@ const load = async function() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
   // Ground
-  createStaticBody([40, 4, 40], [0, -2, 0]);
+  createStaticBody([40, 0.4, 40], [0, -1.5, 0]);
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 1]));
+  const grassTexture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/grass.jpg');
+  const grassSampler = new Rn.Sampler(engine, {
+    magFilter: Rn.TextureParameter.Linear,
+    minFilter: Rn.TextureParameter.Linear,
+    wrapS: Rn.TextureParameter.Repeat,
+    wrapT: Rn.TextureParameter.Repeat,
+  });
+  groundMat.setTextureParameter('baseColorTexture', grassTexture, grassSampler);
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
-  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -2, 0]);
-  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 4, 40]);
+  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -1.5, 0]);
+  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
   entities.push(groundEntity);
-  createDebugBox([40, 4, 40], [0, -2, 0], DEBUG_COLOR_STATIC);
+  createDebugBox([40, 0.4, 40], [0, -1.5, 0], DEBUG_COLOR_STATIC);
 
-  // Walls
-  const wallDefs = [
-    { size: [10, 10, 1], pos: [0, 5, -5] },
-    { size: [10, 10, 1], pos: [0, 5,  5] },
-    { size: [1, 10, 10], pos: [-5, 5, 0] },
-    { size: [1, 10, 10], pos: [ 5, 5, 0] },
-  ];
-  for (const { size, pos } of wallDefs) {
-    createStaticBody(size, pos);
-    const wallMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-    wallMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 0.4]));
-    const wallEntity = Rn.MeshHelper.createCube(engine, { material: wallMat });
-    wallEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray(pos);
-    wallEntity.getTransform().localScale = Rn.Vector3.fromCopyArray(size);
-    entities.push(wallEntity);
-    createDebugBox(size, pos, DEBUG_COLOR_STATIC);
-  }
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([18, 20, 30]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.55, 0.52, 0]);
+  // Reference view: 30 units from the origin, 60 deg from the vertical, looking down -x.
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([25.98, 15, 0]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 6, Math.PI / 2, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.01;
   cameraComponent.zFar = 1000;
-  cameraComponent.setFovyAndChangeFocalLength(60);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Lights
@@ -137,12 +165,12 @@ const load = async function() {
   // RenderPass for static geometry
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
-  renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.13, 0.13, 0.13, 1]);
+  renderPass.toClearColorBuffer = false;
   renderPass.addEntities(entities);
 
   const expression = new Rn.Expression();
-  expression.addRenderPasses([renderPass]);
+  const skyRenderPass = await createSkyRenderPass(cameraComponent);
+  expression.addRenderPasses([skyRenderPass, renderPass]);
 
   // Load gltf
   const gltfExpression = await Rn.GltfImporter.importFromUrl(engine, GLTF_URL, {
@@ -152,6 +180,26 @@ const load = async function() {
   const gltfRenderPass = gltfExpression.renderPasses[0];
   gltfRenderPass.cameraComponent = cameraComponent;
   gltfRenderPass.toClearColorBuffer = false;
+
+  // Image-based lighting for the metallic marbles (they render black without an environment).
+  const diffuseCubeTexture = new Rn.CubeTexture(engine);
+  await diffuseCubeTexture.loadTextureImages({
+    baseUrl: 'https://cx20.github.io/gltf-test/textures/papermill_hdr/diffuse/diffuse',
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.RGBE_PNG,
+    mipmapLevelNumber: 1,
+  });
+  const specularCubeTexture = new Rn.CubeTexture(engine);
+  await specularCubeTexture.loadTextureImages({
+    baseUrl: 'https://cx20.github.io/gltf-test/textures/papermill_hdr/specular/specular',
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.RGBE_PNG,
+    mipmapLevelNumber: 10,
+  });
+  for (const entity of gltfRenderPass.entities) {
+    const meshRenderer = entity.tryToGetMeshRenderer ? entity.tryToGetMeshRenderer() : null;
+    if (meshRenderer) await meshRenderer.setIBLCubeMap(diffuseCubeTexture, specularCubeTexture);
+  }
 
   const sphereEntities = [];
   // The glTF marble geometry is a radius-1 sphere (POSITION min/max = +/-1, no node scale),
@@ -179,9 +227,11 @@ const load = async function() {
       const sg = entity.getSceneGraph ? entity.getSceneGraph() : null;
       if (sg) sg.isVisible = false;
     } else if (name.includes('Sphere')) {
-      const dropX = (Math.random() - 0.5) * 8;
-      const dropY = 15 + Math.random() * 20;
-      const dropZ = (Math.random() - 0.5) * 8;
+      // Start on the model's own 7 x 7 x 7 grid, jittered in x/z like the reference.
+      const gridPos = entity.getTransform().localPosition;
+      const dropX = gridPos.x + Math.random();
+      const dropY = gridPos.y;
+      const dropZ = gridPos.z + Math.random();
 
       entity.getTransform().localPosition = Rn.Vector3.fromCopyArray([dropX, dropY, dropZ]);
 
@@ -236,9 +286,9 @@ const load = async function() {
       debugEntity.getTransform().localRotation = Rn.Quaternion.fromCopyArray([ori[0], ori[1], ori[2], ori[3]]);
 
       if (pos[1] < -10) {
-        const x = (Math.random() - 0.5) * 8;
-        const y = 15 + Math.random() * 20;
-        const z = (Math.random() - 0.5) * 8;
+        const x = (Math.random() - 0.5) * 10;
+        const y = 20 + Math.random() * 20;
+        const z = (Math.random() - 0.5) * 10;
         HK.HP_Body_SetPosition(bodyIds[i], [x, y, z]);
         HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
         HK.HP_Body_SetAngularVelocity(bodyIds[i], [0, 0, 0]);
@@ -246,16 +296,7 @@ const load = async function() {
     }
   }, 1000 / 60);
 
-  let angle = 0;
   const draw = function() {
-    angle += 0.005;
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-      Math.sin(angle) * 34,
-      20,
-      Math.cos(angle) * 34,
-    ]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.55, angle, 0]);
-
     engine.process([expression]);
     requestAnimationFrame(draw);
   };

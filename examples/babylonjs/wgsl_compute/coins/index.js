@@ -35,9 +35,9 @@ const waitForReady = (t) => new Promise((resolve) => {
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
     const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 30, Math.PI / 180 * 90, 40,
+        -Math.PI / 180 * 30, Math.PI / 180 * 76, 24,
         BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(BABYLON.Vector3.Zero());
+    camera.setTarget(new BABYLON.Vector3(0, -8, 0));
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 200;

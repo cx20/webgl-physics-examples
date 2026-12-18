@@ -98,6 +98,7 @@ function createStaticBox(size, pos) {
 function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x3d4047);
   scene.add(new THREE.AmbientLight(0x3D4143));
   camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 1000);
   camera.position.set(18, 20, 30);
@@ -113,7 +114,6 @@ function initThree() {
   container.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.autoRotate = true;
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -229,9 +229,9 @@ function updatePhysics() {
     }
 
     if (pos[1] < -10) {
-      const x = -5 + Math.random() * 10;
+      const x = -3.5 + Math.random() * 7;
       const y = 20 + Math.random() * 10;
-      const z = -5 + Math.random() * 10;
+      const z = -3.5 + Math.random() * 7;
       HK.HP_Body_SetPosition(bodyIds[i], [x, y, z]);
       HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
       HK.HP_Body_SetAngularVelocity(bodyIds[i], [0, 0, 0]);

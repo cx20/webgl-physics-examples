@@ -4,7 +4,7 @@ const MARBLES_GLTF_URL = 'https://cx20.github.io/gltf-test/tutorialModels/Irides
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
 const ENV_HDR_URL = 'https://cx20.github.io/gltf-test/textures/hdr/papermill.hdr';
 const MARBLE_SCALE = 1.0;
-const MAX_MARBLES = 120;
+const MAX_MARBLES = 343;
 
 let canvas;
 let gl;
@@ -545,11 +545,11 @@ function createGroundMesh() {
     ]);
     const uvs = new Float32Array([
         0, 0,
-        8, 0,
-        8, 8,
+        2, 0,
+        2, 2,
         0, 0,
-        8, 8,
-        0, 8
+        2, 2,
+        0, 2
     ]);
     return createMeshBuffers(positions, normals, uvs, null);
 }
@@ -694,7 +694,9 @@ async function loadMarbleTemplates() {
         return {
             primitives: meshRec.primitives,
             scale: nodeScale,
-            radius
+            radius,
+            // Node position in the model: the marbles start on its 7 x 7 x 7 grid.
+            position: node.translation || [0, 0, 0]
         };
     });
 }
@@ -726,8 +728,8 @@ function initPhysics(templates) {
 
     groundBody = world.add({
         type: 'box',
-        size: [80, 4, 80],
-        pos: [0, -5, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -1.5, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -740,7 +742,7 @@ function initPhysics(templates) {
         const body = world.add({
             type: 'sphere',
             size: [template.radius * 2, template.radius * 2, template.radius * 2],
-            pos: [rand(-5, 5), rand(8, 35), rand(-5, 5)],
+            pos: [template.position[0] + rand(0, 1), template.position[1], template.position[2] + rand(0, 1)],
             rot: [0, 0, 0],
             move: true,
             density: 1,
@@ -759,8 +761,8 @@ function initPhysics(templates) {
 
 function drawGround() {
     const model = mat4.create();
-    mat4.translate(model, model, [0, -3, 0]);
-    mat4.scale(model, model, [80, 1, 80]);
+    mat4.translate(model, model, [0, -1.3, 0]);
+    mat4.scale(model, model, [40, 1, 40]);
 
     bindMesh(groundMesh);
     gl.uniformMatrix4fv(uniforms.model, false, model);
@@ -855,8 +857,8 @@ function drawMarbles() {
             }
         }
 
-        if (p.y < -20) {
-            marble.body.resetPosition(rand(-5, 5), rand(12, 30), rand(-5, 5));
+        if (p.y < -10) {
+            marble.body.resetPosition(rand(-5, 5), rand(20, 40), rand(-5, 5));
             resetBodyVelocity(marble.body);
         }
     }
@@ -932,10 +934,10 @@ function drawSkybox() {
 function render(timeMs) {
     world.step();
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 10, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 2, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
+    // Reference view: 30 units from the origin, 60 deg from the vertical.
+    const eye = vec3.fromValues(25.98, 15, 0);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 200);
     mat4.multiply(viewProj, projection, view);
 
     gl.clearColor(0.12, 0.12, 0.14, 1.0);
@@ -964,8 +966,8 @@ function render(timeMs) {
     drawGround();
     drawMarbles();
 
-    const groundPos = [0, -5, 0];
-    const groundSize = [80, 4, 80];
+    const groundPos = [0, -1.5, 0];
+    const groundSize = [40, 0.4, 40];
     const lineModel = mat4.create();
     gl.useProgram(lineProgram);
     gl.uniformMatrix4fv(lineVPLoc, false, viewProj);

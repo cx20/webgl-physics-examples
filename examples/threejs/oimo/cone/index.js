@@ -33,12 +33,11 @@ loop();
 
 function init() {
     
-    camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.x = 0;
-    camera.position.y = 20;
-    camera.position.z = 500;
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 1000);
+    camera.position.set(18, 20, 30);
     
     scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x3d4047);
     
     content = new THREE.Object3D();
     scene.add(content);
@@ -46,14 +45,14 @@ function init() {
     scene.add( new THREE.AmbientLight( 0x3D4143 ) );
     
     light = new THREE.DirectionalLight( 0xffffff , 1);
-    light.position.set( 300, 1000, 500 );
+    light.position.set( 30, 100, 50 );
     light.target.position.set( 0, 0, 0 );
     light.castShadow = true;
     scene.add( light );
     
     buffgeoSphere = new THREE.SphereGeometry( 1, 20, 10 );
     buffgeoBox = new THREE.BoxGeometry( 1, 1, 1 );
-    buffgeoCylinder = new THREE.CylinderGeometry( 0.5/5, 0.5, 1, 6*5 );
+    buffgeoCylinder = new THREE.CylinderGeometry( 0.1, 1, 4, 20 );
 
     let loader = new THREE.TextureLoader();
     let texture = loader.load('../../../../assets/textures/carrot.jpg');
@@ -71,9 +70,6 @@ function init() {
     controls.userPan = false;
     controls.userPanSpeed = 0.0;
     controls.maxDistance = 5000.0;
-    controls.maxPolarAngle = Math.PI * 0.4;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.0;
 
     rotTest = new THREE.Vector3();
     
@@ -143,7 +139,7 @@ function populate(n) {
     let group3 = 1 << 2;  // 00000000 00000000 00000000 00000100
     let all = 0xffffffff; // 11111111 11111111 11111111 11111111
     
-    let max = 120;
+    let max = 200;
     
     type = 2;
     
@@ -165,29 +161,28 @@ function populate(n) {
     
     //add ground
     //let ground = new OIMO.Body({size:[400, 40, 400], pos:[0,-20,0], world:world, config:config});
-    let ground = world.add({
-        type: "box",
-        size: [400, 40, 400],
-        pos: [0, -20, 0],
-        rot: [0, 0, 0],
-        move: false,
-        density: 1,
-        friction: 0.5,
-        restitution: 0.1,
-    });
-    addStaticBox([400, 40, 400], [0,-20,0], [0,0,0]);
-    
-    let ground2 = world.add({
-        type: "box",
-        size: [200, 30, 390],
-        pos: [130, 40, 0],
-        rot: [0, 0, 32],
-        move: false,
-        density: 1,
-        friction: 0.5,
-        restitution: 0.1,
-    });
-    addStaticBox([200, 30, 390], [130,40,0], [0,0,32]);
+    // Same scene as the other cone cells: a 40 x 4 x 40 slab with an open box container
+    // (four walls) at the centre that the cones drop into.
+    const statics = [
+        { size: [40,  4, 40], pos: [ 0, -2,  0] },
+        { size: [10, 10,  1], pos: [ 0,  5, -5], wall: true },
+        { size: [10, 10,  1], pos: [ 0,  5,  5], wall: true },
+        { size: [ 1, 10, 10], pos: [-5,  5,  0], wall: true },
+        { size: [ 1, 10, 10], pos: [ 5,  5,  0], wall: true },
+    ];
+    for (const s of statics) {
+        world.add({
+            type: "box",
+            size: s.size,
+            pos: s.pos,
+            rot: [0, 0, 0],
+            move: false,
+            density: 1,
+            friction: 0.5,
+            restitution: 0.1,
+        });
+        addStaticBox(s.size, s.pos, [0,0,0], s.wall);
+    }
     
     // now add object
 	let t;
@@ -196,13 +191,15 @@ function populate(n) {
     
     while (i--){
         t = type;
-        x = 150;
-        z = -100 + Math.random()*200;
-        y = 100 + Math.random()*1000;
+        x = -3.5 + Math.random()*7;
+        // Oimo separates deeply overlapping bodies explosively, so the first drop is spread out in height.
+        y = 20 + Math.random()*10 + i * 0.5;
+        z = -3.5 + Math.random()*7;
 
-        w = 50*0.5;
-        h = 100*0.5;
-        d = 50*0.5;
+        // Cylinder collider around the cone: radius 1, height 4.
+        w = 1;
+        h = 4;
+        d = 1;
         
         config[4] = all;
         
@@ -214,11 +211,10 @@ function populate(n) {
                 pos: [x, y, z],
                 move: true,
                 density: 1,
-                friction: 0.5,
-                restitution: 0.1,
+                friction: 0.4,
+                restitution: 0.2,
             });
             meshs[i] = new THREE.Mesh( buffgeoCylinder, matMono );
-            meshs[i].scale.set( w, h, d );
         }
         meshs[i].castShadow = true;
         meshs[i].receiveShadow = true;
@@ -253,10 +249,10 @@ function updateOimoPhysics() {
             if(mesh.material.name === 'box') mesh.material = matBox; 
             
             // reset position
-            if(mesh.position.y<-100){
-                x = 150;
-                z = -100 + Math.random()*200;
-                y = 100 + Math.random()*1000;
+            if(mesh.position.y<-10){
+                x = -3.5 + Math.random()*7;
+                y = 20 + Math.random()*10;
+                z = -3.5 + Math.random()*7;
                 body.resetPosition(x,y,z);
             }
         }

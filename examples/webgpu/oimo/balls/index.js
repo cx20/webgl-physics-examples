@@ -2,7 +2,7 @@ import Module from 'https://esm.run/manifold-3d';
 let showWireframe = true;
 const { mat4, vec3, quat } = glMatrix;
 
-const BALL_COUNT = 180;
+const BALL_COUNT = 150;
 const BASKET_HALF = 2.5;
 const WALL_RENDER_Y_OFFSET = 0.03;
 const TEXTURE_FILES = [
@@ -22,12 +22,14 @@ let pipeline;
 let sampler;
 let textureViews = [];
 let whiteTextureView;
+let grassTextureView;
 let staticRenderItems = [];
 let ballRenderItems = [];
 let depthTexture;
 
 let sphereMesh;
 let cubeMesh;
+let groundMesh;
 
 let world;
 let balls = [];
@@ -47,7 +49,7 @@ const BOX_WIRE_VERTS = new Float32Array([
     -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5
 ]);
 const BOX_WIRE_INDICES = new Uint16Array([0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7]);
-const LINE_MAX = 185; // 1 ground + 4 walls + 180 balls
+const LINE_MAX = 1 + 4 + BALL_COUNT; // ground + walls + balls
 const lineUniformData = new Float32Array(LINE_ALIGN / 4 * LINE_MAX);
 
 function buildSphereWire() {
@@ -214,12 +216,12 @@ function initPhysics() {
         gravity: [0, -9.81, 0]
     });
 
-    ground = { size: [20, 2, 20], pos: [0, -2, 0] };
+    ground = { size: [40, 0.4, 40], pos: [0, -1.5, 0] };
     basketWalls = [
-        { size: [4.8, 5, 0.4], pos: [0, 1.5, -2.5] },
-        { size: [4.8, 5, 0.4], pos: [0, 1.5, 2.5] },
-        { size: [0.4, 5, 4.8], pos: [-2.5, 1.5, 0] },
-        { size: [0.4, 5, 4.8], pos: [2.5, 1.5, 0] }
+        { size: [5, 5, 0.5], pos: [0, 1, -2.5] },
+        { size: [5, 5, 0.5], pos: [0, 1, 2.5] },
+        { size: [0.5, 5, 5], pos: [-2.5, 1, 0] },
+        { size: [0.5, 5, 5], pos: [2.5, 1, 0] }
     ];
 
     world.add({
@@ -249,14 +251,14 @@ function initPhysics() {
     balls = [];
     for (let i = 0; i < BALL_COUNT; i++) {
         const textureIndex = Math.floor(Math.random() * BALL_SIZE_SCALES.length);
-        const radius = (0.5 + Math.random() * 0.25) * BALL_SIZE_SCALES[textureIndex];
+        const radius = 0.75 * BALL_SIZE_SCALES[textureIndex];
         const body = world.add({
             type: 'sphere',
             size: [radius],
             pos: [
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4),
-                6 + Math.random() * 13,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4)
+                (Math.random() - 0.5) * (BASKET_HALF * 2),
+                5 + Math.random() * 10 + i * 0.02,
+                (Math.random() - 0.5) * (BASKET_HALF * 2)
             ],
             rot: [0, 0, 0],
             move: true,
@@ -309,7 +311,7 @@ function createRenderItem(textureView) {
 
 function initRenderItems() {
     staticRenderItems = [
-        createRenderItem(whiteTextureView),
+        createRenderItem(grassTextureView),
         ...basketWalls.map(() => createRenderItem(whiteTextureView))
     ];
     ballRenderItems = balls.map((ball) => createRenderItem(textureViews[ball.textureIndex]));
@@ -334,26 +336,25 @@ function render(timeMs) {
 
     for (const item of balls) {
         const p = item.body.getPosition();
-        if (p.y < -20) {
+        if (p.y < -10) {
             item.body.resetPosition(
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4),
-                10 + Math.random() * 8,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4)
+                (Math.random() - 0.5) * (BASKET_HALF * 2),
+                10 + Math.random() * 10,
+                (Math.random() - 0.5) * (BASKET_HALF * 2)
             );
         }
     }
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 12, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 4, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    const eye = vec3.fromValues(0, 2, 30);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 150);
     mat4.multiply(viewProj, projection, view);
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1.0 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store'
         }],
@@ -368,8 +369,8 @@ function render(timeMs) {
     pass.setPipeline(pipeline);
 
     mat4.fromRotationTranslationScale(model, rotationIdentity, ground.pos, ground.size);
-    writeUniforms(staticRenderItems[0].uniformBuffer, [0.22, 0.22, 0.24, 1.0]);
-    drawMesh(pass, cubeMesh, staticRenderItems[0].bindGroup);
+    writeUniforms(staticRenderItems[0].uniformBuffer, [1, 1, 1, 1.0]);
+    drawMesh(pass, groundMesh, staticRenderItems[0].bindGroup);
     lineUniformData.set(viewProj, 0); lineUniformData.set(model, 16);
     lineUniformData[32]=0; lineUniformData[33]=1; lineUniformData[34]=0; lineUniformData[35]=1;
 
@@ -394,7 +395,7 @@ function render(timeMs) {
         const renderItem = staticRenderItems[i + 1];
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, rotationIdentity, wallPos, wall.size);
-        writeUniforms(renderItem.uniformBuffer, [0.25, 0.28, 0.3, 0.28]);
+        writeUniforms(renderItem.uniformBuffer, [0.5, 0.5, 0.5, 0.5]);
         drawMesh(pass, cubeMesh, renderItem.bindGroup);
         const base = (1 + i) * (LINE_ALIGN / 4);
         lineUniformData.set(viewProj, base); lineUniformData.set(model, base + 16);
@@ -450,10 +451,14 @@ async function main() {
 
     const cube = Manifold.cube([1, 1, 1], true);
     const cubeData = manifoldToArrays(cube, boxUV, { smoothSphere: false, fixSeam: false });
+    // The ground maps its top face to the grass texture (repeated 2 x 2); boxUV picks the x face
+    // for every corner of a cube, which smears the texture into stripes on the top.
+    const groundData = manifoldToArrays(cube, (x, y, z) => [(x + 0.5) * 2, (z + 0.5) * 2], { smoothSphere: false, fixSeam: false });
     cube.delete();
 
     sphereMesh = createMesh(sphereData);
     cubeMesh = createMesh(cubeData);
+    groundMesh = createMesh(groundData);
 
     const vs = device.createShaderModule({ code: document.getElementById('vs').textContent });
     const fs = device.createShaderModule({ code: document.getElementById('fs').textContent });
@@ -494,12 +499,15 @@ async function main() {
     sampler = device.createSampler({
         magFilter: 'linear',
         minFilter: 'linear',
-        mipmapFilter: 'linear'
+        mipmapFilter: 'linear',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat'
     });
 
     const textures = await Promise.all(TEXTURE_FILES.map(loadTexture));
     textureViews = textures.map((texture) => texture.createView());
     whiteTextureView = createSolidTextureView(255, 255, 255, 255);
+    grassTextureView = (await loadTexture('../../../../assets/textures/grass.jpg')).createView();
 
     resize();
     window.addEventListener('resize', resize);

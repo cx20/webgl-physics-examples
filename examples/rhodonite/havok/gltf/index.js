@@ -5,9 +5,10 @@ const DUCK_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModel
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
-const cubeSizeX = 16 / 16 * 5;
-const cubeSizeY = 16 / 16 * 5;
-const cubeSizeZ = 9 / 16 * 5;
+// Half extents of the duck collider: the reference box is 1.5 x 1.5 x 1.0 around the unscaled model.
+const cubeSizeX = 0.75;
+const cubeSizeY = 0.75;
+const cubeSizeZ = 0.5;
 
 let HK, worldId, engine;
 let duckBodyId;
@@ -77,14 +78,14 @@ function initPhysics() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
   // Ground
-  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [800, 8, 800]);
+  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.2, 20]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   const groundId = gbRes[1];
   HK.HP_Body_SetShape(groundId, gsRes[1]);
   HK.HP_Body_SetMotionType(groundId, HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(groundId, [0, -5, 0]);
+  HK.HP_Body_SetPosition(groundId, [0, -0.1, 0]);
   HK.HP_Body_SetOrientation(groundId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundId, false);
 
@@ -100,9 +101,10 @@ function initPhysics() {
   const dmRes = HK.HP_Shape_BuildMassProperties(dsRes[1]);
   checkResult(dmRes[0], 'HP_Shape_BuildMassProperties duck');
   HK.HP_Body_SetMassProperties(duckBodyId, dmRes[1]);
-  HK.HP_Body_SetPosition(duckBodyId, [0, 20, 0]);
-  HK.HP_Body_SetOrientation(duckBodyId, IDENTITY_QUATERNION);
-  HK.HP_Body_SetAngularVelocity(duckBodyId, [0, 0, 3.5]);
+  HK.HP_Body_SetPosition(duckBodyId, [0, 10, 0]);
+  // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+  HK.HP_Body_SetOrientation(duckBodyId, [0.0695, -0.0061, 0.0869, 0.9938]);
+  HK.HP_Body_SetAngularVelocity(duckBodyId, [0, 0, 4.5]);
   HK.HP_World_AddBody(worldId, duckBodyId, false);
 }
 
@@ -125,23 +127,24 @@ const load = async function() {
 
   // Ground plane (visual)
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([1, 1, 1, 1]));
+  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.7, 0.7, 0.7, 1]));
   groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
-  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -5, 0]);
-  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([300, 8, 300]);
+  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -0.1, 0]);
+  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([20, 0.2, 20]);
 
   // Collider wireframes: ground box (static, green) + duck box (dynamic, orange, follows the body).
-  createDebugBox([800, 8, 800], [0, -5, 0], DEBUG_COLOR_STATIC);
-  wireEntity = createDebugBox([cubeSizeX * 2, cubeSizeY * 2, cubeSizeZ * 2], [0, 20, 0], DEBUG_COLOR_DYNAMIC);
+  createDebugBox([20, 0.2, 20], [0, -0.1, 0], DEBUG_COLOR_STATIC);
+  wireEntity = createDebugBox([cubeSizeX * 2, cubeSizeY * 2, cubeSizeZ * 2], [0, 10, 0], DEBUG_COLOR_DYNAMIC);
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20, 20, 30]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.27, 0.59, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 14, 15.59]);
+  // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 6, 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 1;
   cameraComponent.zFar = 10000;
-  cameraComponent.setFovyAndChangeFocalLength(30);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Light
@@ -155,7 +158,7 @@ const load = async function() {
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
   renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0, 0, 0, 1]);
+  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
   renderPass.addEntities([groundEntity]);
 
   expression = new Rn.Expression();
@@ -175,7 +178,7 @@ const load = async function() {
   duckRenderPassObj.entities.forEach(entity => {
     const sg = entity.getSceneGraph ? entity.getSceneGraph() : null;
     if (sg && !sg.parent) {
-      entity.getTransform().localScale = Rn.Vector3.fromCopyArray([5, 5, 5]);
+      entity.getTransform().localScale = Rn.Vector3.fromCopyArray([1, 1, 1]);
     }
   });
 

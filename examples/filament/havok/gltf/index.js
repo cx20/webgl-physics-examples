@@ -13,17 +13,17 @@
 
 const DUCK_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
 const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
-const SKY_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_skybox.ktx';
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
-const cubeSizeX = 5;
-const cubeSizeY = 5;
-const cubeSizeZ = 9 / 16 * 5;
-const DUCK_SCALE = 5;
-const GROUND_SIZE = [800, 8, 800];
-const GROUND_POS = [0, -5, 0];
+// Half extents of the duck collider: the reference box is 1.5 x 1.5 x 1.0 around the unscaled model.
+const cubeSizeX = 0.75;
+const cubeSizeY = 0.75;
+const cubeSizeZ = 0.5;
+const DUCK_SCALE = 1;   // the reference drops the model at its original scale
+const GROUND_SIZE = [20, 0.2, 20];
+const GROUND_POS = [0, -0.1, 0];
 const WIREFRAME_OUTSET = 1.005;
 
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = duck collider
@@ -87,9 +87,10 @@ function initPhysics() {
   HK.HP_Body_SetMotionType(duckBodyId, HK.MotionType.DYNAMIC);
   const mp = HK.HP_Shape_BuildMassProperties(ds[1]);
   HK.HP_Body_SetMassProperties(duckBodyId, mp[1]);
-  HK.HP_Body_SetPosition(duckBodyId, [0, 20, 0]);
-  HK.HP_Body_SetOrientation(duckBodyId, IDENTITY_QUATERNION);
-  HK.HP_Body_SetAngularVelocity(duckBodyId, [0, 0, 3.5]);
+  HK.HP_Body_SetPosition(duckBodyId, [0, 10, 0]);
+  // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+  HK.HP_Body_SetOrientation(duckBodyId, [0.0695, -0.0061, 0.0869, 0.9938]);
+  HK.HP_Body_SetAngularVelocity(duckBodyId, [0, 0, 4.5]);
   HK.HP_World_AddBody(worldId, duckBodyId, false);
 }
 
@@ -143,8 +144,10 @@ function buildWireframeGlb(specs) {
     const idxBV = addBufferView(spec.indices, 34963);
     const idxAcc = accessors.length;
     accessors.push({ bufferView: idxBV, componentType: 5125, count: spec.indices.length, type: 'SCALAR' });
-    materials.push({ name: spec.name + 'Mat', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: spec.color } });
-    meshes.push({ primitives: [{ mode: 1, attributes: { POSITION: posAcc }, indices: idxAcc, material: materials.length - 1 }] });
+    const material = { name: spec.name + 'Mat', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: spec.color } };
+    if (spec.doubleSided) material.doubleSided = true;
+    materials.push(material);
+    meshes.push({ primitives: [{ mode: spec.mode === undefined ? 1 : spec.mode, attributes: { POSITION: posAcc }, indices: idxAcc, material: materials.length - 1 }] });
     nodes.push({ name: spec.name, mesh: meshes.length - 1 });
   }
   const gltf = {
@@ -179,7 +182,10 @@ function buildWireframeGlb(specs) {
 async function loadWireframeAsset() {
   const dhx = cubeSizeX * WIREFRAME_OUTSET, dhy = cubeSizeY * WIREFRAME_OUTSET, dhz = cubeSizeZ * WIREFRAME_OUTSET;
   const ghx = GROUND_SIZE[0] / 2 * WIREFRAME_OUTSET, ghy = GROUND_SIZE[1] / 2 * WIREFRAME_OUTSET, ghz = GROUND_SIZE[2] / 2 * WIREFRAME_OUTSET;
+  // Visible ground: the top face of the ground box as an unlit light-grey quad (linear 0.45 = sRGB 0.7).
+  const gx = GROUND_SIZE[0] / 2, gz = GROUND_SIZE[2] / 2, gy = GROUND_POS[1] + GROUND_SIZE[1] / 2;
   const specs = [
+    { name: 'ground', positions: new Float32Array([-gx, gy, -gz, gx, gy, -gz, gx, gy, gz, -gx, gy, gz]), indices: new Uint32Array([0, 2, 1, 0, 3, 2]), color: [0.45, 0.45, 0.45, 1.0], mode: 4, doubleSided: true },
     { name: 'duckWire',   positions: buildLineBoxPositions(dhx, dhy, dhz),                                       indices: LINE_BOX_INDICES.slice(), color: COLOR_DYNAMIC },
     { name: 'groundWire', positions: buildLineBoxPositions(ghx, ghy, ghz, GROUND_POS[0], GROUND_POS[1], GROUND_POS[2]), indices: LINE_BOX_INDICES.slice(), color: COLOR_STATIC },
   ];
@@ -230,7 +236,7 @@ document.addEventListener('click', () => {
 });
 
 // ---- Filament app ----
-Filament.init([IBL_URL, SKY_URL], () => {
+Filament.init([IBL_URL], () => {
   window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
   window.LightType = Filament.LightManager$Type;
@@ -252,7 +258,6 @@ async function main() {
   const ibl = engine.createIblFromKtx1(IBL_URL);
   ibl.setIntensity(50000);
   scene.setIndirectLight(ibl);
-  scene.setSkybox(engine.createSkyFromKtx1(SKY_URL));
 
   const sun = Filament.EntityManager.get().create();
   Filament.LightManager.Builder(LightType.SUN)
@@ -273,7 +278,7 @@ async function main() {
   view.setCamera(camera);
   view.setScene(scene);
   view.setColorGrading(Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine));
-  renderer.setClearOptions({ clearColor: [0.6, 0.6, 0.6, 1.0], clear: true });
+  renderer.setClearOptions({ clearColor: [0.0331, 0.0331, 0.0732, 1.0], clear: true });
 
   // Load the Duck (.gltf with external .bin + texture, resolved against its folder).
   const bytes = new Uint8Array(await (await fetch(DUCK_URL)).arrayBuffer());
@@ -301,10 +306,11 @@ async function main() {
   wireAsset = await loadWireframeAsset();
 
   // Camera: auto-orbit framing the duck's fall onto the ground.
-  const camTarget = [0, 4, 0];
-  let camTheta  = 0.4;   // azimuth (rad)
-  let camPhi    = 0.30;   // elevation (rad)
-  let camRadius = 27.2;
+  // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+  const camTarget = [0, 5, 0];
+  let camTheta  = 0;   // azimuth (rad)
+  let camPhi    = Math.PI / 6;   // elevation (rad)
+  let camRadius = 18;
 
   let aspect = 1;
   function resize() {
@@ -314,7 +320,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 5000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 5000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

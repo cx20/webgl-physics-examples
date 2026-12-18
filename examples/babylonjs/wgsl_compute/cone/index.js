@@ -209,9 +209,11 @@ function createStaticItems() {
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
     const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 60, Math.PI / 180 * 64, 26,
-        BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 2, 0));
+        0, 0, 10, BABYLON.Vector3.Zero(), scene);
+    // Reference view direction (eye (18, 20, 30) -> origin, 60 degree FOV) at this cell's half-size scene.
+    camera.setPosition(new BABYLON.Vector3(9, GROUND_Y + 10, 15));
+    camera.setTarget(new BABYLON.Vector3(0, GROUND_Y, 0));
+    camera.fov = 60 * Math.PI / 180;
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 150;

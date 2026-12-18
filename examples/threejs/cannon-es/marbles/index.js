@@ -44,8 +44,8 @@ function init() {
     });
 
     // Camera
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 1000);
-    camera.position.set(18, 20, 30);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 1000);
+    camera.position.set(25.98, 15, 0);
 
     // Lights
     scene.add(new THREE.AmbientLight(0x404040, 3));
@@ -58,31 +58,18 @@ function init() {
 
     // OrbitControls
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.0;
 
     // Ground mesh
-    const groundMat = new THREE.MeshLambertMaterial({ color: 0x3D4143 });
-    const groundMesh = new THREE.Mesh(new THREE.BoxGeometry(40, 4, 40), groundMat);
-    groundMesh.position.set(0, -2, 0);
+    const groundTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+    groundTexture.repeat.set(2, 2);
+    groundTexture.colorSpace = THREE.SRGBColorSpace;
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundTexture });
+    const groundMesh = new THREE.Mesh(new THREE.BoxGeometry(40, 0.4, 40), groundMat);
+    groundMesh.position.set(0, -1.5, 0);
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
 
-    // Enclosure walls (semi-transparent)
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0x3D4143, transparent: true, opacity: 0.4 });
-    const wallDefs = [
-        { size: [10, 10,  1], pos: [ 0, 5, -5] },
-        { size: [10, 10,  1], pos: [ 0, 5,  5] },
-        { size: [ 1, 10, 10], pos: [-5, 5,  0] },
-        { size: [ 1, 10, 10], pos: [ 5, 5,  0] },
-    ];
-    for (const { size, pos } of wallDefs) {
-        const wallMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(size[0], size[1], size[2]), wallMat
-        );
-        wallMesh.position.set(pos[0], pos[1], pos[2]);
-        scene.add(wallMesh);
-    }
 
     // Physics world (cannon-es)
     world = new CANNON.World();
@@ -92,23 +79,10 @@ function init() {
 
     // Ground physics body
     const groundBody = new CANNON.Body({ mass: 0 });
-    groundBody.addShape(new CANNON.Box(new CANNON.Vec3(20, 2, 20)));
-    groundBody.position.set(0, -2, 0);
+    groundBody.addShape(new CANNON.Box(new CANNON.Vec3(20, 0.2, 20)));
+    groundBody.position.set(0, -1.5, 0);
     world.addBody(groundBody);
 
-    // Wall physics bodies
-    const wallBodyDefs = [
-        { half: [5, 5, 0.5], pos: [ 0, 5, -5] },
-        { half: [5, 5, 0.5], pos: [ 0, 5,  5] },
-        { half: [0.5, 5, 5], pos: [-5, 5,  0] },
-        { half: [0.5, 5, 5], pos: [ 5, 5,  0] },
-    ];
-    for (const { half, pos } of wallBodyDefs) {
-        const body = new CANNON.Body({ mass: 0 });
-        body.addShape(new CANNON.Box(new CANNON.Vec3(half[0], half[1], half[2])));
-        body.position.set(pos[0], pos[1], pos[2]);
-        world.addBody(body);
-    }
 
     // Load glTF (IridescenceMetallicSpheres)
     const loader = new GLTFLoader();
@@ -143,10 +117,10 @@ function init() {
             // Restore world scale as local scale (parent is now scene root)
             mesh.scale.copy(worldScale);
 
-            // Random drop position inside the enclosure
-            const dropX = (Math.random() - 0.5) * 8;
-            const dropY = 15 + Math.random() * 20;
-            const dropZ = (Math.random() - 0.5) * 8;
+            // Start on the model's own 7 x 7 x 7 grid, jittered in x/z like the reference.
+            const dropX = worldPos.x + Math.random();
+            const dropY = worldPos.y;
+            const dropZ = worldPos.z + Math.random();
             mesh.position.set(dropX, dropY, dropZ);
 
             // Physics body
@@ -182,9 +156,9 @@ function updatePhysics() {
 
         // Respawn if fallen below ground
         if (mesh.position.y < -10) {
-            const x = (Math.random() - 0.5) * 8;
-            const y = 15 + Math.random() * 20;
-            const z = (Math.random() - 0.5) * 8;
+            const x = (Math.random() - 0.5) * 10;
+            const y = 20 + Math.random() * 20;
+            const z = (Math.random() - 0.5) * 10;
             body.position.set(x, y, z);
             body.velocity.set(0, 0, 0);
             body.angularVelocity.set(0, 0, 0);

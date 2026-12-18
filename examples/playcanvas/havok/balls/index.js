@@ -83,36 +83,33 @@ function initPhysics() {
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
     // Ground
-    createStaticBox([20, 2, 20], [0, -2, 0]);
+    createStaticBox([20, 0.2, 20], [0, -1.5, 0]);
 
-    // Walls — full size is 2x the half-extents, so position them at +/-5 to form a
-    // clean 10x10 pen that contains the balls (which spawn within +/-5).
-    createStaticBox([5, 5, 0.5], [ 0, 5, -5]);
-    createStaticBox([5, 5, 0.5], [ 0, 5,  5]);
-    createStaticBox([0.5, 5, 5], [-5, 5, 0]);
-    createStaticBox([0.5, 5, 5], [ 5, 5, 0]);
+    // Walls — half-extents; they form the reference 5 x 5 x 5 open box at the centre.
+    createStaticBox([2.5, 2.5, 0.25], [ 0, 1, -2.5]);
+    createStaticBox([2.5, 2.5, 0.25], [ 0, 1,  2.5]);
+    createStaticBox([0.25, 2.5, 2.5], [-2.5, 1, 0]);
+    createStaticBox([0.25, 2.5, 2.5], [ 2.5, 1, 0]);
 
-    const darkMat = new pc.StandardMaterial();
-    darkMat.diffuse = new pc.Color(0.24, 0.25, 0.26);
-    darkMat.update();
+    const grassMat = createBallMaterial('grass.jpg');
 
     const transMat = new pc.StandardMaterial();
-    transMat.diffuse = new pc.Color(0.24, 0.25, 0.26);
-    transMat.opacity = 0.4;
+    transMat.diffuse = new pc.Color(0.5, 0.5, 0.5);
+    transMat.opacity = 0.5;
     transMat.blendType = pc.BLEND_NORMAL;
     transMat.update();
 
     // Ground mesh
     const ge = new pc.Entity();
-    ge.addComponent('model', { type: 'box', material: darkMat });
-    ge.setLocalScale(40, 4, 40);
-    ge.setPosition(0, -2, 0);
+    ge.addComponent('model', { type: 'box', material: grassMat });
+    ge.setLocalScale(40, 0.4, 40);
+    ge.setPosition(0, -1.5, 0);
     app.root.addChild(ge);
 
     // Wall meshes
     const wallDefs = [
-        { size: [10, 10, 1], pos: [0, 5, -5] }, { size: [10, 10, 1], pos: [0, 5, 5] },
-        { size: [1, 10, 10], pos: [-5, 5, 0] }, { size: [1, 10, 10], pos: [5, 5, 0] }
+        { size: [5, 5, 0.5], pos: [0, 1, -2.5] }, { size: [5, 5, 0.5], pos: [0, 1, 2.5] },
+        { size: [0.5, 5, 5], pos: [-2.5, 1, 0] }, { size: [0.5, 5, 5], pos: [2.5, 1, 0] }
     ];
     for (const w of wallDefs) {
         const we = new pc.Entity();
@@ -125,12 +122,12 @@ function initPhysics() {
     // Create one material per ball type, loading each texture via the asset system.
     const materials = dataSet.map(d => createBallMaterial(d.file));
 
-    for (let i = 0; i < 200; i++) {
-        const x = -5 + Math.random() * 10;
-        const y = 6 + Math.random() * 13;
-        const z = -5 + Math.random() * 10;
+    for (let i = 0; i < 150; i++) {
+        const x = -2.5 + Math.random() * 5;
+        const y = 5 + Math.random() * 10 + i * 0.02;
+        const z = -2.5 + Math.random() * 5;
         const idx = Math.floor(Math.random() * dataSet.length);
-        const scale = dataSet[idx].scale;
+        const scale = dataSet[idx].scale * 0.75; // diameter (dataSet scales are 2x the reference ones)
         const radius = scale * 0.5;
         const restitution = dataSet[idx].restitution;
 
@@ -164,7 +161,7 @@ function updatePhysics() {
         obj.entity.setRotation(new pc.Quat(ori[0], ori[1], ori[2], ori[3]));
 
         if (pos[1] < -10) {
-            const x = -5 + Math.random() * 10, y = 10 + Math.random() * 8, z = -5 + Math.random() * 10;
+            const x = -2.5 + Math.random() * 5, y = 10 + Math.random() * 10, z = -2.5 + Math.random() * 5;
             HK.HP_Body_SetPosition(obj.bodyId, [x, y, z]);
             HK.HP_Body_SetLinearVelocity(obj.bodyId, [0, 0, 0]);
             HK.HP_Body_SetAngularVelocity(obj.bodyId, [0, 0, 0]);
@@ -193,12 +190,12 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.24, 0.25, 0.26), farClip: 300 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.2, 0.2, 0.3), fov: 45.84, farClip: 300 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 1.5, 0), new pc.Vec3(0, 20, 36));
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 2, 30));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

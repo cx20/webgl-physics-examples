@@ -145,8 +145,8 @@ function init() {
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
-        clearColor: new pc.Color(0.5, 0.5, 0.8),
-        fav: 60,
+        clearColor: new pc.Color(0.2, 0.2, 0.3),
+        fov: 45.84,
         nearClip: 0.01,
         farClip: 1000
     });
@@ -154,13 +154,13 @@ function init() {
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 10, 40));
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 2, 30));
 
     let boxDataSet = [
-        { size:[10, 10,  1], pos:[ 0, 5,-5], rot:[0,0,0] },
-        { size:[10, 10,  1], pos:[ 0, 5, 5], rot:[0,0,0] },
-        { size:[ 1, 10, 10], pos:[-5, 5, 0], rot:[0,0,0] },
-        { size:[ 1, 10, 10], pos:[ 5, 5, 0], rot:[0,0,0] } 
+        { size:[5, 5, 0.5], pos:[ 0, 1,-2.5], rot:[0,0,0] },
+        { size:[5, 5, 0.5], pos:[ 0, 1, 2.5], rot:[0,0,0] },
+        { size:[0.5, 5, 5], pos:[-2.5, 1, 0], rot:[0,0,0] },
+        { size:[0.5, 5, 5], pos:[ 2.5, 1, 0], rot:[0,0,0] } 
     ];
 
     const staticDebugEntities = [];
@@ -175,7 +175,7 @@ function init() {
         box.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.5 });
         let boxModel = new pc.Entity("boxModel");
         boxModel.setLocalScale(size[0], size[1], size[2]);
-        let whiteMaterial = createTransparentMaterial(new pc.Color(1, 1, 1));
+        let whiteMaterial = createTransparentMaterial(new pc.Color(0.5, 0.5, 0.5));
         boxModel.addComponent("model", { type: "box", material: whiteMaterial });
         box.addChild(boxModel);
         app.root.addChild(box);
@@ -185,7 +185,7 @@ function init() {
     let spheres = [];
     for (let i = 0; i < dataSet.length; i++ ) {
         let imageFile = dataSet[i].imageFile;
-        let scale = dataSet[i].scale * 2    ;
+        let scale = dataSet[i].scale * 1.5; // diameter
         let sphere = new pc.Entity("sphere" + i);
         sphere.setLocalPosition(Math.random(), i * 10, Math.random());
         sphere.addComponent("collision", { type: "sphere", radius: scale/2 });
@@ -199,11 +199,11 @@ function init() {
     }
 
     let floor = new pc.Entity("floor");
-    floor.setLocalPosition(0, -2, 0);
-    floor.addComponent("collision", { type: "box", halfExtents: [20, 2, 20] });
+    floor.setLocalPosition(0, -1.5, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [20, 0.2, 20] });
     floor.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.8 });
     let floorModel = new pc.Entity("floorModel");
-    floorModel.setLocalScale(40, 4, 40);
+    floorModel.setLocalScale(40, 0.4, 40);
     //let floorMaterial = createColorMaterial(new pc.Color(0.8, 0.8, 0.8));
     let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg", 512, 512);
     floorModel.addComponent("model", { type: "box", material: floorMaterial });
@@ -217,30 +217,27 @@ function init() {
         let index = Math.floor(Math.random() * dataSet.length);
         var sphere = spheres[index];
         var clone = sphere.clone();
-        let x = -5 + Math.random() * 10;
-        let y = 20 + Math.random() * 10;
-        let z = -5 + Math.random() * 10;
+        let x = -2.5 + Math.random() * 5;
+        let y = 5 + Math.random() * 10 + numBalls * 0.02;
+        let z = -2.5 + Math.random() * 5;
         clone.setLocalPosition(x, y, z);
         balls.push(clone);
         app.root.addChild(clone);
         numBalls++;
     }
 
-    let time = 0;
-    let maxBalls = 200;
+    let maxBalls = 150;
+    while (numBalls < maxBalls) {
+        spawnBall();
+    }
     app.on("update", function (dt) {
-        time += dt;
-        if (time > 0.05 && numBalls < maxBalls) {
-            spawnBall();
-            time = 0;
-        }
 
         for (let i = 0; i < numBalls; i++ ) {
             let ball = balls[i];
             if (ball.localPosition.y < -10) {
-                let x = -5 + Math.random() * 10;
-                let y = 20 + Math.random() * 10;
-                let z = -5 + Math.random() * 10;
+                let x = -2.5 + Math.random() * 5;
+                let y = 10 + Math.random() * 10;
+                let z = -2.5 + Math.random() * 5;
                 ball.setLocalPosition(x, y, z);
                 ball.rigidbody.linearVelocity = pc.Vec3.ZERO;
                 ball.rigidbody.angularVelocity = pc.Vec3.ZERO;

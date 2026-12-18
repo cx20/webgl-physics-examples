@@ -119,10 +119,10 @@ fn main() {
     }
 
     if (pos.y < -24.0) {
-        pos = vec3<f32>(0.0, 12.0, 0.0);
+        pos = vec3<f32>(0.0, 10.0, 0.0);
         vel = vec3<f32>(0.0, 0.0, 0.0);
-        rot = normalize(vec4<f32>(0.15, 0.25, 0.0, 0.955));
-        angVel = vec3<f32>(0.45, 0.7, 0.25);
+        rot = normalize(vec4<f32>(0.0695, -0.0061, 0.0869, 0.9938));
+        angVel = vec3<f32>(0.0, 0.0, 4.5);
     }
 
     state.position = vec4<f32>(pos, 0.0);

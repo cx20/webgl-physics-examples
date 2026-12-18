@@ -87,7 +87,7 @@ function init() {
         return texture;
     }
 
-    let whiteMaterial = createColorMaterial(new pc.Color(0.5, 0.5, 0.5));
+    let whiteMaterial = createColorMaterial(new pc.Color(0.7, 0.7, 0.7));
     let transparentMaterial = createTransparentMaterial(new pc.Color(1, 1, 1));
 
     let light = new pc.Entity("light");
@@ -103,14 +103,16 @@ function init() {
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
-        clearColor: new pc.Color(0.5, 0.5, 0.8),
-        farClip: 50
+        clearColor: new pc.Color(0.2, 0.2, 0.3),
+        fov: 45.84,
+        farClip: 100
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 3, 4));
+    // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+    cc.reset(new pc.Vec3(0, 5, 0), new pc.Vec3(0, 14, 15.59));
 
     let duckBody = new pc.Entity("duckBody");
     let url =  'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
@@ -128,7 +130,7 @@ function init() {
         duckModel.setLocalPosition(-center.x, -center.y, -center.z);
         duckBody.setLocalPosition(0, 10, 0);
         duckBody.addComponent("collision", { type: "box", halfExtents: [half.x, half.y, half.z] });
-        duckBody.addComponent("rigidbody", { type: "dynamic", restitution: 0.5 });
+        duckBody.addComponent("rigidbody", { type: "dynamic", friction: 0.5, restitution: 0 });
         duckBody.addChild(duckModel);
 
         let boundingBoxModel = new pc.Entity("boundingBox");
@@ -136,16 +138,18 @@ function init() {
         boundingBoxModel.addComponent("model", { type: "box", material: transparentMaterial });
         duckBody.addChild(boundingBoxModel);
 
-        duckBody.setLocalEulerAngles(0, 0, 0.5);
+        // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+        duckBody.setLocalEulerAngles(8, 0, 10);
         app.root.addChild(duckBody);
+        duckBody.rigidbody.angularVelocity = new pc.Vec3(0, 0, 4.5);
     });
 
     let floor = new pc.Entity("floor");
-    floor.setLocalPosition(0, -0.5, 0);
-    floor.addComponent("collision", { type: "box", halfExtents: [5, 0.5, 5] });
-    floor.addComponent("rigidbody", { type: "static", restitution: 0.5 });
+    floor.setLocalPosition(0, -0.1, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [10, 0.1, 10] });
+    floor.addComponent("rigidbody", { type: "static", friction: 0.5, restitution: 0 });
     let floorModel = new pc.Entity("floorModel");
-    floorModel.setLocalScale(10, 1, 10);
+    floorModel.setLocalScale(20, 0.2, 20);
     floorModel.addComponent("model", { type: "box", material: whiteMaterial });
     floor.addChild(floorModel);
     app.root.addChild(floor);

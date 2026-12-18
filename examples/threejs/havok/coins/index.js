@@ -84,9 +84,10 @@ function initThree() {
         pmrem.dispose();
     });
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 1000);
-    camera.position.set(0, -2, 20);
-    camera.lookAt(0, -7, 0);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 1000);
+    // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
+    camera.position.set(20.17, -2.19, 11.64);
+    camera.lookAt(0, -8, 0);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.4));
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
@@ -94,9 +95,7 @@ function initThree() {
     scene.add(dirLight);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, -7, 0);
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.6;
+    controls.target.set(0, -8, 0);
     controls.update();
 
     window.addEventListener('resize', () => {

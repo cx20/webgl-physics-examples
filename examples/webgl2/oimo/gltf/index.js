@@ -1,7 +1,7 @@
 const { mat4, vec3, quat } = glMatrix;
 
 const DUCK_GLTF_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
-const FALL_SCALE = 5.0;
+const FALL_SCALE = 1.0; // the reference drops the model at its original scale
 const SHOW_DEBUG_BBOX = true;
 
 let canvas;
@@ -641,8 +641,8 @@ function initPhysics(collisionSize) {
 
     world.add({
         type: 'box',
-        size: [800, 8, 800],
-        pos: [0, -5, 0],
+        size: [20, 0.2, 20],
+        pos: [0, -0.1, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -653,7 +653,7 @@ function initPhysics(collisionSize) {
     duckBody = world.add({
         type: 'box',
         size: collisionSize,
-        pos: [0, 20, 0],
+        pos: [0, 10, 0],
         rot: [8, 0, 10],
         move: true,
         density: 1,
@@ -661,7 +661,7 @@ function initPhysics(collisionSize) {
         restitution: 0.2
     });
 
-    duckBody.angularVelocity.set(0, 0, 3.5);
+    duckBody.angularVelocity.set(0, 0, 4.5);
 }
 
 function updateDuckWorldMatrix() {
@@ -678,12 +678,11 @@ function updateDuckWorldMatrix() {
 
 function drawGround() {
     const groundModel = mat4.create();
-    mat4.translate(groundModel, groundModel, [0, -1, 0]);
-    mat4.scale(groundModel, groundModel, [400, 1, 400]);
+    mat4.scale(groundModel, groundModel, [20, 1, 20]);
 
     gl.bindVertexArray(groundMesh.vao);
     gl.uniformMatrix4fv(uniforms.model, false, groundModel);
-    gl.uniform4fv(uniforms.baseColor, [0.65, 0.72, 0.65, 1.0]);
+    gl.uniform4fv(uniforms.baseColor, [0.7, 0.7, 0.7, 1.0]);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, groundTexture);
@@ -721,18 +720,14 @@ function renderFrame(timeSec) {
     world.step();
     updateDuckWorldMatrix();
 
-    gl.clearColor(0.0, 0.0, 0.0, 1.0);
+    gl.clearColor(0.2, 0.2, 0.3, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const aspect = canvas.width / canvas.height;
-    mat4.perspective(projection, Math.PI / 4, aspect, 0.1, 2000);
+    mat4.perspective(projection, 0.8, aspect, 0.1, 2000);
 
-    const orbit = timeSec * 0.2;
-    const eye = vec3.fromValues(
-        Math.sin(orbit) * 80,
-        20,
-        Math.cos(orbit) * 80
-    );
+    // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+    const eye = vec3.fromValues(0, 14, 15.59);
     mat4.lookAt(view, eye, cameraCenter, [0, 1, 0]);
     mat4.multiply(viewProj, projection, view);
 

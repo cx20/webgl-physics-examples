@@ -54,22 +54,22 @@ function createStaticBox(size, pos) {
 function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 300);
-  camera.position.set(10, 10, 16);
+  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 300);
+  camera.position.set(0, 2, 30);
 
   scene.add(new THREE.AmbientLight(0x3D4143));
-  const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 3);
   dirLight.position.set(30, 100, 50);
   dirLight.castShadow = true;
   scene.add(dirLight);
 
   renderer = new THREE.WebGLRenderer();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x33334b);
   renderer.shadowMap.enabled = true;
   container.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.autoRotate = true;
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -85,32 +85,36 @@ function initPhysics() {
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
-  const matGround = new THREE.MeshLambertMaterial({ color: 0x3D4143 });
-  const matGroundTrans = new THREE.MeshLambertMaterial({ color: 0x3D4143, transparent: true, opacity: 0.6 });
+  const grassTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+  grassTexture.colorSpace = THREE.SRGBColorSpace;
+  grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+  grassTexture.repeat.set(2, 2);
+  const matGround = new THREE.MeshLambertMaterial({ map: grassTexture });
+  const matGroundTrans = new THREE.MeshBasicMaterial({ color: 0x808080, transparent: true, opacity: 0.5 });
   const geoBox = new THREE.BoxGeometry(1, 1, 1);
 
   // Ground
-  createStaticBox([20, 2, 20], [0, -2, 0]);
+  createStaticBox([40, 0.4, 40], [0, -1.5, 0]);
   const groundMesh = new THREE.Mesh(geoBox, matGround);
-  groundMesh.scale.set(20, 2, 20);
-  groundMesh.position.set(0, -2, 0);
+  groundMesh.scale.set(40, 0.4, 40);
+  groundMesh.position.set(0, -1.5, 0);
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
   if (SHOW_DEBUG_COLLIDERS) {
     const dbg = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 2, 20)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(40, 0.4, 40)),
       new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
-    dbg.position.set(0, -2, 0);
+    dbg.position.set(0, -1.5, 0);
     scene.add(dbg);
   }
 
   // Walls
   const wallDefs = [
-    { size: [5, 5,  0.5], pos: [ 0, 1.5, -2.5] },
-    { size: [5, 5,  0.5], pos: [ 0, 1.5,  2.5] },
-    { size: [0.5, 5, 5], pos: [-2.5, 1.5,  0] },
-    { size: [0.5, 5, 5], pos: [ 2.5, 1.5,  0] },
+    { size: [5, 5,  0.5], pos: [ 0, 1, -2.5] },
+    { size: [5, 5,  0.5], pos: [ 0, 1,  2.5] },
+    { size: [0.5, 5, 5], pos: [-2.5, 1,  0] },
+    { size: [0.5, 5, 5], pos: [ 2.5, 1,  0] },
   ];
 
   for (const { size, pos } of wallDefs) {
@@ -134,13 +138,13 @@ function initPhysics() {
   const textures = dataSet.map(d => loader.load(d.imageFile));
   const geoSphere = new THREE.SphereGeometry(1, 20, 10);
 
-  for (let i = 0; i < 200; i++) {
-    const x = -5 + Math.random() * 10;
-    const y = 6 + Math.random() * 13;
-    const z = -5 + Math.random() * 10;
+  for (let i = 0; i < 150; i++) {
+    const x = -2.5 + Math.random() * 5;
+    const y = 5 + Math.random() * 10 + i * 0.02;
+    const z = -2.5 + Math.random() * 5;
     const idx = Math.floor(Math.random() * dataSet.length);
     const scale = dataSet[idx].scale;
-    const radius = scale * 0.5;
+    const radius = 1.5 * scale * 0.5;
 
     const ssRes = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
     checkResult(ssRes[0], 'HP_Shape_CreateSphere ball');
@@ -164,7 +168,7 @@ function initPhysics() {
       geoSphere,
       new THREE.MeshLambertMaterial({ map: textures[idx] })
     );
-    mesh.scale.setScalar(scale * 0.5);
+    mesh.scale.setScalar(radius);
     mesh.castShadow = true;
     scene.add(mesh);
     meshes.push(mesh);
@@ -192,9 +196,9 @@ function updatePhysics() {
     }
 
     if (pos[1] < -10) {
-      const x = -5 + Math.random() * 10;
-      const y = 10 + Math.random() * 8;
-      const z = -5 + Math.random() * 10;
+      const x = -2.5 + Math.random() * 5;
+      const y = 10 + Math.random() * 10;
+      const z = -2.5 + Math.random() * 5;
       HK.HP_Body_SetPosition(bodyIds[i], [x, y, z]);
       HK.HP_Body_SetLinearVelocity(bodyIds[i], [0, 0, 0]);
       HK.HP_Body_SetAngularVelocity(bodyIds[i], [0, 0, 0]);

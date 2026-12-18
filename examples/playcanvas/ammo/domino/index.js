@@ -130,7 +130,20 @@ function init() {
     floor.addComponent("collision", { type: "box", halfExtents: [10, 0.5, 10] });
     floor.addComponent("rigidbody", { type: "static", restitution: 0.5 });
     let floorModel = new pc.Entity("floorModel");
-    floorModel.addComponent("model", { type: "box", material: white });
+    // Grass ground and football pushers, as in the reference.
+    function createTextureMaterial(url, tiling) {
+        const material = new pc.StandardMaterial();
+        app.assets.loadFromUrl(url, "texture", function (err, asset) {
+            if (err) { console.error(err); return; }
+            asset.resource.addressU = asset.resource.addressV = pc.ADDRESS_REPEAT;
+            material.diffuseMap = asset.resource;
+            if (tiling) material.diffuseMapTiling = new pc.Vec2(tiling, tiling);
+            material.update();
+        });
+        material.update();
+        return material;
+    }
+    floorModel.addComponent("model", { type: "box", material: createTextureMaterial("../../../../assets/textures/grass.jpg", 2) });
     floor.addChild(floorModel);
     app.root.addChild(floor);
 
@@ -169,9 +182,9 @@ function init() {
 
     let boxTemplate = new pc.Entity("boxTemplate");
     boxTemplate.addComponent("rigidbody", { type: "dynamic", mass: 10, restitution: 0.5 });
-    boxTemplate.addComponent("collision", { type: "box", halfExtents: [0.5, 0.5, 0.5] });
+    boxTemplate.addComponent("collision", { type: "sphere", radius: 0.5 });
     let boxTemplateModel = new pc.Entity("boxTemplateModel");
-    boxTemplateModel.addComponent("model", { type: "box", mateiral: red });
+    boxTemplateModel.addComponent("model", { type: "sphere", material: createTextureMaterial("../../../../assets/textures/football.png") });
     boxTemplate.addChild(boxTemplateModel);
 
     const debugEntities = [floor];

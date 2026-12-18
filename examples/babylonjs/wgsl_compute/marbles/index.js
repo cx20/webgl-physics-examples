@@ -131,9 +131,10 @@ async function loadMarbleAssets() {
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
     const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 30, Math.PI / 180 * 70, 42,
+        0, Math.PI / 180 * 60, 30,
         BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, -4, 0));
+    // Reference view, aimed 1.5 above the floor (the reference ground sits at y = -1.5).
+    camera.setTarget(new BABYLON.Vector3(0, -8.5, 0));
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 200;

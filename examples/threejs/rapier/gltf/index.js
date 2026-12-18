@@ -9,9 +9,10 @@ let wireframeCube;
 let showWireframe = true;
 let controls;
 
-const cubeSizeX = 16 / 16 * 5;
-const cubeSizeY = 16 / 16 * 5;
-const cubeSizeZ = 9 / 16 * 5;
+// Half extents of the duck collider: the reference box is 1.5 x 1.5 x 1.0 around the unscaled model.
+const cubeSizeX = 0.75;
+const cubeSizeY = 0.75;
+const cubeSizeZ = 0.5;
 
 function createWireframeCube(w, h, d) {
     const geometry = new THREE.BoxGeometry(w, h, d);
@@ -22,12 +23,10 @@ function createWireframeCube(w, h, d) {
 function createPlane(w, h) {
     const geometry = new THREE.PlaneGeometry(w, h);
     const material = new THREE.MeshPhongMaterial({
-        color: 0xffffff,
-        specular: 0xeeeeee,
-        shininess: 50
+        color: 0xffffff, specular: 0x000000, shininess: 0
     });
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = -5;
+    mesh.position.y = 0;
     return mesh;
 }
 
@@ -41,7 +40,7 @@ function loadDuck() {
                 child.translateY(child.position.y - 100);
             }
         });
-        object.scale.set(5, 5, 5);
+        object.scale.set(1, 1, 1);
         duck = object;
         duck.castShadow = true;
         duck.receiveShadow = true;
@@ -61,21 +60,20 @@ async function init() {
     const w = window.innerWidth;
     const h = window.innerHeight;
 
-    camera = new THREE.PerspectiveCamera(30, w / h, 1, 10000);
-    camera.position.set(20, 3, 20);
+    camera = new THREE.PerspectiveCamera(45.84, w / h, 0.1, 1000);
+    camera.position.set(0, 14, 15.59);
 
     scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x000000, 1, 200);
 
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(w, h);
-    renderer.setClearColor(0x000000, 1);
+    renderer.setClearColor(0x33334b, 1);
 
     const light = new THREE.DirectionalLight(0xffffff, 2);
-    light.position.set(10, 10, -10);
+    light.position.set(10, 10, 10);
     const amb = new THREE.AmbientLight(0x404040);
 
-    plane = createPlane(300, 300);
+    plane = createPlane(20, 20);
     plane.rotation.x = -Math.PI / 2;
 
     wireframeCube = createWireframeCube(cubeSizeX * 2, cubeSizeY * 2, cubeSizeZ * 2);
@@ -91,18 +89,22 @@ async function init() {
 
     controls = new OrbitControls(camera, renderer.domElement);
 
+    controls.target.set(0, 5, 0);
+
     // Rapier physics
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
     // Ground
-    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -5, 0);
+    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.1, 0);
     const groundBody = world.createRigidBody(groundBodyDesc);
-    world.createCollider(RAPIER.ColliderDesc.cuboid(400, 4, 400), groundBody);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(10, 0.1, 10), groundBody);
 
     // Duck rigid body
-    const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 20, 0);
+    const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 10, 0)
+        // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+        .setRotation({ x: 0.0695, y: -0.0061, z: 0.0869, w: 0.9938 });
     body = world.createRigidBody(bodyDesc);
-    body.setAngvel({ x: 0, y: 0, z: 3.5 }, true);
+    body.setAngvel({ x: 0, y: 0, z: 4.5 }, true);
     const colliderDesc = RAPIER.ColliderDesc.cuboid(cubeSizeX, cubeSizeY, cubeSizeZ)
         .setFriction(0.5)
         .setRestitution(0.2);

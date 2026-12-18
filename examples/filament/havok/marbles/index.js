@@ -1,8 +1,8 @@
 // Filament + Havok — "Falling Marbles" sample (using glTF, no glTF Physics extension).
 //
-// Loads the IridescenceMetallicSpheres glTF with Google Filament and drops every sphere into a
-// hand-built Havok scene: a ground box and four low walls. Each glTF sphere gets a dynamic Havok
-// sphere body; bodies that fall out respawn above the box.
+// Loads the IridescenceMetallicSpheres glTF with Google Filament and lets every sphere fall from
+// the model's own 7 x 7 x 7 grid onto a hand-built Havok ground box. Each glTF sphere gets a dynamic
+// Havok sphere body; bodies that fall off respawn above the ground.
 //
 // Collider wireframes are loaded as a second gltfio asset built in-code (LINES primitives with
 // KHR_materials_unlit), so they render in the same Filament pass as the marbles — no second canvas,
@@ -14,6 +14,7 @@
 const GLTF_URL = 'https://cx20.github.io/gltf-test/tutorialModels/IridescenceMetallicSpheres/glTF/IridescenceMetallicSpheres.gltf';
 const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const SKY_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_skybox.ktx';
+const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -10;
@@ -23,13 +24,9 @@ const WIREFRAME_OUTSET = 1.005;
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
 
-const GROUND = { size: [40, 4, 40], pos: [0, -2, 0] };
-const WALLS = [
-  { size: [10, 10, 1], pos: [0, 5, -5] },
-  { size: [10, 10, 1], pos: [0, 5, 5] },
-  { size: [1, 10, 10], pos: [-5, 5, 0] },
-  { size: [1, 10, 10], pos: [5, 5, 0] },
-];
+const GROUND = { size: [40, 0.4, 40], pos: [0, -1.5, 0] };
+const GROUND_TILES = 2;
+const WALLS = [];
 
 let HK = null;
 let worldId = null;
@@ -119,7 +116,7 @@ function createStaticBox(size, pos) {
 }
 
 function randomDrop() {
-  return [(Math.random() - 0.5) * 8, 15 + Math.random() * 20, (Math.random() - 0.5) * 8];
+  return [(Math.random() - 0.5) * 10, 20 + Math.random() * 20, (Math.random() - 0.5) * 10];
 }
 
 async function initMarbles(meshUrl, filamentAsset, filamentEngine) {
@@ -157,7 +154,8 @@ async function initMarbles(meshUrl, filamentAsset, filamentEngine) {
     mat4.getScaling(worldScale, worldMats[i]);
     const radius = Math.max(geomRadiusFor(nodes[i].mesh) * worldScale[0], 0.1);
 
-    const drop = randomDrop();
+    // Start on the model's grid, jittered in x/z like the reference.
+    const drop = [worldMats[i][12] + Math.random(), worldMats[i][13], worldMats[i][14] + Math.random()];
     const ss = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
     const mp = HK.HP_Shape_BuildMassProperties(ss[1]);
     const b = HK.HP_Body_Create();
@@ -278,6 +276,54 @@ function buildWireframeGlb(meshes, nodes) {
   dv.setUint32(p, 0x004E4942, true); p += 4;
   glb.set(binBuf, p);
   return glb;
+}
+
+async function loadGroundAsset() {
+  // Visible grass ground: one textured quad on the collider's top face, as a small in-code glTF
+  // (gltfio fetches the image like the marbles model's external .bin).
+  const hx = GROUND.size[0] / 2, hz = GROUND.size[2] / 2, y = GROUND.pos[1] + GROUND.size[1] / 2, t = GROUND_TILES;
+  const floats = new Float32Array([
+    -hx, y, -hz,  hx, y, -hz,  hx, y, hz,  -hx, y, hz,
+    0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,
+    0, 0,  t, 0,  t, t,  0, t,
+  ]);
+  const indices = new Uint16Array([0, 2, 1, 0, 3, 2]);
+  const bytes = new Uint8Array(floats.byteLength + indices.byteLength);
+  bytes.set(new Uint8Array(floats.buffer), 0);
+  bytes.set(new Uint8Array(indices.buffer), floats.byteLength);
+  const gltf = {
+    asset: { version: '2.0', generator: 'filament-havok-marbles-ground' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'ground', mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: 3, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 0.9 }, doubleSided: true }],
+    textures: [{ sampler: 0, source: 0 }],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+    images: [{ uri: GRASS_URL }],
+    accessors: [
+      { bufferView: 0, byteOffset: 0, componentType: 5126, count: 4, type: 'VEC3', min: [-hx, y, -hz], max: [hx, y, hz] },
+      { bufferView: 0, byteOffset: 48, componentType: 5126, count: 4, type: 'VEC3' },
+      { bufferView: 1, componentType: 5126, count: 4, type: 'VEC2' },
+      { bufferView: 2, componentType: 5123, count: 6, type: 'SCALAR' },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 96, byteStride: 12, target: 34962 },
+      { buffer: 0, byteOffset: 96, byteLength: 32, target: 34962 },
+      { buffer: 0, byteOffset: 128, byteLength: 12, target: 34963 },
+    ],
+    buffers: [{ byteLength: bytes.byteLength, uri: 'data:application/octet-stream;base64,' + btoa(String.fromCharCode(...bytes)) }],
+  };
+  const loader = engine.createAssetLoader();
+  const a = loader.createAsset(new TextEncoder().encode(JSON.stringify(gltf)));
+  await new Promise((resolve) => {
+    a.loadResources(() => {
+      loader.delete();
+      let e = a.popRenderable();
+      while (e.getId() !== 0) { scene.addEntity(e); e = a.popRenderable(); }
+      resolve();
+    }, () => {}, '');
+  });
 }
 
 async function loadWireframeAsset() {
@@ -462,12 +508,14 @@ async function main() {
     }
   }
 
+  await loadGroundAsset();
   await loadWireframeAsset();
 
-  const camTarget = [0, 3, 0];
-  let camTheta  = 0.4;   // azimuth (rad)
-  let camPhi    = 0.46;   // elevation (rad)
-  let camRadius = 29.1;
+  // Reference view: 30 units from the origin, 60 deg from the vertical, looking down -x.
+  const camTarget = [0, 0, 0];
+  let camTheta  = Math.PI / 2;   // azimuth (rad)
+  let camPhi    = Math.PI / 6;   // elevation (rad)
+  let camRadius = 30;
 
   let aspect = 1;
   function resize() {
@@ -477,7 +525,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 2000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 2000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

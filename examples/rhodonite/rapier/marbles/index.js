@@ -36,10 +36,13 @@ canvas.height = window.innerHeight;
   
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
+  // Reference view: 30 units from the origin, 60 deg from the vertical, looking down -x.
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([25.98, 15, 0]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 6, Math.PI / 2, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000.0;
-  cameraComponent.setFovyAndChangeFocalLength(75.0);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = canvas.width / canvas.height;
 
   // Create ground with physics
@@ -174,13 +177,6 @@ canvas.height = window.innerHeight;
   
   console.log(`Created ${sphereEntities.length} physics spheres and removed ${entitiesToRemove.length} original entities`);
   
-  // Camera Controller
-  const mainCameraControllerComponent = cameraEntity.getCameraController();
-  const controller = mainCameraControllerComponent.controller;
-  const entities = mainRenderPass.entities;
-  controller.setTargets(entities);
-  controller.dolly = 0.7;
-
   await forwardRenderPipeline.setExpressions([envExpression, assets.mainExpression]);
 
   // IBL Textures

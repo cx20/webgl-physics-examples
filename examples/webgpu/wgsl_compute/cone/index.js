@@ -247,14 +247,10 @@ function createStaticItems() {
 }
 
 function writeCamera(timeMs) {
-    const t = timeMs * 0.0002;
-    const eye = [
-        Math.sin(t) * 24,
-        12,
-        Math.cos(t) * 24,
-    ];
-    mat4Perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
-    mat4LookAt(viewMatrix, eye, [0, 3, 0], [0, 1, 0]);
+    // Reference view direction (eye (18, 20, 30) -> origin, 60 degree FOV) at this cell's half-size scene.
+    const eye = [9, GROUND_Y + 10, 15];
+    mat4Perspective(projectionMatrix, Math.PI / 3, canvas.width / canvas.height, 0.1, 150);
+    mat4LookAt(viewMatrix, eye, [0, GROUND_Y, 0], [0, 1, 0]);
     mat4Multiply(viewProjectionMatrix, projectionMatrix, viewMatrix);
     device.queue.writeBuffer(cameraBuffer, 0, viewProjectionMatrix);
 }
@@ -305,7 +301,7 @@ function frame(timeMs) {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1.0 },
+            clearValue: { r: 0.24, g: 0.25, b: 0.28, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store',
         }],

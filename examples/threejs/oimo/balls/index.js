@@ -40,8 +40,8 @@ let showWireframe = true;
 
 function init() {
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 300);
-    camera.position.set(10, 10, 16);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 300);
+    camera.position.set(0, 2, 30);
 
     scene = new THREE.Scene();
 
@@ -50,7 +50,7 @@ function init() {
 
     scene.add(new THREE.AmbientLight(0x3D4143));
 
-    light = new THREE.DirectionalLight(0xffffff, 1);
+    light = new THREE.DirectionalLight(0xffffff, 3);
     light.position.set(30, 100, 50);
     light.target.position.set(0, 0, 0);
     light.castShadow = true;
@@ -70,25 +70,28 @@ function init() {
             name: 'sph' + i
         });
     }
+    const grassTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTexture.colorSpace = THREE.SRGBColorSpace;
+    grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+    grassTexture.repeat.set(2, 2);
     matGround = new THREE.MeshLambertMaterial({
-        color: 0x3D4143,
-        transparent: false
+        map: grassTexture
     });
-    matGroundTrans = new THREE.MeshLambertMaterial({
-        color: 0x3D4143,
+    matGroundTrans = new THREE.MeshBasicMaterial({
+        color: 0x808080,
         transparent: true,
-        opacity: 0.6
+        opacity: 0.5
     });
 
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x33334b);
     renderer.shadowMap.enabled = true;
 
     container = document.getElementById("container");
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
 
     initOimoPhysics();
 
@@ -122,24 +125,24 @@ function addStaticBox(size, position, rotation, spec) {
 }
 
 function initOimoPhysics() {
-    let max = 200;
+    let max = 150;
     let groundBody = world.add({
         type: "box",
-        size: [20, 2, 20],
-        pos: [0, -2, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -1.5, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
         friction: 0.6,
         restitution: 0.5,
     });
-    addStaticBox([20, 2, 20], [0, -2, 0], [0, 0, 0]);
+    addStaticBox([40, 0.4, 40], [0, -1.5, 0], [0, 0, 0]);
 
     let boxDataSet = [
-        { size:[5, 5,  0.5], pos:[ 0, 1.5,-2.5], rot:[0,0,0] },
-        { size:[5, 5,  0.5], pos:[ 0, 1.5, 2.5], rot:[0,0,0] },
-        { size:[ 0.5, 5, 5], pos:[-2.5, 1.5, 0], rot:[0,0,0] },
-        { size:[ 0.5, 5, 5], pos:[ 2.5, 1.5, 0], rot:[0,0,0] } 
+        { size:[5, 5,  0.5], pos:[ 0, 1,-2.5], rot:[0,0,0] },
+        { size:[5, 5,  0.5], pos:[ 0, 1, 2.5], rot:[0,0,0] },
+        { size:[ 0.5, 5, 5], pos:[-2.5, 1, 0], rot:[0,0,0] },
+        { size:[ 0.5, 5, 5], pos:[ 2.5, 1, 0], rot:[0,0,0] } 
     ];
 
     let surfaces = [];
@@ -164,16 +167,13 @@ function initOimoPhysics() {
     let i = max;
 
     while (i--) {
-        let x = -5 + Math.random() * 10;
-        let y = 6 + Math.random() * 13;
-        let z = -5 + Math.random() * 10;
-        let w = 2 + Math.random() * 1;
-        let h = 1 + Math.random() * 1;
-        let d = 1 + Math.random() * 1;
+        let x = -2.5 + Math.random() * 5;
+        let y = 5 + Math.random() * 10 + i * 0.02;
+        let z = -2.5 + Math.random() * 5;
 
         let pos = Math.floor(Math.random() * dataSet.length);
         let scale = dataSet[pos].scale;
-        w *= scale * 0.5;
+        let w = 1.5 * scale; // diameter
 
         let ballBody = world.add({
             type: "sphere",
@@ -228,9 +228,9 @@ function updateOimoPhysics() {
         }
 
         if (mesh.position.y < -10) {
-            let x = -5 + Math.random() * 10;
-            let y = 10 + Math.random() * 8;
-            let z = -5 + Math.random() * 10;
+            let x = -2.5 + Math.random() * 5;
+            let y = 10 + Math.random() * 10;
+            let z = -2.5 + Math.random() * 5;
             body.resetPosition(x, y, z);
         }
     }

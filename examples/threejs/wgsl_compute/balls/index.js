@@ -62,8 +62,8 @@ async function loadTextures() {
 
 async function initScene() {
     scene  = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
-    camera.position.set(0, 12, 24);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 150);
+    camera.position.set(0, 2.3, 30);
 
     const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(0.5, 0.9, 0.35).normalize();
@@ -277,14 +277,12 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
-    renderer.setClearColor(0xF7F7FA);
+    renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 4, 0);
-    controls.autoRotate      = true;
-    controls.autoRotateSpeed = 0.5;
+    controls.target.set(0, 0.3, 0);
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;

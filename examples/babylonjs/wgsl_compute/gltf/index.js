@@ -10,7 +10,7 @@
 const BASE_URL = 'https://cx20.github.io/gltf-test';
 const DUCK_DIR = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/';
 const DUCK_FILE = 'Duck.gltf';
-const FALL_SCALE = 5.0;
+const FALL_SCALE = 1.0;
 const GROUND_Y = 0.0;
 const SUBSTEPS = 6;
 
@@ -36,23 +36,21 @@ const waitForReady = (t) => new Promise((resolve) => {
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
     const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 50, Math.PI / 180 * 64, 22,
-        BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 4, 0));
+        -Math.PI / 2, Math.PI / 3, 18,
+        new BABYLON.Vector3(0, 5, 0), scene);
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 300;
 
     const cubeTexture = new BABYLON.CubeTexture(
         BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
     scene.environmentTexture = cubeTexture;
     const hemi = new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
     hemi.intensity = 0.9;
 
     await waitForReady(cubeTexture);
 
-    const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 24, height: 24 }, scene);
+    const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 20, height: 20 }, scene);
     ground.position.y = GROUND_Y;
     const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
     groundMat.metallic = 0;
@@ -87,7 +85,7 @@ const createScene = async function () {
     obbWire.material = wireMat('obbWireMat', new BABYLON.Color3(1, 1, 0.1));
     obbWire.parent = physicsNode;
     obbWire.isPickable = false;
-    const groundWire = BABYLON.MeshBuilder.CreateBox('groundWire', { width: 24, height: 1, depth: 24 }, scene);
+    const groundWire = BABYLON.MeshBuilder.CreateBox('groundWire', { width: 20, height: 1, depth: 20 }, scene);
     groundWire.position.set(0, GROUND_Y - 0.5, 0);
     groundWire.material = wireMat('groundWireMat', new BABYLON.Color3(0.1, 1, 0.35));
     groundWire.isPickable = false;
@@ -98,10 +96,10 @@ const createScene = async function () {
     const device = engine._device;
 
     const initialPhysics = new Float32Array([
-        0, 12, 0, 0,
+        0, 10, 0, 0,
         0, 0, 0, 0,
-        0.15, 0.25, 0, 0.955,
-        0.45, 0.7, 0.25, 0,
+        0.0695, -0.0061, 0.0869, 0.9938,
+        0, 0, 4.5, 0,
     ]);
     // normalise initial quaternion
     {
@@ -222,10 +220,10 @@ fn main() {
     }
 
     if (pos.y < -24.0) {
-        pos = vec3<f32>(0.0, 12.0, 0.0);
+        pos = vec3<f32>(0.0, 10.0, 0.0);
         vel = vec3<f32>(0.0, 0.0, 0.0);
-        rot = normalize(vec4<f32>(0.15, 0.25, 0.0, 0.955));
-        angVel = vec3<f32>(0.45, 0.7, 0.25);
+        rot = normalize(vec4<f32>(0.0695, -0.0061, 0.0869, 0.9938));
+        angVel = vec3<f32>(0.0, 0.0, 4.5);
     }
 
     state.position = vec4<f32>(pos, 0.0);

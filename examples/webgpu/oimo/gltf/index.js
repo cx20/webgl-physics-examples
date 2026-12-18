@@ -2,7 +2,7 @@ const { mat4, vec3, quat } = glMatrix;
 let showWireframe = true;
 
 const DUCK_GLTF_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
-const FALL_SCALE = 5.0;
+const FALL_SCALE = 1.0; // the reference drops the model at its original scale
 const SHOW_DEBUG_BBOX = true;
 
 let canvas;
@@ -563,8 +563,8 @@ function initPhysics(collisionSize) {
 
     world.add({
         type: 'box',
-        size: [800, 8, 800],
-        pos: [0, -5, 0],
+        size: [20, 0.2, 20],
+        pos: [0, -0.1, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -575,7 +575,7 @@ function initPhysics(collisionSize) {
     duckBody = world.add({
         type: 'box',
         size: collisionSize,
-        pos: [0, 20, 0],
+        pos: [0, 10, 0],
         rot: [8, 0, 10],
         move: true,
         density: 1,
@@ -583,7 +583,7 @@ function initPhysics(collisionSize) {
         restitution: 0.2
     });
 
-    duckBody.angularVelocity.set(0, 0, 3.5);
+    duckBody.angularVelocity.set(0, 0, 4.5);
 }
 
 function updateDuckWorldMatrix() {
@@ -657,17 +657,17 @@ function render(timeMs) {
     world.step();
     updateDuckWorldMatrix();
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 80, 20, Math.cos(t * 0.2) * 80);
+    // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+    const eye = vec3.fromValues(0, 14, 15.59);
     mat4.lookAt(view, eye, cameraCenter, [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 2000);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 2000);
     mat4.multiply(viewProj, projection, view);
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store'
         }],
@@ -682,9 +682,8 @@ function render(timeMs) {
     pass.setPipeline(trianglePipeline);
 
     const groundModel = mat4.create();
-    mat4.translate(groundModel, groundModel, [0, -1, 0]);
-    mat4.scale(groundModel, groundModel, [400, 1, 400]);
-    writeTriangleUniforms(groundRenderItem.uniformBuffer, groundModel, [0.65, 0.72, 0.65, 1.0]);
+    mat4.scale(groundModel, groundModel, [20, 1, 20]);
+    writeTriangleUniforms(groundRenderItem.uniformBuffer, groundModel, [0.7, 0.7, 0.7, 1.0]);
     drawTriangleMesh(pass, groundMesh, groundRenderItem.bindGroup);
 
     drawDuckNodes(pass);

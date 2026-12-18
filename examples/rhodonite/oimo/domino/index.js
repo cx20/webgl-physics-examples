@@ -169,8 +169,8 @@ const load = async function() {
         matByKey[key] = mat;
     }
     const ballMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-    ballMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([1, 0, 0, 1]));
-    ballMat.setTextureParameter('diffuseColorTexture', texture, sampler);
+    const footballTexture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/football.png');
+    ballMat.setTextureParameter('baseColorTexture', footballTexture, sampler);
 
     // Shared wireframe mesh for dynamic box colliders (unit cube, scaled per entity)
     const cubeWireHelper = Rn.MeshHelper.createCube(engine, {
@@ -183,7 +183,21 @@ const load = async function() {
         cubeWireMesh._calcBaryCentricCoord();
     } catch (e) { console.warn('[Domino] baryCentric failed:', e); }
 
-    populate(matByKey, ballMat, cubeWireMesh);
+    // Shared wireframe mesh for the football pushers (unit sphere, scaled per entity)
+    const ballWireHelper = Rn.MeshHelper.createSphere(engine, {
+        radius: 1,
+        widthSegments: 12,
+        heightSegments: 8,
+        material: makeDebugMaterial(DEBUG_COLOR_DYNAMIC),
+    });
+    try { ballWireHelper.getSceneGraph().isVisible = false; } catch (e) {}
+    const ballWireMesh = ballWireHelper.getMesh().mesh;
+    try {
+        for (const prim of ballWireMesh.primitives) prim.convertToUnindexedGeometry();
+        ballWireMesh._calcBaryCentricCoord();
+    } catch (e) { console.warn('[Domino] baryCentric failed:', e); }
+
+    populate(matByKey, ballMat, cubeWireMesh, ballWireMesh);
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
@@ -248,7 +262,7 @@ const load = async function() {
 
 }
 
-function populate(matByKey, ballMat, cubeWireMesh) {
+function populate(matByKey, ballMat, cubeWireMesh, ballWireMesh) {
     const w = DOT_SIZE * 0.2;
     const h = DOT_SIZE * 1.5;
     const d = DOT_SIZE;
@@ -291,26 +305,27 @@ function populate(matByKey, ballMat, cubeWireMesh) {
     }
 
     for (let i = 0; i < 16; i++) {
-        const bw = DOT_SIZE;
-        const bh = DOT_SIZE;
-        const bd = DOT_SIZE;
+        const ballRadius = DOT_SIZE * PHYSICS_SCALE / 2;
         const x = 0;
         const y = 2;
         const z = i;
 
-        const entity = Rn.MeshHelper.createCube(engine, {
+        // Football pusher, as in the reference.
+        const entity = Rn.MeshHelper.createSphere(engine, {
+            radius: ballRadius,
+            widthSegments: 20,
+            heightSegments: 10,
             material: ballMat
         });
         entity.tryToSetTag({
             tag: "type",
-            value: "cube"
+            value: "sphere"
         });
         entity.position = Rn.Vector3.fromCopyArray([(-8.4 + x) * DOT_SIZE * PHYSICS_SCALE, y * DOT_SIZE * PHYSICS_SCALE, (-8 + z) * DOT_SIZE * 1.2 * PHYSICS_SCALE]);
-        entity.scale = Rn.Vector3.fromCopyArray([bw * PHYSICS_SCALE, bh * PHYSICS_SCALE, bd * PHYSICS_SCALE]);
         entities.push(entity);
         dynamicBodies.push(world.add({
-          type: 'box',
-          size: [bw * PHYSICS_SCALE, bh * PHYSICS_SCALE, bd * PHYSICS_SCALE],
+          type: 'sphere',
+          size: [ballRadius],
           pos: [(-8.4 + x) * DOT_SIZE * PHYSICS_SCALE, y * DOT_SIZE * PHYSICS_SCALE, (-8 + z) * DOT_SIZE * 1.2 * PHYSICS_SCALE],
           move: true,
           density: 1,
@@ -319,8 +334,8 @@ function populate(matByKey, ballMat, cubeWireMesh) {
         }));
 
         const debugEntity = Rn.createMeshEntity(engine);
-        debugEntity.getMesh().setMesh(cubeWireMesh);
-        debugEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([bw * PHYSICS_SCALE, bh * PHYSICS_SCALE, bd * PHYSICS_SCALE]);
+        debugEntity.getMesh().setMesh(ballWireMesh);
+        debugEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([ballRadius, ballRadius, ballRadius]);
         const p0 = entity.getTransform().localPosition;
         debugEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([p0.x, p0.y, p0.z]);
         debugEntities.push(debugEntity);

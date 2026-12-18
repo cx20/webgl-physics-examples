@@ -2,7 +2,7 @@ import Module from 'https://esm.run/manifold-3d';
 
 const { mat4, vec3, quat } = glMatrix;
 
-const BALL_COUNT = 140;
+const BALL_COUNT = 150;
 const BASKET_HALF = 2.5;
 const WALL_RENDER_Y_OFFSET = 0.03;
 const TEXTURE_FILES = [
@@ -21,8 +21,10 @@ let attribs;
 let uniforms;
 let sphereMesh;
 let cubeMesh;
+let groundMesh;
 let textures = [];
 let whiteTexture;
+let grassTexture;
 
 let world;
 let balls = [];
@@ -273,12 +275,12 @@ function initPhysics() {
         gravity: [0, -9.81, 0]
     });
 
-    ground = { size: [20, 2, 20], pos: [0, -2, 0] };
+    ground = { size: [40, 0.4, 40], pos: [0, -1.5, 0] };
     basketWalls = [
-        { size: [4.8, 5, 0.4], pos: [0, 1.5, -2.5] },
-        { size: [4.8, 5, 0.4], pos: [0, 1.5, 2.5] },
-        { size: [0.4, 5, 4.8], pos: [-2.5, 1.5, 0] },
-        { size: [0.4, 5, 4.8], pos: [2.5, 1.5, 0] }
+        { size: [5, 5, 0.5], pos: [0, 1, -2.5] },
+        { size: [5, 5, 0.5], pos: [0, 1, 2.5] },
+        { size: [0.5, 5, 5], pos: [-2.5, 1, 0] },
+        { size: [0.5, 5, 5], pos: [2.5, 1, 0] }
     ];
 
     world.add({
@@ -308,14 +310,14 @@ function initPhysics() {
     balls = [];
     for (let i = 0; i < BALL_COUNT; i++) {
         const textureIndex = Math.floor(Math.random() * BALL_SIZE_SCALES.length);
-        const radius = (0.5 + Math.random() * 0.25) * BALL_SIZE_SCALES[textureIndex];
+        const radius = 0.75 * BALL_SIZE_SCALES[textureIndex];
         const body = world.add({
             type: 'sphere',
             size: [radius],
             pos: [
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4),
-                6 + Math.random() * 13,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4)
+                (Math.random() - 0.5) * (BASKET_HALF * 2),
+                5 + Math.random() * 10 + i * 0.02,
+                (Math.random() - 0.5) * (BASKET_HALF * 2)
             ],
             rot: [0, 0, 0],
             move: true,
@@ -345,22 +347,21 @@ function render(timeMs) {
 
     for (const item of balls) {
         const p = item.body.getPosition();
-        if (p.y < -20) {
+        if (p.y < -10) {
             item.body.resetPosition(
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4),
-                10 + Math.random() * 8,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.4)
+                (Math.random() - 0.5) * (BASKET_HALF * 2),
+                10 + Math.random() * 10,
+                (Math.random() - 0.5) * (BASKET_HALF * 2)
             );
         }
     }
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 12, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 4, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    const eye = vec3.fromValues(0, 2, 30);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 150);
     mat4.multiply(viewProj, projection, view);
 
-    gl.clearColor(0.97, 0.97, 0.98, 1.0);
+    gl.clearColor(0.2, 0.2, 0.3, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(program);
@@ -369,7 +370,7 @@ function render(timeMs) {
     gl.uniform1f(uniforms.alpha, 1.0);
 
     mat4.fromRotationTranslationScale(model, quat.create(), ground.pos, ground.size);
-    drawMesh(cubeMesh, whiteTexture, [0.22, 0.22, 0.24], model);
+    drawMesh(groundMesh, grassTexture, [1, 1, 1], model);
 
     for (const item of balls) {
         const p = item.body.getPosition();
@@ -384,12 +385,12 @@ function render(timeMs) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    gl.uniform1f(uniforms.alpha, 0.28);
+    gl.uniform1f(uniforms.alpha, 0.5);
 
     for (const wall of basketWalls) {
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, quat.create(), wallPos, wall.size);
-        drawMesh(cubeMesh, whiteTexture, [0.25, 0.28, 0.3], model);
+        drawMesh(cubeMesh, whiteTexture, [0.5, 0.5, 0.5], model);
     }
 
     gl.depthMask(true);
@@ -480,13 +481,18 @@ window.addEventListener('keydown', event => {
 
     const cube = Manifold.cube([1, 1, 1], true);
     const cubeData = manifoldToArrays(cube, boxUV, { smoothSphere: false, fixSeam: false });
+    // The ground maps its top face to the grass texture (repeated 2 x 2); boxUV picks the x face
+    // for every corner of a cube, which smears the texture into stripes on the top.
+    const groundData = manifoldToArrays(cube, (x, y, z) => [(x + 0.5) * 2, (z + 0.5) * 2], { smoothSphere: false, fixSeam: false });
     cube.delete();
 
     sphereMesh = createMeshBuffers(sphereData);
     cubeMesh = createMeshBuffers(cubeData);
+    groundMesh = createMeshBuffers(groundData);
 
     textures = await Promise.all(TEXTURE_FILES.map(loadTexture));
     whiteTexture = createSolidTexture(255, 255, 255, 255);
+    grassTexture = await loadTexture('../../../../assets/textures/grass.jpg');
 
     initPhysics();
 

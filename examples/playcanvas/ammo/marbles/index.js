@@ -3,11 +3,7 @@ import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { loadWasmModuleAsync } from "https://rawcdn.githack.com/playcanvas/engine/f8e929634cf7b057f7c80ac206a4f3d2d11843dc/examples/src/wasm-loader.js";
 
 const BASE_URL = "https://cx20.github.io/gltf-test";
-const MARBLE_COUNT = 220;
-const BOX_HALF = 5;
-const SPAWN_MARGIN = 0.7;
-const MARBLE_RADIUS = 0.5;
-const MARBLE_VISUAL_SCALE = 0.42;
+const MARBLE_RADIUS = 1.0;
 const HDR_URL = "https://cx20.github.io/gltf-test/textures/hdr/papermill_playcanvas_texture-tool.hdr";
 
 const _DBG_COLOR_DYNAMIC = new pc.Color(0, 1, 0, 1);
@@ -116,13 +112,14 @@ function init() {
         clearColor: new pc.Color(0.17, 0.18, 0.22),
         nearClip: 0.01,
         farClip: 1000,
-        fov: 60
+        fov: 45.84
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 2, 0), new pc.Vec3(0, 9, 18));
+    // Reference view: 30 units from the origin, 60 deg from the vertical.
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(25.98, 15, 0));
 
     function createMaterial(color, opacity = 1.0) {
         const material = new pc.StandardMaterial();
@@ -133,57 +130,34 @@ function init() {
         return material;
     }
 
-    const floorMat = createMaterial(new pc.Color(0.55, 0.58, 0.65));
-    const wallMat = createMaterial(new pc.Color(1, 1, 1), 0.25);
+    const floorMat = new pc.StandardMaterial();
+    app.assets.loadFromUrl('../../../../assets/textures/grass.jpg', 'texture', (err, asset) => {
+        if (err) { console.error(err); return; }
+        asset.resource.addressU = asset.resource.addressV = pc.ADDRESS_REPEAT;
+        floorMat.diffuseMap = asset.resource;
+        floorMat.diffuseMapTiling = new pc.Vec2(2, 2);
+        floorMat.update();
+    });
+    floorMat.update();
 
     const floor = new pc.Entity("floor");
-    floor.setLocalPosition(0, -2, 0);
-    floor.addComponent("collision", { type: "box", halfExtents: [20, 2, 20] });
-    floor.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.2 });
+    floor.setLocalPosition(0, -1.5, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [20, 0.2, 20] });
+    floor.addComponent("rigidbody", { type: "static", friction: 0.2, restitution: 0.3 });
     const floorModel = new pc.Entity("floorModel");
-    floorModel.setLocalScale(40, 4, 40);
+    floorModel.setLocalScale(40, 0.4, 40);
     floorModel.addComponent("model", { type: "box", material: floorMat, castShadows: false });
     floor.addChild(floorModel);
     app.root.addChild(floor);
 
-    const wallData = [
-        { size: [10, 10, 1], pos: [0, 5, -5] },
-        { size: [10, 10, 1], pos: [0, 5, 5] },
-        { size: [1, 10, 10], pos: [-5, 5, 0] },
-        { size: [1, 10, 10], pos: [5, 5, 0] }
-    ];
-
     const staticDebugEntities = [floor];
-    for (const wall of wallData) {
-        const box = new pc.Entity("box");
-        box.setLocalPosition(wall.pos[0], wall.pos[1], wall.pos[2]);
-        box.addComponent("collision", {
-            type: "box",
-            halfExtents: [wall.size[0] / 2, wall.size[1] / 2, wall.size[2] / 2]
-        });
-        box.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.2 });
-
-        const boxModel = new pc.Entity("boxModel");
-        boxModel.setLocalScale(wall.size[0], wall.size[1], wall.size[2]);
-        boxModel.addComponent("model", { type: "box", material: wallMat, castShadows: false });
-
-        box.addChild(boxModel);
-        app.root.addChild(box);
-        staticDebugEntities.push(box);
-    }
 
     function randomRange(min, max) {
         return Math.random() * (max - min) + min;
     }
 
     function randomSpawn() {
-        const min = -BOX_HALF + SPAWN_MARGIN;
-        const max = BOX_HALF - SPAWN_MARGIN;
-        return new pc.Vec3(
-            randomRange(min, max),
-            randomRange(2.0, 10.0),
-            randomRange(min, max)
-        );
+        return new pc.Vec3(randomRange(-5, 5), randomRange(20, 40), randomRange(-5, 5));
     }
 
     function resetBody(entity) {
@@ -249,14 +223,16 @@ function init() {
             return;
         }
 
-        for (let i = 0; i < MARBLE_COUNT; i++) {
-            const source = sphereTemplates[i % sphereTemplates.length];
+        for (let i = 0; i < sphereTemplates.length; i++) {
+            const source = sphereTemplates[i];
+            // Start on the model's grid, jittered in x/z like the reference.
+            const grid = source.getPosition().clone();
             const body = new pc.Entity("marbleBody" + i);
             body.addComponent("collision", { type: "sphere", radius: MARBLE_RADIUS });
             body.addComponent("rigidbody", {
                 type: "dynamic",
                 mass: 1,
-                friction: 0.2,
+                friction: 0.1,
                 restitution: 0.3
             });
 
@@ -264,12 +240,12 @@ function init() {
             visual.enabled = true;
             visual.setLocalPosition(0, 0, 0);
             visual.setLocalEulerAngles(0, 0, 0);
-            visual.setLocalScale(MARBLE_VISUAL_SCALE, MARBLE_VISUAL_SCALE, MARBLE_VISUAL_SCALE);
             enableShadows(visual);
 
             body.addChild(visual);
             app.root.addChild(body);
-            resetBody(body);
+            body.setLocalPosition(grid.x + Math.random(), grid.y, grid.z + Math.random());
+            body.rigidbody.syncEntityToBody();
             marbles.push(body);
         }
     });

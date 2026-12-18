@@ -3,8 +3,8 @@ import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import HavokPhysics from '@babylonjs/havok';
 
 // PlayCanvas (rendering) + Havok low-level API (physics).
-// glTF marbles pour into an open box. Each marble collides as a sphere; the visual
-// is a clone of a sphere node taken from the IridescenceMetallicSpheres glTF.
+// The spheres of the IridescenceMetallicSpheres glTF start on the model's own 7 x 7 x 7 grid and
+// fall onto a grass ground; each one collides as a sphere.
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
@@ -12,11 +12,7 @@ const BASE_URL = 'https://cx20.github.io/gltf-test';
 const HDR_URL = 'https://cx20.github.io/gltf-test/textures/hdr/papermill_playcanvas_texture-tool.hdr';
 const MODEL_URL = BASE_URL + '/tutorialModels/IridescenceMetallicSpheres/glTF/IridescenceMetallicSpheres.gltf';
 
-const MARBLE_COUNT = 220;
-const BOX_HALF = 5;
-const SPAWN_MARGIN = 0.7;
-const MARBLE_RADIUS = 0.5;
-const MARBLE_VISUAL_SCALE = 0.42;
+const MARBLE_RADIUS = 1.0;
 
 const _DBG_COLOR_DYNAMIC = new pc.Color(0, 1, 0, 1);
 const _DBG_COLOR_STATIC  = new pc.Color(1, 1, 0, 1);
@@ -68,8 +64,7 @@ function createStaticBox(x, y, z, hw, hh, hd) {
 function randomRange(min, max) { return Math.random() * (max - min) + min; }
 
 function randomSpawn() {
-    const min = -BOX_HALF + SPAWN_MARGIN, max = BOX_HALF - SPAWN_MARGIN;
-    return [randomRange(min, max), randomRange(2, 10), randomRange(min, max)];
+    return [randomRange(-5, 5), randomRange(20, 40), randomRange(-5, 5)];
 }
 
 function randomQuaternion() {
@@ -95,38 +90,23 @@ function initPhysics() {
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
     const floorMat = new pc.StandardMaterial();
-    floorMat.diffuse = new pc.Color(0.55, 0.58, 0.65);
+    app.assets.loadFromUrl('../../../../assets/textures/grass.jpg', 'texture', (err, asset) => {
+        if (err) { console.error(err); return; }
+        asset.resource.addressU = asset.resource.addressV = pc.ADDRESS_REPEAT;
+        floorMat.diffuseMap = asset.resource;
+        floorMat.diffuseMapTiling = new pc.Vec2(2, 2);
+        floorMat.update();
+    });
     floorMat.update();
 
-    const wallMat = new pc.StandardMaterial();
-    wallMat.diffuse = new pc.Color(1, 1, 1);
-    wallMat.opacity = 0.25;
-    wallMat.blendType = pc.BLEND_NORMAL;
-    wallMat.update();
-
     // Floor (static)
-    createStaticBox(0, -2, 0, 20, 2, 20);
+    createStaticBox(0, -1.5, 0, 20, 0.2, 20);
     const floor = new pc.Entity();
     floor.addComponent('model', { type: 'box', material: floorMat, castShadows: false });
-    floor.setLocalScale(40, 4, 40);
-    floor.setPosition(0, -2, 0);
+    floor.setLocalScale(40, 0.4, 40);
+    floor.setPosition(0, -1.5, 0);
     app.root.addChild(floor);
 
-    // Walls (static) — open box pen on top of the floor.
-    const wallData = [
-        { size: [10, 10, 1], pos: [0, 5, -5] },
-        { size: [10, 10, 1], pos: [0, 5,  5] },
-        { size: [1, 10, 10], pos: [-5, 5, 0] },
-        { size: [1, 10, 10], pos: [5, 5,  0] }
-    ];
-    for (const w of wallData) {
-        createStaticBox(w.pos[0], w.pos[1], w.pos[2], w.size[0] / 2, w.size[1] / 2, w.size[2] / 2);
-        const wall = new pc.Entity();
-        wall.addComponent('model', { type: 'box', material: wallMat, castShadows: false });
-        wall.setLocalScale(w.size[0], w.size[1], w.size[2]);
-        wall.setPosition(w.pos[0], w.pos[1], w.pos[2]);
-        app.root.addChild(wall);
-    }
 
     // Shared sphere collider.
     const sphereShapeId = HK.HP_Shape_CreateSphere([0, 0, 0], MARBLE_RADIUS)[1];
@@ -147,21 +127,22 @@ function initPhysics() {
         collectSphereEntities(sourceRoot, templates);
         if (templates.length === 0) { console.warn('No sphere nodes found in glTF.'); return; }
 
-        for (let i = 0; i < MARBLE_COUNT; i++) {
-            const spawn = randomSpawn();
+        for (let i = 0; i < templates.length; i++) {
+            // Start on the model's grid, jittered in x/z like the reference.
+            const grid = templates[i].getPosition();
+            const spawn = [grid.x + Math.random(), grid.y, grid.z + Math.random()];
 
             const bodyId = HK.HP_Body_Create()[1];
             HK.HP_Body_SetShape(bodyId, sphereShapeId);
             HK.HP_Body_SetMotionType(bodyId, HK.MotionType.DYNAMIC);
             HK.HP_Body_SetMassProperties(bodyId, sphereMass);
             HK.HP_Body_SetPosition(bodyId, spawn);
-            HK.HP_Body_SetOrientation(bodyId, randomQuaternion());
+            HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
             HK.HP_World_AddBody(worldId, bodyId, false);
 
-            const visual = templates[i % templates.length].clone();
+            const visual = templates[i].clone();
             visual.enabled = true;
             visual.setLocalPosition(0, 0, 0);
-            visual.setLocalScale(MARBLE_VISUAL_SCALE, MARBLE_VISUAL_SCALE, MARBLE_VISUAL_SCALE);
             enableShadows(visual);
 
             const container = new pc.Entity('marble' + i);
@@ -220,12 +201,13 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.17, 0.18, 0.22), nearClip: 0.01, farClip: 1000, fov: 60 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.17, 0.18, 0.22), nearClip: 0.01, farClip: 1000, fov: 45.84 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 2, 0), new pc.Vec3(0, 9, 18));
+    // Reference view: 30 units from the origin, 60 deg from the vertical.
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(25.98, 15, 0));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

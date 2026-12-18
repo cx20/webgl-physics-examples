@@ -33,6 +33,7 @@ async function init() {
     camera.position.set(18, 20, 30);
 
     scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x3d4047);
     scene.add(new THREE.AmbientLight(0x3D4143));
 
     light = new THREE.DirectionalLight(0xffffff, 1);
@@ -60,7 +61,6 @@ async function init() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.autoRotate = true;
 
     // Rapier physics world
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -95,9 +95,9 @@ async function init() {
 
     // Cones
     for (let i = 0; i < CONE_COUNT; i++) {
-        const x = -5 + Math.random() * 10;
+        const x = -3.5 + Math.random() * 7;
         const y = 20 + Math.random() * 10;
-        const z = -5 + Math.random() * 10;
+        const z = -3.5 + Math.random() * 7;
 
         const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z);
         const body = world.createRigidBody(bodyDesc);
@@ -135,9 +135,9 @@ function updatePhysics() {
         mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
         if (mesh.position.y < -10) {
-            const x = -5 + Math.random() * 10;
+            const x = -3.5 + Math.random() * 7;
             const y = 20 + Math.random() * 10;
-            const z = -5 + Math.random() * 10;
+            const z = -3.5 + Math.random() * 7;
             body.setTranslation({ x, y, z }, true);
             body.setLinvel({ x: 0, y: 0, z: 0 }, true);
             body.setAngvel({ x: 0, y: 0, z: 0 }, true);

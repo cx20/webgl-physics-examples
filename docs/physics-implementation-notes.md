@@ -749,6 +749,35 @@ values are from *Falling Shogi*; the principle is general.)
 - [ ] **Camera.** Same eye/target/FOV (e.g. eye `(0,0,40)`, target origin, 45° vertical FOV) and
       **no auto‑rotation** — comparisons need a fixed, identical viewpoint.
 
+### 6.1 Reference values per scene
+
+The reference cell is `babylonjs/havok/<scene>`. Babylon.js is left‑handed, so a reference eye
+with a negative `z` becomes `+z` in the right‑handed renderers; the vertical FOV is Babylon's
+default `0.8` rad (45.84°).
+
+| Scene | Bodies | Ground | Start / recycle | Camera (right‑handed eye → target) |
+|-------|--------|--------|-----------------|------------------------------------|
+| `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` | `40 × 0.4 × 40` grass at `y = -1.5`, four `5 × 5 × 0.5` transparent boards | `x,z ∈ ±2.5`, `y ∈ 5..15`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin |
+| `cone` | 200 cones, base radius 1, tip radius 0.1, height 4 | `40 × 4 × 40` dark slab at `y = -2`, four `10 × 10 × 1` semi‑transparent walls at `±5` (`y = 5`) | `x,z ∈ ±3.5`, `y ∈ 20..30`; below `-10` → the same region | `(18, 20, 30)` → origin, FOV 60°, background `#3d4047` |
+| `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1) | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
+| `coins` | one coin per Duck triangle (≈ 4212) | `20 × 20` at `y = -10` | model positions `× 0.1` | `(20.17, -2.19, 11.64)` → `(0, -8, 0)` |
+| `gltf` | unscaled Duck, box collider `1.5 × 1.5 × 1.0` | `20 × 20` light grey, top at `y = 0` | `y = 10`, tilt quaternion `(0.0695, -0.0061, 0.0869, 0.9938)`, angular velocity `(0, 0, 4.5)` | `(0, 14, 15.59)` → `(0, 5, 0)`, background `#33334b` |
+| `marbles` | all 343 spheres of the model, radius 1 | `40 × 0.4 × 40` grass (2 × 2 tiles) at `y = -1.5` | the model's own 7 × 7 × 7 grid (spacing 3.5, `±10.5`) plus `0..1` jitter in `x,z`; below `-10` → `x,z ∈ ±5`, `y ∈ 20..40` | `(25.98, 15, 0)` → origin |
+
+Notes:
+
+- *Falling Marbles* has no container: the lower grid layers start **below** the ground, fall
+  straight out and are recycled above it, which is what produces the continuous rain.
+- The marbles are metallic. A renderer without image‑based lighting draws them black, so a cell
+  that only adds a sky background also needs the IBL cube maps (Rhodonite:
+  `meshRenderer.setIBLCubeMap(diffuse, specular)` on each marble entity).
+- *Falling Cone* spawns 200 cones in a `7 × 10 × 7` volume, so they start deeply overlapped.
+  Havok, Rapier, ammo.js and OimoPhysics push them apart gently; **Oimo.js separates them
+  explosively** and throws cones across the scene. The Oimo cells therefore spread the *first*
+  drop in height (`y = 20 + rand * 10 + i * 0.5`) and use the plain region only for recycling.
+- The `wgsl_compute` cells keep their own body count and world scale; only their camera
+  direction and background follow the reference.
+
 ---
 
 ## 7. Quick lessons

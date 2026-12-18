@@ -202,7 +202,7 @@ const createScene = function() {
         
         objects.push(s);
 
-        y += 20 * PHYSICS_SCALE;
+        y += 0.2; // per-ball stagger in pre-scale units, as in the Havok reference
     }
     scene.registerBeforeRender(function() {
         objects.forEach(function(obj) {

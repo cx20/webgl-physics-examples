@@ -138,7 +138,7 @@ const load = async function() {
   // Ground
   createStaticBox([40, 4, 40], [0, -2, 0]);
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 1]));
+  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.28, 1]));
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
   groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -2, 0]);
   groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 4, 40]);
@@ -226,7 +226,7 @@ const load = async function() {
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
   cameraEntity.localPosition = Rn.Vector3.fromCopyArray([18, 20, 30]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.55, 0.52, 0]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.5193, 0.5404, 0]); // looks at the origin
   const cameraComponent = cameraEntity.getCamera();
   // Larger zNear (and tighter zFar) for better depth-buffer precision; the camera orbits far
   // from the scene, so this avoids the cones z-fighting. (0.01 / 1000 was far too wide a range.)
@@ -251,7 +251,7 @@ const load = async function() {
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
   renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.26, 1]);
+  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.28, 1]);
   renderPass.addEntities(entities);
 
   // Collider wireframes are drawn in a second pass on top of the model (no depth test).
@@ -268,8 +268,6 @@ const load = async function() {
 
   // 1 ground + 4 walls = 5 static entities before cone entities
   const physicsEntityOffset = 5;
-
-  let angle = 0;
   const draw = function() {
     world.step();
 
@@ -285,22 +283,14 @@ const load = async function() {
       debugEntity.getTransform().localRotation = Rn.Quaternion.fromCopyArray([ori.x, ori.y, ori.z, ori.w]);
 
       if (pos.y < -10) {
-        const nx = -5 + Math.random() * 10;
+        const nx = -3.5 + Math.random() * 7;
         const ny = 20 + Math.random() * 10;
-        const nz = -5 + Math.random() * 10;
+        const nz = -3.5 + Math.random() * 7;
         bodies[i].setTranslation({ x: nx, y: ny, z: nz }, true);
         bodies[i].setLinvel({ x: 0, y: 0, z: 0 }, true);
         bodies[i].setAngvel({ x: 0, y: 0, z: 0 }, true);
       }
     }
-
-    angle += 0.005;
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-      Math.sin(angle) * 34,
-      20,
-      Math.cos(angle) * 34,
-    ]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.55, angle, 0]);
 
     engine.process([expression]);
     requestAnimationFrame(draw);

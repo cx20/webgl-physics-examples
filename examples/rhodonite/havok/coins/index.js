@@ -63,6 +63,43 @@ function makeDebugMaterial(color) {
   return mat;
 }
 
+// Environment background: an inside-out sphere textured with the papermill cube map, drawn in its
+// own pass before the scene (same idiom as the Rhodonite marbles samples).
+async function createSkyRenderPass(cameraComponent) {
+  const environmentCubeTexture = new Rn.CubeTexture(engine);
+  await environmentCubeTexture.loadTextureImages({
+    baseUrl: 'https://cx20.github.io/gltf-test/textures/papermill_hdr/environment/environment',
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.LDR_SRGB,
+    mipmapLevelNumber: 1,
+  });
+  const material = Rn.MaterialHelper.createEnvConstantMaterial(engine);
+  const sampler = new Rn.Sampler(engine, {
+    wrapS: Rn.TextureParameter.ClampToEdge,
+    wrapT: Rn.TextureParameter.ClampToEdge,
+    minFilter: Rn.TextureParameter.Linear,
+    magFilter: Rn.TextureParameter.Linear,
+  });
+  material.setTextureParameter('colorEnvTexture', environmentCubeTexture, sampler);
+  material.setParameter('envHdriFormat', Rn.HdriFormat.LDR_SRGB.index);
+  material.setParameter('makeOutputSrgb', 0);
+
+  const primitive = new Rn.Sphere(engine);
+  primitive.generate({ radius: 1, widthSegments: 40, heightSegments: 40, material });
+  const mesh = new Rn.Mesh(engine);
+  mesh.addPrimitive(primitive);
+  const entity = Rn.createMeshEntity(engine);
+  entity.getTransform().localScale = Rn.Vector3.fromCopyArray([-400, 400, 400]);
+  entity.getMesh().setMesh(mesh);
+
+  const pass = new Rn.RenderPass(engine);
+  pass.cameraComponent = cameraComponent;
+  pass.toClearColorBuffer = true;
+  pass.clearColor = Rn.Vector4.fromCopyArray4([0.12, 0.12, 0.14, 1.0]);
+  pass.addEntities([entity]);
+  return pass;
+}
+
 function createDebugBox(size, pos, color) {
   const entity = Rn.MeshHelper.createCube(engine, { material: makeDebugMaterial(color) });
   entity.getTransform().localScale = Rn.Vector3.fromCopyArray([size[0], size[1], size[2]]);
@@ -420,12 +457,13 @@ async function load() {
   console.log('Total coins:', coins.length);
 
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, -2, 20]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.24, 0, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, -2.19, 11.64]);
+  // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-14 * Math.PI / 180, 60 * Math.PI / 180, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;
-  cameraComponent.setFovyAndChangeFocalLength(60);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   const lightEntity1 = Rn.createLightEntity(engine);
@@ -442,8 +480,7 @@ async function load() {
 
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
-  renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.12, 0.12, 0.14, 1.0]);
+  renderPass.toClearColorBuffer = false;
   renderPass.addEntities(entities);
 
   const debugRenderPass = new Rn.RenderPass(engine);
@@ -453,7 +490,8 @@ async function load() {
   debugRenderPass.addEntities(debugEntities);
 
   const expression = new Rn.Expression();
-  expression.addRenderPasses([renderPass, debugRenderPass]);
+  const skyRenderPass = await createSkyRenderPass(cameraComponent);
+  expression.addRenderPasses([skyRenderPass, renderPass, debugRenderPass]);
 
   setWireframeVisible(showWireframe);
 
@@ -470,7 +508,6 @@ async function load() {
     }
   });
 
-  let orbitAngle = 0;
   const draw = function() {
     HK.HP_World_Step(worldId, FIXED_TIMESTEP);
 
@@ -493,14 +530,6 @@ async function load() {
         HK.HP_Body_SetAngularVelocity(coin.bodyId, [0, 0, 0]);
       }
     }
-
-    orbitAngle += 0.003;
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([
-      Math.sin(orbitAngle) * 20,
-      -2,
-      Math.cos(orbitAngle) * 20,
-    ]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.24, orbitAngle, 0]);
 
     engine.process([expression]);
     requestAnimationFrame(draw);

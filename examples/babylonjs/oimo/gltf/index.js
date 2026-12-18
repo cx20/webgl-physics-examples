@@ -90,8 +90,8 @@ async function init() {
 const createScene = function() {
     scene = new BABYLON.Scene(engine);
 
-    const camera = new BABYLON.ArcRotateCamera("Camera", 0, 0, 10, new BABYLON.Vector3(0, 0, 0), scene);
-    camera.setPosition(new BABYLON.Vector3(0, 20, -100));
+    // Same view as the Havok reference: the whole drop (and the duck's tumble) stays in frame.
+    const camera = new BABYLON.ArcRotateCamera("Camera", -Math.PI / 2, Math.PI/3, 18, new BABYLON.Vector3(0, 5, 0), scene);
     camera.attachControl(canvas);
 
     const importPromise = BABYLON.SceneLoader.ImportMeshAsync(null, "https://rawcdn.githack.com/cx20/gltf-test/1f6515ce/sampleModels/Duck/glTF/", "Duck.gltf", scene);
@@ -102,32 +102,30 @@ const createScene = function() {
         
         scene.forceShowBoundingBoxes = true;
 
-        const material = new BABYLON.StandardMaterial("material", scene);
-        material.emissiveColor = new BABYLON.Color3(0.5, 0.5, 0.5);
-        const ground = BABYLON.MeshBuilder.CreateBox('ground', {size: 200.0}, scene);
-        ground.position.y = -20;
-        ground.scaling.y = 0.01;
-        ground.material = material;
-        ground.physicsImpostor = new BABYLON.PhysicsImpostor(ground, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 0, friction: 0.1, restitution: 0.2}, scene);
+        var light = new BABYLON.HemisphericLight("light", new BABYLON.Vector3(0, 1, 0), scene);
+        light.intensity = 0.7;
+
+        // 20 x 20 ground with its top at y = 0, as in the Havok reference. A thin box rather than a
+        // zero-thickness ground mesh, so the legacy box impostor has a volume.
+        const ground = BABYLON.MeshBuilder.CreateBox('ground', {width: 20, height: 0.2, depth: 20}, scene);
+        ground.position.y = -0.1;
+        ground.physicsImpostor = new BABYLON.PhysicsImpostor(ground, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 0, friction: 0.5, restitution: 0.0}, scene);
         
         const mesh = result.meshes[0];
-        mesh.scaling = new BABYLON.Vector3(20, 20, 20);
-        mesh.position.y = 30;
+        mesh.position.y = 10;
 
         // The glTF root has no geometry, so an impostor on it would be a zero-size box: the duck
         // would have no collision volume and could come to rest inside the ground. Wrap it in an
         // invisible box sized to its bounds and give the physics body to that box instead.
         const boundingInfo = mesh.getHierarchyBoundingVectors();
-        const boundingSize = boundingInfo.max.subtract(boundingInfo.min);
-        const meshParent = BABYLON.MeshBuilder.CreateBox("center", {width: boundingSize.x, height: boundingSize.y, depth: boundingSize.z}, scene);
+        const meshParent = BABYLON.MeshBuilder.CreateBox("center", {width: 1.5, height: 1.5, depth: 1.0}, scene);
         meshParent.isVisible = false;
         meshParent.position = BABYLON.Vector3.Center(boundingInfo.min, boundingInfo.max);
         mesh.setParent(meshParent);
-        meshParent.physicsImpostor = new BABYLON.PhysicsImpostor(meshParent, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 1, friction: 0.0, restitution: 1.0}, scene);
-
-        const light1 = new BABYLON.DirectionalLight("dir01", new BABYLON.Vector3(0, 0, 1), scene);
-        light1.groundColor = new BABYLON.Color3(1, 0, 0);
-        light1.position = new BABYLON.Vector3(20, 40, 20);
+        // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the Havok reference.
+        meshParent.rotationQuaternion = BABYLON.Quaternion.FromEulerAngles(8 * Math.PI / 180, 0, 10 * Math.PI / 180);
+        meshParent.physicsImpostor = new BABYLON.PhysicsImpostor(meshParent, BABYLON.PhysicsImpostor.BoxImpostor, {mass: 1, friction: 0.5, restitution: 0.0}, scene);
+        meshParent.physicsImpostor.setAngularVelocity(new BABYLON.Vector3(0, 0, 4.5));
 
     
         //When click event is raised

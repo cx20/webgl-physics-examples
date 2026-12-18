@@ -2,10 +2,10 @@
 //
 // Many carrot-textured cones drop into a walled box and pile up, simulated by Havok and rendered
 // by Filament with lit, physically-based materials. Each cone collides as a convex hull (apex +
-// base ring). The four walls are collider-only.
+// base ring). The slab and the four semi-transparent container walls are solid boxes.
 //
 // The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one carrot-
-// textured cone mesh referenced by N nodes, plus a grass-textured ground quad. gltfio's own PBR
+// textured cone mesh referenced by N nodes, plus the dark slab and wall boxes. gltfio's own PBR
 // materials are used, so the sample loads no precompiled .filamat (a .filamat only works with the
 // Filament version that compiled it). The papermill IBL and a directional sun light the scene.
 // Each cone node is matched to a Havok body and synced every frame.
@@ -18,7 +18,6 @@
 // (vec3 / quat / mat4).
 
 const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
-const GRASS_URL = '../../../../assets/textures/grass.jpg';
 const CARROT_URL = '../../../../assets/textures/carrot.jpg';
 
 const CONE_COUNT = 200;
@@ -32,7 +31,8 @@ const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [40, 4, 40], pos: [0, -2, 0] };
-const GROUND_TILES = 16;
+// Slab / wall colour (0.24, 0.25, 0.28 in sRGB) as a linear glTF base colour.
+const STATIC_COLOR = [0.047, 0.051, 0.064];
 const WALLS = [
   { size: [10, 10, 1], pos: [0, 5, -5] },
   { size: [10, 10, 1], pos: [0, 5, 5] },
@@ -153,15 +153,28 @@ function buildConeGeometry(halfHeight, radius, segments) {
   };
 }
 
-// Horizontal quad at height y, facing up (+Y), with the texture repeated 'tiles' times.
-function buildQuadGeometry(halfX, halfZ, y, tiles) {
+// Solid axis-aligned box (24 vertices, flat normals), size + position baked.
+function buildBoxGeometry(hx, hy, hz, cx, cy, cz) {
+  const faces = [
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
+    [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+    [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
+  ];
+  const h = [hx, hy, hz], positions = [], normals = [], uvs = [], indices = [];
+  faces.forEach(([n, u, v], f) => {
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => {
+      const p = [0, 1, 2].map((k) => (n[k] + u[k] * a + v[k] * b) * h[k]);
+      positions.push(cx + p[0], cy + p[1], cz + p[2]);
+      normals.push(n[0], n[1], n[2]);
+      uvs.push((a + 1) / 2, (b + 1) / 2);
+    });
+    indices.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3);
+  });
   return {
-    positions: new Float32Array([-halfX, y, halfZ, halfX, y, halfZ, halfX, y, -halfZ, -halfX, y, -halfZ]),
-    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
-    uvs: new Float32Array([0, tiles, tiles, tiles, tiles, 0, 0, 0]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
-    min: [-halfX, y, -halfZ],
-    max: [halfX, y, halfZ],
+    positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs),
+    indices: new Uint32Array(indices),
+    min: [cx - hx, cy - hy, cz - hz],
+    max: [cx + hx, cy + hy, cz + hz],
   };
 }
 
@@ -210,7 +223,7 @@ function alignTo4(n) { return (n + 3) & ~3; }
 
 // Builds the full scene GLB: the cone mesh + ground + LINES wireframes. Triangle meshes carry
 // POSITION + NORMAL + TEXCOORD_0; LINES meshes carry only POSITION (the wireframes are unlit).
-function buildSceneGlb(coneSpecs, carrotImage, grassImage) {
+function buildSceneGlb(coneSpecs, carrotImage) {
   const accessors = [];
   const bufferViews = [];
   const binChunks = [];
@@ -269,14 +282,28 @@ function buildSceneGlb(coneSpecs, carrotImage, grassImage) {
   meshes.push({ primitives: [{ attributes: { POSITION: coneAccs.POSITION, NORMAL: coneAccs.NORMAL, TEXCOORD_0: coneAccs.TEXCOORD_0 }, indices: coneAccs.indices, material: materials.length - 1 }] });
   const coneMeshIndex = meshes.length - 1;
 
-  // ---- Ground PBR (grass quad on the top face of the ground collider) ----
-  const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  // ---- Ground PBR (dark slab, same box as its collider) ----
+  const groundAccs = addTriMesh(buildBoxGeometry(GROUND.size[0] / 2, GROUND.size[1] / 2, GROUND.size[2] / 2, GROUND.pos[0], GROUND.pos[1], GROUND.pos[2]));
   materials.push({
     name: 'ground',
-    pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
+    pbrMetallicRoughness: { baseColorFactor: [...STATIC_COLOR, 1.0], metallicFactor: 0.0, roughnessFactor: 0.9 },
   });
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
   const groundMeshIndex = meshes.length - 1;
+
+  // ---- Semi-transparent container walls ----
+  materials.push({
+    name: 'wall',
+    pbrMetallicRoughness: { baseColorFactor: [...STATIC_COLOR, 0.6], metallicFactor: 0.0, roughnessFactor: 1.0 },
+    alphaMode: 'BLEND',
+    doubleSided: true,
+  });
+  const wallMatIndex = materials.length - 1;
+  const wallMeshIndices = WALLS.map((d) => {
+    const accs = addTriMesh(buildBoxGeometry(d.size[0] / 2, d.size[1] / 2, d.size[2] / 2, d.pos[0], d.pos[1], d.pos[2]));
+    meshes.push({ primitives: [{ attributes: { POSITION: accs.POSITION, NORMAL: accs.NORMAL, TEXCOORD_0: accs.TEXCOORD_0 }, indices: accs.indices, material: wallMatIndex }] });
+    return meshes.length - 1;
+  });
 
   // ---- Unlit wireframe materials ----
   const coneWireMatIndex = materials.length;
@@ -302,12 +329,13 @@ function buildSceneGlb(coneSpecs, carrotImage, grassImage) {
   const nodes = [];
   coneSpecs.forEach((c, i) => nodes.push({ name: 'cone' + i, mesh: coneMeshIndex, translation: c.position }));
   nodes.push({ name: 'ground', mesh: groundMeshIndex });
+  wallMeshIndices.forEach((mi, i) => nodes.push({ name: 'wall' + i, mesh: mi }));
   coneSpecs.forEach((c, i) => nodes.push({ name: 'coneWireframe' + i, mesh: coneWireMeshIndex, translation: c.position }));
   staticWireMeshIndices.forEach((mi, i) => nodes.push({ name: 'staticWireframe' + i, mesh: mi }));
 
-  // ---- Embedded images (carrot + grass). Sampler 0 clamps (cone), sampler 1 repeats (ground). ----
+  // ---- Embedded image (carrot), sampled clamped ----
   const imgs = [], texs = [];
-  [carrotImage, grassImage].forEach((im, i) => {
+  [carrotImage].forEach((im, i) => {
     const bv = addBufferView(im.bytes, undefined);
     imgs.push({ bufferView: bv, mimeType: im.mimeType });
     texs.push({ sampler: i, source: i });
@@ -320,10 +348,7 @@ function buildSceneGlb(coneSpecs, carrotImage, grassImage) {
     scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes, meshes, materials, accessors, bufferViews,
     images: imgs,
-    samplers: [
-      { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 },
-      { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
-    ],
+    samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }],
     textures: texs,
     buffers: [{ byteLength: binOffset }],
   };
@@ -395,7 +420,7 @@ function stepAndSync() {
   for (const b of cones) {
     let p = HK.HP_Body_GetPosition(b.bodyId)[1];
     if (p[1] < RESET_Y_THRESHOLD) {
-      HK.HP_Body_SetPosition(b.bodyId, randomDrop(5));
+      HK.HP_Body_SetPosition(b.bodyId, randomDrop(3.5));
       HK.HP_Body_SetLinearVelocity(b.bodyId, [0, 0, 0]);
       HK.HP_Body_SetAngularVelocity(b.bodyId, [0, 0, 0]);
       p = HK.HP_Body_GetPosition(b.bodyId)[1];
@@ -487,9 +512,9 @@ async function main() {
   // at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.13, 0.14, 0.16, 1.0], clear: true });
+  renderer.setClearOptions({ clearColor: [0.047, 0.051, 0.064, 1.0], clear: true });
 
-  // Physics world + static ground / walls (walls are wireframe-only).
+  // Physics world + static ground / walls (walls are drawn as semi-transparent boxes).
   HK = await HavokPhysics();
   const w = HK.HP_World_Create();
   worldId = w[1];
@@ -503,8 +528,7 @@ async function main() {
   const coneShape = createConeShape();
 
   const carrotImage = { bytes: await fetchBytes(CARROT_URL), mimeType: 'image/jpeg' };
-  const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
-  const glb = buildSceneGlb(coneSpecs, carrotImage, grassImage);
+  const glb = buildSceneGlb(coneSpecs, carrotImage);
   const assetLoader = engine.createAssetLoader();
   asset = assetLoader.createAsset(glb);
   await new Promise((resolve) => {
@@ -540,10 +564,11 @@ async function main() {
   }
   console.log('[Filament+Havok] cones ready:', cones.length, 'static wires:', staticWireframeEntities.length);
 
-  const camTarget = [0, 2, 0];
-  let camTheta  = 0.5;   // azimuth (rad)
-  let camPhi    = 0.49;   // elevation (rad)
-  let camRadius = 29.5;
+  // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+  const camTarget = [0, 0, 0];
+  let camTheta  = 0.5404;   // azimuth (rad)
+  let camPhi    = 0.5193;   // elevation (rad)
+  let camRadius = 40.3;
 
   let aspect = 1;
   function resize() {
@@ -553,7 +578,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 1000.0, fovAxis);
+    camera.setProjectionFov(60, aspect, 0.1, 1000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

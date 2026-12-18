@@ -5,7 +5,7 @@ const MARBLES_GLTF_URL = 'https://cx20.github.io/gltf-test/tutorialModels/Irides
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
 const ENV_HDR_URL = 'https://cx20.github.io/gltf-test/textures/hdr/papermill.hdr';
 const MARBLE_SCALE = 1.0;
-const MAX_MARBLES = 120;
+const MAX_MARBLES = 343;
 
 let canvas;
 let device;
@@ -42,7 +42,7 @@ const BOX_WIRE_VERTS = new Float32Array([
     -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5
 ]);
 const BOX_WIRE_INDICES = new Uint16Array([0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7]);
-const LINE_MAX = 121; // 1 ground + 120 marbles
+const LINE_MAX = 1 + MAX_MARBLES; // ground + marbles
 const lineUniformData = new Float32Array(LINE_ALIGN / 4 * LINE_MAX);
 
 function buildSphereWire() {
@@ -686,7 +686,9 @@ async function loadMarblesFromGLTF() {
         return {
             primitives: meshRec.primitives,
             scale,
-            radius
+            radius,
+            // Node position in the model: the marbles start on its 7 x 7 x 7 grid.
+            position: node.translation || [0, 0, 0]
         };
     });
 
@@ -715,8 +717,8 @@ function initPhysics(templates) {
 
     world.add({
         type: 'box',
-        size: [80, 4, 80],
-        pos: [0, -5, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -1.5, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -729,7 +731,7 @@ function initPhysics(templates) {
         const body = world.add({
             type: 'sphere',
             size: [template.radius * 2, template.radius * 2, template.radius * 2],
-            pos: [rand(-5, 5), rand(8, 35), rand(-5, 5)],
+            pos: [template.position[0] + rand(0, 1), template.position[1], template.position[2] + rand(0, 1)],
             rot: [0, 0, 0],
             move: true,
             density: 1,
@@ -807,10 +809,10 @@ function drawSkybox(encoder) {
 function render(timeMs) {
     world.step();
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 10, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 2, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
+    // Reference view: 30 units from the origin, 60 deg from the vertical.
+    const eye = vec3.fromValues(25.98, 15, 0);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 200);
     mat4.multiply(viewProj, projection, view);
 
     const encoder = device.createCommandEncoder();
@@ -831,8 +833,8 @@ function render(timeMs) {
     pass.setPipeline(pipeline);
 
     const groundModel = mat4.create();
-    mat4.translate(groundModel, groundModel, [0, -3, 0]);
-    mat4.scale(groundModel, groundModel, [80, 1, 80]);
+    mat4.translate(groundModel, groundModel, [0, -1.3, 0]);
+    mat4.scale(groundModel, groundModel, [40, 1, 40]);
     writeUniforms(groundRenderItem, groundModel, [0.9, 0.9, 0.9, 1.0], eye, {
         ior: 1.5,
         iridescenceFactor: 0.0,
@@ -852,7 +854,7 @@ function render(timeMs) {
     drawMesh(pass, groundMesh, groundRenderItem.bindGroup);
     const lineGroundModel = mat4.create();
     const lineIdentity = quat.create();
-    mat4.fromRotationTranslationScale(lineGroundModel, lineIdentity, [0, -5, 0], [80, 4, 80]);
+    mat4.fromRotationTranslationScale(lineGroundModel, lineIdentity, [0, -1.5, 0], [40, 0.4, 40]);
     lineUniformData.set(viewProj, 0); lineUniformData.set(lineGroundModel, 16);
     lineUniformData[32]=0; lineUniformData[33]=1; lineUniformData[34]=0; lineUniformData[35]=1;
 
@@ -897,8 +899,8 @@ function render(timeMs) {
             drawMesh(pass, prim.mesh, prim.renderItem.bindGroup);
         }
 
-        if (p.y < -20) {
-            marble.body.resetPosition(rand(-5, 5), rand(12, 30), rand(-5, 5));
+        if (p.y < -10) {
+            marble.body.resetPosition(rand(-5, 5), rand(20, 40), rand(-5, 5));
             resetBodyVelocity(marble.body);
         }
     }

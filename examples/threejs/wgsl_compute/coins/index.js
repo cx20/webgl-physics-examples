@@ -71,9 +71,9 @@ async function initScene() {
     buildCoinGroups();
 
     scene  = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
-    // Camera matches the WebGPU version: alpha=-PI/6, beta=76deg, radius=50, target=(0,-8,0)
-    camera.position.set(42, 4, -24);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 150);
+    // Reference view: alpha=-PI/6, beta=76deg, radius=24, target=(0,-8,0)
+    camera.position.set(20.17, -2.19, -11.64);
 
     const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(0.55, 0.9, 0.35).normalize();

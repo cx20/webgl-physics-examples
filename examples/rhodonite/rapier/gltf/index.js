@@ -5,9 +5,10 @@ import Rn from 'rhodonite';
 
 const DUCK_URL = 'https://rawcdn.githack.com/cx20/gltf-test/5465cc37/sampleModels/Duck/glTF/Duck.gltf';
 
-const cubeSizeX = 16 / 16 * 5;
-const cubeSizeY = 16 / 16 * 5;
-const cubeSizeZ = 9 / 16 * 5;
+// Half extents of the duck collider: the reference box is 1.5 x 1.5 x 1.0 around the unscaled model.
+const cubeSizeX = 0.75;
+const cubeSizeY = 0.75;
+const cubeSizeZ = 0.5;
 
 let RAPIER, world, engine;
 let duckBody;
@@ -54,13 +55,16 @@ function rotateVec3ByQuat(v, q) {
 function initPhysics() {
   world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
-  // Ground (static). Rapier cuboid takes half-extents; the Havok box size [800, 8, 800] is full.
-  const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -5, 0));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(400, 4, 400), groundBody);
+  // Ground (static). Rapier cuboid takes half-extents; the Havok box size [20, 0.2, 20] is full.
+  const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.1, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(10, 0.1, 10), groundBody);
 
   // Duck body: box collider (half-extents = cubeSize*), spinning as it falls.
   duckBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 20, 0).setAngvel({ x: 0, y: 0, z: 3.5 })
+    // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 10, 0)
+      .setRotation({ x: 0.0695, y: -0.0061, z: 0.0869, w: 0.9938 })
+      .setAngvel({ x: 0, y: 0, z: 4.5 })
   );
   world.createCollider(RAPIER.ColliderDesc.cuboid(cubeSizeX, cubeSizeY, cubeSizeZ).setDensity(1), duckBody);
 }
@@ -87,23 +91,24 @@ const load = async function() {
 
   // Ground plane (visual)
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([1, 1, 1, 1]));
+  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.7, 0.7, 0.7, 1]));
   groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
-  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -5, 0]);
-  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([300, 8, 300]);
+  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -0.1, 0]);
+  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([20, 0.2, 20]);
 
   // Collider wireframes: ground box (static, green) + duck box (dynamic, orange, follows the body).
-  createDebugBox([800, 8, 800], [0, -5, 0], DEBUG_COLOR_STATIC);
-  wireEntity = createDebugBox([cubeSizeX * 2, cubeSizeY * 2, cubeSizeZ * 2], [0, 20, 0], DEBUG_COLOR_DYNAMIC);
+  createDebugBox([20, 0.2, 20], [0, -0.1, 0], DEBUG_COLOR_STATIC);
+  wireEntity = createDebugBox([cubeSizeX * 2, cubeSizeY * 2, cubeSizeZ * 2], [0, 10, 0], DEBUG_COLOR_DYNAMIC);
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20, 20, 30]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-0.27, 0.59, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 14, 15.59]);
+  // Reference view: radius 18 around (0, 5, 0), 60 deg from the vertical.
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 6, 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 1;
   cameraComponent.zFar = 10000;
-  cameraComponent.setFovyAndChangeFocalLength(30);
+  cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Light
@@ -117,7 +122,7 @@ const load = async function() {
   const renderPass = new Rn.RenderPass(engine);
   renderPass.cameraComponent = cameraComponent;
   renderPass.toClearColorBuffer = true;
-  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0, 0, 0, 1]);
+  renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
   renderPass.addEntities([groundEntity]);
 
   expression = new Rn.Expression();
@@ -137,7 +142,7 @@ const load = async function() {
   duckRenderPassObj.entities.forEach(entity => {
     const sg = entity.getSceneGraph ? entity.getSceneGraph() : null;
     if (sg && !sg.parent) {
-      entity.getTransform().localScale = Rn.Vector3.fromCopyArray([5, 5, 5]);
+      entity.getTransform().localScale = Rn.Vector3.fromCopyArray([1, 1, 1]);
     }
   });
 

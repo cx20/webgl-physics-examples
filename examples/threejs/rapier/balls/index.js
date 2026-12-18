@@ -32,8 +32,8 @@ async function init() {
     await RAPIER.init();
     
     // Three.js の初期設定
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 300);
-    camera.position.set(10, 10, 16);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 300);
+    camera.position.set(0, 2, 30);
 
     scene = new THREE.Scene();
 
@@ -42,7 +42,7 @@ async function init() {
 
     scene.add(new THREE.AmbientLight(0x3D4143));
 
-    light = new THREE.DirectionalLight(0xffffff, 1);
+    light = new THREE.DirectionalLight(0xffffff, 3);
     light.position.set(30, 100, 50);
     light.target.position.set(0, 0, 0);
     light.castShadow = true;
@@ -62,25 +62,28 @@ async function init() {
             name: 'sph' + i
         });
     }
+    const grassTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTexture.colorSpace = THREE.SRGBColorSpace;
+    grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+    grassTexture.repeat.set(2, 2);
     matGround = new THREE.MeshLambertMaterial({
-        color: 0x3D4143,
-        transparent: false
+        map: grassTexture
     });
-    matGroundTrans = new THREE.MeshLambertMaterial({
-        color: 0x3D4143,
+    matGroundTrans = new THREE.MeshBasicMaterial({
+        color: 0x808080,
         transparent: true,
-        opacity: 0.6
+        opacity: 0.5
     });
 
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x33334b);
     renderer.shadowMap.enabled = true;
 
     container = document.getElementById("container");
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
 
     // Rapier の物理ワールド初期化
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -117,18 +120,18 @@ function addStaticBox(size, position, rotation, spec) {
 }
 
 function initRapierPhysics() {
-    let groundColliderDesc = RAPIER.ColliderDesc.cuboid(10, 1, 10);
-    let groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2, 0);
+    let groundColliderDesc = RAPIER.ColliderDesc.cuboid(20, 0.2, 20);
+    let groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1.5, 0);
     let groundBody = world.createRigidBody(groundBodyDesc);
     world.createCollider(groundColliderDesc, groundBody);
 
-    addStaticBox([20, 2, 20], [0, -2, 0], [0, 0, 0]);
+    addStaticBox([40, 0.4, 40], [0, -1.5, 0], [0, 0, 0]);
 
     let boxDataSet = [
-        { size: [5, 5,  0.5], pos: [ 0, 1.5, -2.5], rot: [0, 0, 0] },
-        { size: [5, 5,  0.5], pos: [ 0, 1.5,  2.5], rot: [0, 0, 0] },
-        { size: [ 0.5, 5, 5], pos: [-2.5, 1.5,  0], rot: [0, 0, 0] },
-        { size: [ 0.5, 5, 5], pos: [ 2.5, 1.5,  0], rot: [0, 0, 0] }
+        { size: [5, 5,  0.5], pos: [ 0, 1, -2.5], rot: [0, 0, 0] },
+        { size: [5, 5,  0.5], pos: [ 0, 1,  2.5], rot: [0, 0, 0] },
+        { size: [ 0.5, 5, 5], pos: [-2.5, 1,  0], rot: [0, 0, 0] },
+        { size: [ 0.5, 5, 5], pos: [ 2.5, 1,  0], rot: [0, 0, 0] }
     ];
 
     for (let i = 0; i < boxDataSet.length; i++) {
@@ -142,11 +145,11 @@ function initRapierPhysics() {
     }
 
     // ボールの初期化
-    for (let i = 0; i < 200; i++) {
-        const x = -5 + Math.random() * 10;
-        const y = 6 + Math.random() * 13;
-        const z = -5 + Math.random() * 10;
-        const w = 1;
+    for (let i = 0; i < 150; i++) {
+        const x = -2.5 + Math.random() * 5;
+        const y = 5 + Math.random() * 10 + i * 0.02;
+        const z = -2.5 + Math.random() * 5;
+        const w = 1.5; // diameter of a scale-1 ball
 
         const pos = Math.floor(Math.random() * dataSet.length);
         const scale = dataSet[pos].scale;
@@ -159,7 +162,7 @@ function initRapierPhysics() {
         bodys[i] = body;
 
         const mesh = new THREE.Mesh(buffgeoSphere, matSpheres[pos]);
-        mesh.scale.set(scale * 0.5, scale * 0.5, scale * 0.5);
+        mesh.scale.set(radius, radius, radius);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
 
@@ -197,9 +200,9 @@ function updatePhysics() {
 
         // 床を超えて落ちたオブジェクトの位置をリセット
         if (mesh.position.y < -10) {
-            const x = -5 + Math.random() * 10;
-            const y = 10 + Math.random() * 8;
-            const z = -5 + Math.random() * 10;
+            const x = -2.5 + Math.random() * 5;
+            const y = 10 + Math.random() * 10;
+            const z = -2.5 + Math.random() * 5;
             body.setTranslation({ x, y, z }, true);
 
             // 速度と回転速度をリセット

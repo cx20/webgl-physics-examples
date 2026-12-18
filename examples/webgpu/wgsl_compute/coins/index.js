@@ -465,14 +465,14 @@ function createStaticItems() {
 function writeCamera(timeMs) {
     const alpha = -Math.PI / 6;
     const beta = 76 * Math.PI / 180;
-    const radius = 50;
+    const radius = 24;
     const target = [0, -8, 0];
     const eye = [
         target[0] + Math.cos(alpha) * Math.sin(beta) * radius,
         target[1] + Math.cos(beta) * radius,
         target[2] + Math.sin(alpha) * Math.sin(beta) * radius,
     ];
-    mat4Perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    mat4Perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 150);
     mat4LookAt(viewMatrix, eye, target, [0, 1, 0]);
     mat4Multiply(viewProjectionMatrix, projectionMatrix, viewMatrix);
     const cameraData = new Float32Array(20);
