@@ -20,7 +20,7 @@ const DOT_ROWS = [
     '.n..bbbb........'
 ];
 
-const BOX_SIZE = 1;
+const BOX_SIZE = 1.5;
 const BOX_COUNT = DOT_ROWS.length * DOT_ROWS[0].length;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
@@ -340,9 +340,9 @@ function initPhysics() {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [30, 0.4, 30]);
+    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
-    createBody(groundShapeResult[1], HK.MotionType.STATIC, [0, -2, 0], IDENTITY_QUATERNION, false);
+    createBody(groundShapeResult[1], HK.MotionType.STATIC, [0, -10, 0], IDENTITY_QUATERNION, false);
 
     const boxShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE]);
     checkResult(boxShapeResult[0], 'HP_Shape_CreateBox (box)');
@@ -356,8 +356,8 @@ function initPhysics() {
                 boxShapeId,
                 HK.MotionType.DYNAMIC,
                 [
-                    -12 + x * BOX_SIZE * 1.5 + Math.random() * 0.1,
-                    (DOT_ROWS.length - 1 - y) * BOX_SIZE * 1.2 + Math.random() * 0.1,
+                    -13 + x * BOX_SIZE * 1.2 + Math.random() * 0.1,
+                    3 + (DOT_ROWS.length - 1 - y) * BOX_SIZE * 1.2,
                     Math.random() * 0.1
                 ],
                 IDENTITY_QUATERNION,
@@ -397,13 +397,20 @@ function resize() {
 function render(timeMs) {
     checkResult(HK.HP_World_Step(worldId, 1 / 60), 'HP_World_Step');
 
-    const t = timeMs * 0.001;
-    const eye = [Math.sin(t * 0.2) * 24, 12, Math.cos(t * 0.2) * 24];
-    mat4.lookAt(view, eye, [0, 8, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    for (const bodyId of boxBodyIds) {
+        if (HK.HP_Body_GetPosition(bodyId)[1][1] < -10) {
+            HK.HP_Body_SetPosition(bodyId, [-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5]);
+            HK.HP_Body_SetLinearVelocity(bodyId, [0, 0, 0]);
+            HK.HP_Body_SetAngularVelocity(bodyId, [0, 0, 0]);
+        }
+    }
+
+    const eye = [0, 3, 30];
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, 0.8, canvas.width / canvas.height, 0.1, 150);
     mat4.multiply(viewProj, projection, view);
 
-    mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -2, 0], [30, 0.4, 30]);
+    mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -10, 0], [40, 0.4, 40]);
     setLineSlot(0, viewProj, model, 0, 1, 0, 1);
     for (let i = 0; i < BOX_COUNT; i++) {
         const posR = HK.HP_Body_GetPosition(boxBodyIds[i]);
@@ -417,7 +424,7 @@ function render(timeMs) {
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1.0 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store'
         }],
@@ -431,7 +438,7 @@ function render(timeMs) {
 
     pass.setPipeline(pipeline);
 
-    mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -2, 0], [30, 0.4, 30]);
+    mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -10, 0], [40, 0.4, 40]);
     writeUniforms(groundRenderItem.uniformBuffer, [1, 1, 1, 1]);
     drawMesh(pass, groundMesh, groundRenderItem.bindGroup);
 

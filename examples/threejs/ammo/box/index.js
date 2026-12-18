@@ -135,6 +135,19 @@ class Box {
         pos[0] = origin.x();
         pos[1] = origin.y();
         pos[2] = origin.z();
+
+        if (pos[1] < -10) {
+            pos[0] = -2.5 + Math.random() * 5;
+            pos[1] = 20 + Math.random() * 10;
+            pos[2] = -2.5 + Math.random() * 5;
+            origin.setValue(pos[0], pos[1], pos[2]);
+            this.bulletObj.setWorldTransform(this._trans);
+            this.bulletObj.getMotionState().setWorldTransform(this._trans);
+            let zero = new Ammo.btVector3(0, 0, 0);
+            this.bulletObj.setLinearVelocity(zero);
+            this.bulletObj.setAngularVelocity(zero);
+            Ammo.destroy(zero);
+        }
         let rotation = this._trans.getRotation();
         quat.x = rotation.x();
         quat.y = rotation.y();
@@ -219,10 +232,10 @@ function init() {
     let width = window.innerWidth;
     let height = window.innerHeight;
 
-    let camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 300);
+    let camera = new THREE.PerspectiveCamera(45.84, width / height, 0.1, 300);
     camera.position.x = 0;
-    camera.position.y = 100 * SCALE;
-    camera.position.z = 150 * SCALE;
+    camera.position.y = 30 * SCALE;
+    camera.position.z = 300 * SCALE;
     camera.lookAt(new THREE.Vector3(0, 0, 0));
 
     scene = new THREE.Scene();
@@ -232,7 +245,7 @@ function init() {
     scene.add(directionalLight);
 
     world = initWorld();
-    let ground = new Plane(0, -10 * SCALE, 0, 200 * SCALE, 0, 0xdddddd);
+    let ground = new Plane(0, -100 * SCALE, 0, 400 * SCALE, 0, 0xdddddd);
     scene.add(ground.threeObj);
     world.addRigidBody(ground.bulletObj);
 
@@ -240,10 +253,10 @@ function init() {
 
     let renderer = new THREE.WebGLRenderer();
     renderer.setSize(width, height);
+    renderer.setClearColor(0x33334b);
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
 
     setInterval( () => {
         updatePhysics();
@@ -270,13 +283,13 @@ function init() {
 }
 
 function createBoxes() {
-    const BOX_SIZE = 5;
+    const BOX_SIZE = 15;
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
             let i = x + (15 - y) * 16;
             let z = 0;
-            let x1 = (-7 + x) * BOX_SIZE * SCALE * 1.5 + Math.random() * 0.1;
-            let y1 = (15 - y) * BOX_SIZE * SCALE * 1.2 + Math.random() * 0.1;
+            let x1 = -130 * SCALE + x * BOX_SIZE * SCALE * 1.2 + Math.random() * 0.1;
+            let y1 = 30 * SCALE + (15 - y) * BOX_SIZE * SCALE * 1.2;
             let z1 = z * BOX_SIZE * SCALE * 1 + Math.random() * 0.1;
             let color = getRgbColor( dataSet[y * 16 + x] );
             let w = BOX_SIZE * SCALE;
