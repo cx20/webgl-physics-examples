@@ -701,7 +701,7 @@ function init() {
     app.root.addChild(light);
 
     const camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 45 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 22.92 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
@@ -733,8 +733,8 @@ function init() {
         meshStaticEntities = result.meshStaticEntities;
         convexHullEntities = result.convexHullEntities;
 
-        const { center, radius } = computeWorldBounds(root);
-        cc.reset(center, new pc.Vec3(center.x, center.y + radius * 0.4, center.z + radius));
+        // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+        cc.reset(new pc.Vec3(0.09, 1.55, 0.29), new pc.Vec3(-0.03, 5.09, -14.08));
 
         app.on('update', dt => {
             if (showWireframe) {

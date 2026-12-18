@@ -772,7 +772,8 @@ values are from *Falling Shogi*; the principle is general.)
       Make the **physics** floor thick (its **rendered** plate can stay thin) and keep their top
       surfaces aligned.
 - [ ] **Camera.** Same eye/target/FOV (e.g. eye `(0,0,40)`, target origin, 45° vertical FOV) and
-      **no auto‑rotation** — comparisons need a fixed, identical viewpoint.
+      **no auto‑rotation** — comparisons need a fixed, identical viewpoint. The `gltf_physics_*` scenes
+      use the camera authored in the model (§6.1).
 
 ### 6.1 Reference values per scene
 
@@ -802,6 +803,32 @@ Notes:
   drop in height (`y = 20 + rand * 10 + i * 0.5`) and use the plain region only for recycling.
 - The `wgsl_compute` cells keep their own body count and world scale; only their camera
   direction and background follow the reference.
+
+#### `gltf_physics_*` — the model's own camera
+
+Every glTF-physics sample asset carries an authored camera (vertical FOV `0.4` rad ≈ 22.92°). All
+renderers use it, fixed (no auto-rotation, no fit-to-bounds): fitting gave a different distance
+in each renderer, and its minimum distances made the two small scenes tiny. `target` is the point
+on the camera's view axis nearest the scene centre, for the orbit controls.
+
+| Scene (model) | Eye (right-handed, glTF space) | Target |
+|---------------|--------------------------------|--------|
+| `Basic_Shapes` (`ShapeTypes.glb`) | `(-0.03, 5.09, -14.08)` | `(0.09, 1.55, 0.29)` |
+| `Filtering` | `(-0.28, 7.28, 21.28)` | `(-0.28, 2.49, 0.19)` |
+| `JointTypes` | `(0.45, 4.92, 15.30)` | `(0.40, 2.78, -0.42)` |
+| `Materials_Friction` | `(-13.78, 8.08, 13.24)` | `(0.19, 1.30, -0.57)` |
+| `Materials_Restitution` | `(-0.02, 2.53, 7.24)` | `(-0.02, 0.39, 0.12)` |
+| `Motion_Properties` (`MotionProperties.glb`) | `(-0.06, 3.09, -17.24)` | `(0.07, 2.09, -0.03)` |
+| `Triggers` | `(-0.02, 2.53, 7.24)` | `(-0.02, 0.41, 0.17)` |
+
+- **Babylon.js / Babylon Lite mirror `x`.** The glTF loader converts the scene to the left-handed
+  space as `(x, y, z) → (-x, y, z)`, so these cells negate the `x` of both points (the
+  `babylonjs/wgsl_compute` cell sets `useRightHandedSystem` and does not).
+- **`ArcRotateCamera`: pass the target to the constructor, then `setPosition(eye)`.** Calling
+  `setTarget()` after constructing with `alpha/beta/radius` re-derives `beta` from the unchanged
+  position, so the elevation is not the one passed in.
+- The four Rhodonite `Materials_*` cells read the camera node's transform from the file instead
+  of the table; the result is the same view.
 
 ---
 

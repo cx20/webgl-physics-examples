@@ -149,7 +149,14 @@ async function main() {
     scene.clearColor = { r: 0.97, g: 0.97, b: 0.98, a: 1.0 };
 
     // View the front of the scene (azimuth rotated 180 deg, matching the Materials Friction view).
-    const camera = createArcRotateCamera(Math.PI / 2, 1.15, 4.5, { x: 0, y: 0.6, z: 0 });
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed. X is mirrored because
+    // the scene is converted to Babylon's left-handed space.
+    const eye = { x: 0.02, y: 2.53, z: 7.24 };
+    const target = { x: 0.02, y: 0.39, z: 0.12 };
+    const offset = [eye.x - target.x, eye.y - target.y, eye.z - target.z];
+    const radius = Math.hypot(offset[0], offset[1], offset[2]);
+    const camera = createArcRotateCamera(Math.atan2(offset[2], offset[0]), Math.acos(offset[1] / radius), radius, target);
+    camera.fov = 0.4;
     scene.camera = camera;
     attachControl(camera, canvas, scene);
 
@@ -162,7 +169,6 @@ async function main() {
 
     const fpsEl = document.getElementById('fps');
     let lastTime = performance.now();
-    let lastFrameTime = 0;
     let frameCount = 0;
     onBeforeRender(scene, () => {
         frameCount++;
@@ -172,10 +178,6 @@ async function main() {
             frameCount = 0;
             lastTime = now;
         }
-        // Framerate-independent spin to match the Babylon.js sample's getAnimationRatio().
-        const animationRatio = lastFrameTime ? (now - lastFrameTime) / (1000 / 60) : 1;
-        lastFrameTime = now;
-        camera.alpha += 0.0015 * animationRatio;
     });
 
     const hknp = await HavokPhysics();

@@ -150,10 +150,14 @@ async function createScene() {
     const hk = new BABYLON.HavokPlugin();
     scene.enablePhysics(new BABYLON.Vector3(0, -9.81, 0), hk);
     setupPhysicsDebugWireframe(scene);
-    const camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 2, Math.PI / 2.2, 15, new BABYLON.Vector3(0, 0, 0), scene);
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed. X is mirrored because
+    // the glTF loader converts the right-handed scene to Babylon's left-handed space.
+    const camera = new BABYLON.ArcRotateCamera('camera', 0, 0, 10, new BABYLON.Vector3(-0.07, 2.09, -0.03), scene);
+    camera.setPosition(new BABYLON.Vector3(0.06, 3.09, -17.24));
+    camera.fov = 0.4;
     camera.attachControl(canvas, true);
     camera.wheelDeltaPercentage = 0.005;
-    camera.lowerRadiusLimit = 4;
+    camera.lowerRadiusLimit = 2;
     camera.upperRadiusLimit = 60;
 
     const hemiLight = new BABYLON.HemisphericLight('hemiLight', new BABYLON.Vector3(0, 1, 0), scene);
@@ -178,26 +182,7 @@ async function createScene() {
             shadowGenerator.addShadowCaster(mesh, true);
             mesh.receiveShadows = true;
         });
-
-        const bounds = allMeshes.reduce(function (acc, mesh) {
-            const info = mesh.getHierarchyBoundingVectors(true);
-            acc.min.minimizeInPlace(info.min);
-            acc.max.maximizeInPlace(info.max);
-            return acc;
-        }, {
-            min: new BABYLON.Vector3(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY),
-            max: new BABYLON.Vector3(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY)
-        });
-
-        const center = BABYLON.Vector3.Center(bounds.min, bounds.max);
-        const radius = BABYLON.Vector3.Distance(bounds.min, bounds.max) * 0.45;
-        camera.setTarget(center);
-        camera.radius = Math.max(radius, 8);
     }
-
-    scene.registerBeforeRender(function () {
-        camera.alpha += 0.0012 * scene.getAnimationRatio();
-    });
 
     return scene;
 }

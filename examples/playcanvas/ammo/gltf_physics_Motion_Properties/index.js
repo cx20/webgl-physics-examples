@@ -589,7 +589,7 @@ function init() {
     app.root.addChild(fillLight);
 
     const camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 45 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 22.92 });
     camera.addComponent('script');
     camera.setPosition(0, 2, 15);
     app.root.addChild(camera);
@@ -615,9 +615,8 @@ function init() {
             initPhysics(gltfJson, binary, entityMap, app.systems.rigidbody.dynamicsWorld);
         dynamicBodies = bodies;
 
-        const { center, radius } = computeBodyBounds([...dynamicBodies, ...manualDynamicBodies]);
-        const startPos = new pc.Vec3(center.x, center.y + 1.5, center.z + radius);
-        controls.reset(center, startPos);
+        // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+        controls.reset(new pc.Vec3(0.07, 2.09, -0.03), new pc.Vec3(-0.06, 3.09, -17.24));
 
         const tmpT = new Ammo.btTransform();
         const BT_DISABLE_WORLD_GRAVITY = 1;

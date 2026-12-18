@@ -907,10 +907,13 @@ async function main() {
   const center = [(sceneMin[0] + sceneMax[0]) / 2, (sceneMin[1] + sceneMax[1]) / 2, (sceneMin[2] + sceneMax[2]) / 2];
   const span = Math.max(sceneMax[0] - sceneMin[0], sceneMax[1] - sceneMin[1], sceneMax[2] - sceneMin[2], 1);
   const radius = span * 0.5;
-  const camTarget = [...center];
-  let camTheta  = 0.6;   // azimuth (rad)
-  let camPhi    = Math.atan2(radius * 0.35, radius * 1.5);   // ~0.23
-  let camRadius = Math.sqrt((radius * 1.5) ** 2 + (radius * 0.35) ** 2);
+  // Reference view: the camera authored in the model (yfov 0.4 rad); it stays put until dragged.
+  const camEye = [-0.02, 2.53, 7.24];
+  const camTarget = [-0.02, 0.41, 0.17];
+  const camOffset = [camEye[0] - camTarget[0], camEye[1] - camTarget[1], camEye[2] - camTarget[2]];
+  let camRadius = Math.hypot(camOffset[0], camOffset[1], camOffset[2]);
+  let camTheta  = Math.atan2(camOffset[0], camOffset[2]);   // azimuth (rad)
+  let camPhi    = Math.asin(camOffset[1] / camRadius);      // elevation (rad)
   const far = Math.max(2000, radius * 60);
 
   let aspect = 1;
@@ -921,7 +924,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, far, fovAxis);
+    camera.setProjectionFov(22.92, aspect, 0.1, far, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

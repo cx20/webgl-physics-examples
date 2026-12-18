@@ -179,7 +179,7 @@ const load = async function () {
 
   const gltfJson = await fetchGltfJsonFromGlb(MODEL_URL);
 
-  // Camera: reuse the glTF camera node's transform for the intended framing.
+  // Reference view: the camera authored in the model (its node transform and yfov 0.4 rad), fixed.
   const camNode = gltfJson.nodes.find((n) => n.camera !== undefined) || {};
   const camPos = camNode.translation || [0, 2.5, 7.5];
   const camRot = camNode.rotation || [0, 0, 0, 1];
@@ -189,7 +189,7 @@ const load = async function () {
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 100;
-  cameraComponent.setFovyAndChangeFocalLength(30);
+  cameraComponent.setFovyAndChangeFocalLength(22.92);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
   // Light

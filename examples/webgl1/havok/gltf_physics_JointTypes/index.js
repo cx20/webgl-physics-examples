@@ -28,9 +28,6 @@ let worldId;
 let viewProj = mat4.create();
 let projection = mat4.create();
 let view = mat4.create();
-let cameraCenter = vec3.create();
-let cameraRadius = 18;
-let cameraHeight = 7;
 
 let whiteTexture;
 let debugBoxMesh;
@@ -1580,14 +1577,11 @@ function renderFrame(timeSec) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const aspect = canvas.width / canvas.height;
-    mat4.perspective(projection, Math.PI / 4, aspect, 0.1, 2000);
+    mat4.perspective(projection, 0.4, aspect, 0.1, 2000);
 
-    const eye = vec3.fromValues(
-        cameraCenter[0],
-        cameraCenter[1] + cameraHeight,
-        cameraCenter[2] - cameraRadius
-    );
-    mat4.lookAt(view, eye, cameraCenter, [0, 1, 0]);
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+    const eye = vec3.fromValues(0.45, 4.92, 15.3);
+    mat4.lookAt(view, eye, [0.4, 2.78, -0.42], [0, 1, 0]);
     mat4.multiply(viewProj, projection, view);
 
     gl.useProgram(program);
@@ -1679,9 +1673,6 @@ window.addEventListener('keydown', event => {
     const sizeZ = bbox.max[2] - bbox.min[2];
     const diagonal = Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ);
 
-    vec3.set(cameraCenter, centerX, centerY, centerZ);
-    cameraRadius = Math.max(diagonal * 0.72, 5.8);
-    cameraHeight = Math.min(sizeY * 0.25, 2.0);
 
     initPhysics();
     updatePhysicsTransforms();

@@ -656,10 +656,10 @@ function frame(timeMs) {
 }
 
 function writeCamera(timeMs) {
-    const t = timeMs * 0.00022;
-    const eye = [Math.sin(t) * 18, 8, Math.cos(t) * 18];
-    mat4Perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 160);
-    mat4LookAt(viewMatrix, eye, [0, 4, 0], [0, 1, 0]);
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+    const eye = [-0.06, 3.09, -17.24];
+    mat4Perspective(projectionMatrix, 0.4, canvas.width / canvas.height, 0.1, 160);
+    mat4LookAt(viewMatrix, eye, [0.07, 2.09, -0.03], [0, 1, 0]);
     viewProjectionMatrix.set(mat4Multiply(projectionMatrix, viewMatrix));
 }
 

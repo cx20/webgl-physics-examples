@@ -149,7 +149,14 @@ async function main() {
 
     // View the front of the scene (azimuth rotated 180 deg from the Babylon.js example so the
     // sloped floor's top faces the camera): ArcRotate at alpha +PI/2, beta PI/2.2.
-    const camera = createArcRotateCamera(Math.PI / 2, Math.PI / 2.2, 11, { x: 0, y: 2.6, z: -2.4 });
+    // Reference view: the camera authored in the model (yfov 0.4 rad), fixed. X is mirrored because
+    // the scene is converted to Babylon's left-handed space.
+    const eye = { x: 13.78, y: 8.08, z: 13.24 };
+    const target = { x: -0.19, y: 1.3, z: -0.57 };
+    const offset = [eye.x - target.x, eye.y - target.y, eye.z - target.z];
+    const radius = Math.hypot(offset[0], offset[1], offset[2]);
+    const camera = createArcRotateCamera(Math.atan2(offset[2], offset[0]), Math.acos(offset[1] / radius), radius, target);
+    camera.fov = 0.4;
     scene.camera = camera;
     attachControl(camera, canvas, scene);
 
@@ -162,7 +169,6 @@ async function main() {
 
     const fpsEl = document.getElementById('fps');
     let lastTime = performance.now();
-    let lastFrameTime = 0;
     let frameCount = 0;
     onBeforeRender(scene, () => {
         frameCount++;
@@ -172,10 +178,6 @@ async function main() {
             frameCount = 0;
             lastTime = now;
         }
-        // Framerate-independent spin to match the Babylon.js sample's getAnimationRatio().
-        const animationRatio = lastFrameTime ? (now - lastFrameTime) / (1000 / 60) : 1;
-        lastFrameTime = now;
-        camera.alpha += 0.0015 * animationRatio;
     });
 
     const hknp = await HavokPhysics();

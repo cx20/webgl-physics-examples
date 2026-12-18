@@ -247,8 +247,6 @@ async function loadModelAndBuildPhysics() {
   const box = new THREE.Box3().setFromObject(root);
   const center = box.getCenter(new THREE.Vector3());
   const radius = box.getSize(new THREE.Vector3()).length() * 0.45;
-  controls.target.copy(center);
-  camera.position.set(center.x + radius, center.y + radius * 0.45, center.z + radius);
   camera.far = Math.max(200, radius * 40);
   camera.updateProjectionMatrix();
   controls.update();
@@ -525,8 +523,9 @@ async function main() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf6f7fa);
 
-  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 500);
-  camera.position.set(10, 7, 10);
+  // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+  camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(0.4), window.innerWidth / window.innerHeight, 0.1, 500);
+  camera.position.set(-0.03, 5.09, -14.08);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -551,8 +550,7 @@ async function main() {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.autoRotate = true;
-  controls.autoRotateSpeed = 0.5;
+  controls.target.set(0.09, 1.55, 0.29);
 
   window.addEventListener('resize', onWindowResize);
 

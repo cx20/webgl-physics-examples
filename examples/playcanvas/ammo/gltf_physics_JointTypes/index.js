@@ -551,7 +551,7 @@ function init() {
     app.root.addChild(fillLight);
 
     const camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 45 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 22.92 });
     camera.addComponent('script');
     camera.setPosition(0, 2, 20);
     app.root.addChild(camera);
@@ -578,13 +578,8 @@ function init() {
         dynamicBodies = result.dynamicBodies;
         debugEntities = result.debugEntities;
 
-        const { center, radius } = computeBodyBounds(dynamicBodies);
-        // Head-on from +Z (the side the model's own camera looks from), about 8 degrees above
-        // horizontal: PI / 2.2 is the beta the Babylon.js + Havok version constructs its camera with
-        // (its effective angle ends up near horizontal, because setTarget() re-derives beta).
-        const elevation = Math.PI / 2 - Math.PI / 2.2;
-        const startPos = new pc.Vec3(center.x, center.y + radius * Math.sin(elevation), center.z + radius * Math.cos(elevation));
-        controls.reset(center, startPos);
+        // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+        controls.reset(new pc.Vec3(0.4, 2.78, -0.42), new pc.Vec3(0.45, 4.92, 15.3));
 
         app.on('update', () => {
             if (showWireframe) drawPhysicsDebug(app, debugEntities);

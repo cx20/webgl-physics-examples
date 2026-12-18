@@ -745,29 +745,18 @@ const load = async function () {
 
   initPhysics();
 
-  // Camera: a slow orbit (no roll) framed on the scene; the bounds are filled in once the
-  // model has loaded and rendered one frame.
+  // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
   const cameraEntity = Rn.createCameraEntity(engine);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;
-  cameraComponent.setFovyAndChangeFocalLength(45);
+  cameraComponent.setFovyAndChangeFocalLength(22.92);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-  let orbitCenter = [0, 2, 0];
-  let orbitRadiusH = 16;
-  let orbitHeight = 8;
-  let orbitAngle = 0;
-  function applyCamera() {
-    const eye = [
-      orbitCenter[0] + Math.sin(orbitAngle) * orbitRadiusH,
-      orbitHeight,
-      orbitCenter[2] + Math.cos(orbitAngle) * orbitRadiusH,
-    ];
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray(eye);
-    cameraEntity.localRotation = Rn.Quaternion.fromCopyArray(lookAtQuaternion(eye, orbitCenter, [0, 1, 0]));
-  }
-  applyCamera();
+  const camEye = [0.45, 4.92, 15.3];
+  const camTarget = [0.4, 2.78, -0.42];
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camEye);
+  cameraEntity.localRotation = Rn.Quaternion.fromCopyArray(lookAtQuaternion(camEye, camTarget, [0, 1, 0]));
 
   // Light
   const lightEntity = Rn.createLightEntity(engine);
@@ -846,15 +835,6 @@ const load = async function () {
   // Render one frame first so world matrices (for the compound bounding box) are ready.
   try { engine.process([expression]); } catch (e) {}
 
-  // Frame the orbit camera to the loaded model's bounds.
-  const sceneAABB = getSceneAABB(modelRenderPass.entities);
-  if (sceneAABB) {
-    orbitCenter = sceneAABB.center;
-    const diag = Math.hypot(sceneAABB.size[0], sceneAABB.size[1], sceneAABB.size[2]);
-    orbitRadiusH = Math.max(diag * 0.62, 8);
-    orbitHeight = orbitCenter[1] + Math.max(sceneAABB.size[1] * 0.4, diag * 0.28);
-    applyCamera();
-  }
 
   // Build a collision shape from a collider geometry: implicit (box/sphere/capsule/cylinder)
   // or, for convex/mesh colliders, a convex hull / triangle mesh from the glTF mesh data.
@@ -1071,8 +1051,6 @@ const load = async function () {
   }, 1000 / 60);
 
   const draw = function () {
-    orbitAngle += 0.0015;
-    applyCamera();
     engine.process([expression]);
     requestAnimationFrame(draw);
   };

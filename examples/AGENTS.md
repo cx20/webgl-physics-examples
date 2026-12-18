@@ -62,7 +62,8 @@ Shogi*; the principle is general):
       **Havok `HP_Shape_CreateBox` uses full lengths**.
 - [ ] **Thin static floors tunnel.** Make the *physics* floor thick (the *rendered* plate may stay
       thin) with aligned top surfaces.
-- [ ] **Camera** same eye/target/FOV (`(0,0,40)` → origin, 45°), no auto-rotation.
+- [ ] **Camera** same eye/target/FOV (`(0,0,40)` → origin, 45°), no auto-rotation. `gltf_physics_*` scenes use
+      the camera authored in the model (eye/target table in `docs/physics-implementation-notes.md` §6.1).
 
 ## Renderer notes
 
