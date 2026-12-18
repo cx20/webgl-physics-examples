@@ -155,9 +155,8 @@ gr.register(() => {
 
             // Collider wireframe placed as a sibling (scene child) and synced to the physics
             // transform each frame.
-            // WIP: the node is created (debugNodes fills) and the material is valid, but the
-            // LINES wireframe geometry does not render with the default mesh material yet.
-            // Needs follow-up (box/ball meshes themselves render fine).
+            // The wire geometries are custom types, so they only exist because index.html declares
+            // them (<geometry name="collider-box-wire" type="collider-box-wire"/>).
             try {
                 const wireName = this.shape === "box" ? "collider-box-wire" : "collider-sphere-wire";
                 const parent = this.node.parent || this.node;
