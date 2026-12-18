@@ -61,22 +61,22 @@ let ticker;
 let world;
 let oimoGround;
 let oimoBoxes = [];
-let rad = 0;
 
 function initScene() {
     camera = new Hilo3d.PerspectiveCamera({
         aspect: innerWidth / innerHeight,
         far: 200,
         near: 0.1,
-        x: 0,
-        y: 10,
-        z: 20
+        fov: 45.84,
+        x: -0.67,
+        y: 6.49,
+        z: 15.4
     });
 
     stage = new Hilo3d.Stage({
         container: document.getElementById('container'),
         camera: camera,
-        clearColor: new Hilo3d.Color(0.0, 0.0, 0.0),
+        clearColor: new Hilo3d.Color(0.2, 0.2, 0.3),
         width: innerWidth,
         height: innerHeight
     });
@@ -244,10 +244,9 @@ function animate() {
             meshBox.quaternion.set(rot.x, rot.y, rot.z, rot.w);
         }
         
-        camera.lookAt( new Hilo3d.Vector3(0,0,0));
-        camera.setPosition( 20 * Math.sin(rad), 10, 20 * Math.cos(rad));
-        
-        rad += Math.PI/180 * 0.1;
+        // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units.
+        camera.setPosition(-0.67, 6.49, 15.4);
+        camera.lookAt( new Hilo3d.Vector3(-0.67, 1.16, -0.6));
     };
 
     ticker = new Hilo3d.Ticker(60);

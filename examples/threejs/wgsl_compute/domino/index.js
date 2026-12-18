@@ -53,8 +53,10 @@ let lastTime = -1;
 function initScene() {
     scene = new THREE.Scene();
 
-    camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.position.set(0, 35, 50);
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units;
+    // the chains run along -z, so the camera sits to the side.
+    camera.position.set(57, 23.6, 2.5);
 
     const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(0.45, 0.9, 0.35).normalize();
@@ -235,14 +237,12 @@ async function main() {
     initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
-    renderer.setClearColor(0x14171A);
+    renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 5, 0);
-    controls.autoRotate      = true;
-    controls.autoRotateSpeed = 0.5;
+    controls.target.set(-3, 3.6, 2.5);
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;

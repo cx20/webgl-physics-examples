@@ -51,7 +51,23 @@ function getRgbColor(colorType)
 }
 
 const Quaternion = gr.lib.math.Quaternion;
+// MouseCameraControl builds its orbit frame from a transform that is not updated yet, so the
+// camera ends up level and off-axis. Give it the frame of the intended view: eye -> control.center.
+function aimCamera(ex, ey, ez) {
+    const Vector3 = gr.lib.math.Vector3;
+    const Quaternion = gr.lib.math.Quaternion;
+    const control = gr("#main")("camera").first().getComponent("MouseCameraControl");
+    const offset = new Vector3(ex, ey, ez).subtractWith(control.center);
+    control.distance = offset.magnitude;
+    control._initialDirection = Vector3.normalize(offset);
+    control._initialRotation = Quaternion.multiply(
+        Quaternion.angleAxis(Math.atan2(offset.X, offset.Z), Vector3.YUnit),
+        Quaternion.angleAxis(-Math.atan2(offset.Y, Math.hypot(offset.X, offset.Z)), Vector3.XUnit));
+    control._lastCenter = null; // forces the next $update to re-apply the transform
+}
+
 gr(function() {
+    aimCamera(-0.67, 8.85, 21.15);
     const scene = gr("#main")("scene").single();
     for ( let x = 0; x < 16; x++ ) {
         for ( let z = 0; z < 16; z ++ ) {

@@ -125,15 +125,12 @@ function createColors() {
     return colors;
 }
 
-function writeCamera(timeMs) {
-    const t = timeMs * 0.00016;
-    const eye = [
-        Math.sin(t) * 46,
-        35,
-        Math.cos(t) * 46,
-    ];
-    mat4Perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
-    mat4LookAt(viewMatrix, eye, [0, 5, 0], [0, 1, 0]);
+function writeCamera() {
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units;
+    // the chains run along -z, so the camera sits to the side.
+    const eye = [57, 23.6, 2.5];
+    mat4Perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 200);
+    mat4LookAt(viewMatrix, eye, [-3, 3.6, 2.5], [0, 1, 0]);
     mat4Multiply(viewProjectionMatrix, projectionMatrix, viewMatrix);
     device.queue.writeBuffer(cameraBuffer, 0, viewProjectionMatrix);
 }
@@ -145,7 +142,7 @@ function frame(timeMs) {
     const dt = Math.min((timeMs - lastTime) / 1000, 1 / 30);
     lastTime = timeMs;
 
-    writeCamera(timeMs);
+    writeCamera();
     device.queue.writeBuffer(simParamsBuffer, 0, new Float32Array([dt / SUBSTEPS, 9.81, 0.992, 0]));
 
     const encoder = device.createCommandEncoder();
@@ -160,7 +157,7 @@ function frame(timeMs) {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.08, g: 0.09, b: 0.10, a: 1.0 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store',
         }],

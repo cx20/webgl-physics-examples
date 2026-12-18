@@ -53,7 +53,7 @@ function getRgbColor(c) {
 
 let canvas = document.getElementById("c");
 let gl = canvas.getContext("webgl2");
-gl.clearColor(0.05, 0.05, 0.1, 1.0);
+gl.clearColor(0.2, 0.2, 0.3, 1.0);
 gl.enable(gl.DEPTH_TEST);
 gl.depthFunc(gl.LEQUAL);
 
@@ -122,12 +122,12 @@ let perspective = function (fovy, aspect, near, far) {
 gl.uniformMatrix4fv(
     gl.getUniformLocation(program, "pMatrix"),
     false,
-    perspective(45, canvas.width / canvas.height, 0.1, 200)
+    perspective(45.84, canvas.width / canvas.height, 0.1, 200)
 );
 (function() {
     let viewMat = mat4.create();
-    mat4.lookAt(viewMat, [60, 50, 0], [0, 0, 0], [0, 1, 0]);
-    mat4.multiply(lineVP, perspective(45, canvas.width / canvas.height, 0.1, 200), viewMat);
+    mat4.lookAt(viewMat, [55.5, 23.6, 4], [-4.5, 3.6, 4], [0, 1, 0]);
+    mat4.multiply(lineVP, perspective(45.84, canvas.width / canvas.height, 0.1, 200), viewMat);
 })();
 
 // --- Geometry (box) ---

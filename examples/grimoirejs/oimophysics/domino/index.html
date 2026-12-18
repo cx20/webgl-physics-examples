@@ -12,9 +12,11 @@
 <script type="text/goml" id="main">
   <goml width="fit" height="fit">
       <scene>
-          <camera class="camera" near="0.1" far="300.0" aspect="1.0" fovy="60d" position="0,10,12" rotation="y(0d)">
+          <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
+               alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
+          <camera class="camera" near="0.1" far="400.0" aspect="1.0" fovy="45.84d" position="-0.67,8.85,21.15">
               <camera.components>
-                  <MouseCameraControl></MouseCameraControl>
+                  <MouseCameraControl center="-0.67,1.52,-0.85"></MouseCameraControl>
               </camera.components>
           </camera>
           <rigid-cube geometry="cube" position="0,0,0" scale="12, 0.2, 12" texture="../../../../assets/textures/grass.jpg" move="false">

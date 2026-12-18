@@ -144,7 +144,7 @@ function init() {
 
     canvas = document.getElementById("world");
     glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
-    renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0, green:0, blue:0, alpha:1}});
+    renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0.2, green:0.2, blue:0.3, alpha:1}});
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
@@ -162,12 +162,13 @@ function init() {
 
 // initialize Camera
 function initCamera() {
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units.
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 20.0, 30.0),
-        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
+        eye: new GLBoost.Vector3(-0.32, 7.47, 18.65),
+        center: new GLBoost.Vector3(-0.32, 1.14, -0.35),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
-        fovy: 45.0,
+        fovy: 45.84,
         aspect: width/height,
         zNear: 0.1,
         zFar: 2000.0

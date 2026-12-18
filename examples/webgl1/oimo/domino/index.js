@@ -54,7 +54,7 @@ function getRgbColor( c )
 
 let c = document.getElementById("c");
 let gl = c.getContext("experimental-webgl");
-gl.clearColor(0.05, 0.05, 0.1, 1.0);
+gl.clearColor(0.2, 0.2, 0.3, 1.0);
 gl.enable(gl.DEPTH_TEST);
 let dominoIBO, dominoPosVBO;
 let lineProgram, linePosLoc, lineVPLoc, lineModelLoc, lineColorLoc;
@@ -118,7 +118,7 @@ let perspective = function (fovy, aspect, near, far) {
     ]);
 };
 gl.uniformMatrix4fv(gl.getUniformLocation(p1, "pMatrix"), false,
-    perspective(45, c.width / c.height, 0.1, 200));
+    perspective(45.84, c.width / c.height, 0.1, 200));
 
 let w = 1;
 let h = 2;
@@ -235,8 +235,8 @@ gl.bufferData(gl.ARRAY_BUFFER, colArray, gl.STATIC_DRAW);
 
 (function() {
     let viewMat = mat4.create();
-    mat4.lookAt(viewMat, [60.0, 50.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-    mat4.multiply(lineVP, perspective(45, c.width / c.height, 0.1, 200), viewMat);
+    mat4.lookAt(viewMat, [55.5, 23.6, 4.0], [-4.5, 3.6, 4.0], [0.0, 1.0, 0.0]);
+    mat4.multiply(lineVP, perspective(45.84, c.width / c.height, 0.1, 200), viewMat);
 })();
 lineProgram = gl.createProgram();
 (function() {
