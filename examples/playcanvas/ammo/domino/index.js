@@ -147,14 +147,15 @@ function init() {
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
-        clearColor: new pc.Color(0.5, 0.5, 0.8),
-        farClip: 50
+        clearColor: new pc.Color(0.2, 0.2, 0.3),
+        fov: 45.84,
+        farClip: 100
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 10, 15));
+    cc.reset(new pc.Vec3(-1.67, 1.46, 0.45), new pc.Vec3(-1.67, 6.79, 16.45));
 
     let domino = new pc.Entity("domino");
     domino.setLocalPosition(0, 5, 0);

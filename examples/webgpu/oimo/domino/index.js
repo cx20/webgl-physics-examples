@@ -72,17 +72,17 @@ const BOX_WIRE_INDICES = new Uint16Array([0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4
 const LINE_MAX = 257;
 const lineUniformData = new Float32Array(LINE_ALIGN / 4 * LINE_MAX);
 const lineModelTmp = new Float32Array(16);
-// View matrix for lookAt(60,50,0 -> 0,0,0): column-major
+// View matrix for lookAt(55.5,23.6,4 -> -4.5,3.6,4): column-major
 const DOMINO_VIEW = new Float32Array([
-    0, -0.6401844, 0.7682213, 0,
-    0,  0.7682213, 0.6401844, 0,
+    0, -0.3162278, 0.9486833, 0,
+    0,  0.9486833, 0.3162278, 0,
    -1,  0,         0,         0,
-    0,  0,        -78.10247,  1
+    4, -4.8383,   -60.11490,  1
 ]);
 let lineViewProj = new Float32Array(16);
 
 function computeLineViewProj(aspect) {
-    const p = makePerspective(45, aspect, 0.1, 200);
+    const p = makePerspective(45.84, aspect, 0.1, 200);
     for (let c = 0; c < 4; c++)
         for (let row = 0; row < 4; row++) {
             let s = 0;
@@ -110,7 +110,7 @@ async function init() {
         canvas.height = window.innerHeight;
         depthTexture.destroy();
         depthTexture = createDepthTexture();
-        const pMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 200);
+        const pMatrix = makePerspective(45.84, canvas.width / canvas.height, 0.1, 200);
         device.queue.writeBuffer(uniformBuffer, 0, pMatrix);
         computeLineViewProj(canvas.width / canvas.height);
     });
@@ -179,7 +179,7 @@ async function init() {
         size: 64,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
-    const pMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 200);
+    const pMatrix = makePerspective(45.84, canvas.width / canvas.height, 0.1, 200);
     device.queue.writeBuffer(uniformBuffer, 0, pMatrix);
     computeLineViewProj(canvas.width / canvas.height);
 
@@ -361,7 +361,7 @@ function render() {
         colorAttachments: [{
             view: textureView,
             loadOp: 'clear',
-            clearValue: { r: 0.05, g: 0.05, b: 0.1, a: 1.0 },
+            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
             storeOp: 'store'
         }],
         depthStencilAttachment: {

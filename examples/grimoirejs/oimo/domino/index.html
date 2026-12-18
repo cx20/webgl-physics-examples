@@ -13,9 +13,11 @@
   <goml width="fit" height="fit">
       <scene>
           <light rotation="x(-30d)" color="white" type="directional" position="0,10,0" intensity="5"/>
-          <camera class="camera" near="0.1" far="200.0" aspect="1.0" fovy="45d" position="0,10,12" rotation="y(0d)">
+          <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
+               alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
+          <camera class="camera" near="0.1" far="400.0" aspect="1.0" fovy="45.84d" position="-1.33,8.07,18.5">
               <camera.components>
-                  <MouseCameraControl></MouseCameraControl>
+                  <MouseCameraControl center="-1.33,1.4,-1.5"></MouseCameraControl>
               </camera.components>
           </camera>
           <mesh geometry="cube" position="0,0,0" scale="12, 0.2, 12" texture="../../../../assets/textures/grass.jpg">

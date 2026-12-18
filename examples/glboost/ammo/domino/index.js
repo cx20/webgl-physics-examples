@@ -287,16 +287,20 @@ window.addEventListener("load", function () {
 
     canvas = document.getElementById("world");
     glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
-    renderer = glBoostContext.createRenderer({canvas : canvas, clearColor: {red: 0, green: 0, blue: 0, alpha: 1}});
+    renderer = glBoostContext.createRenderer({canvas : canvas, clearColor: {red: 0.2, green: 0.2, blue: 0.3, alpha: 1}});
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units.
+    // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
+    // offset given here is pre-divided by that.
+    const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 10, 20),
-        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
+        eye: new GLBoost.Vector3(0.33, 1.14 + 6.33 * eyeScale, 0.05 + 19.0 * eyeScale),
+        center: new GLBoost.Vector3(0.33, 1.14, 0.05),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
-        fovy: 45.0,
+        fovy: 45.84,
         aspect: window.innerWidth/window.innerHeight,
         zNear: 0.01,
         zFar: 2000.0

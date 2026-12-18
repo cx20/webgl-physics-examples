@@ -377,13 +377,14 @@ function drawBox(position, rotation, scale, color) {
 function render(timeMs) {
     checkResult(HK.HP_World_Step(worldId, 1 / 60), 'HP_World_Step');
 
-    const t = timeMs * 0.001;
-    const eye = [Math.sin(t * 0.1) * 80, 50, Math.cos(t * 0.1) * 80];
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's
+    // units; the chains here run along -z, so the camera sits on the +x side.
+    const eye = [55.5, 23.6, 4];
 
-    mat4.perspective(projectionMatrix, Math.PI / 4, canvas.width / canvas.height, 0.1, 300.0);
-    mat4.lookAt(viewMatrix, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 300.0);
+    mat4.lookAt(viewMatrix, eye, [-4.5, 3.6, 4], [0, 1, 0]);
 
-    gl.clearColor(0.05, 0.05, 0.1, 1.0);
+    gl.clearColor(0.2, 0.2, 0.3, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(program);

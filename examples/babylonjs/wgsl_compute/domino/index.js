@@ -101,7 +101,10 @@ const createScene = async function () {
     const camera = new BABYLON.ArcRotateCamera('camera',
         -Math.PI / 180 * 55, Math.PI / 180 * 52, 58,
         BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 2, 0));
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units;
+    // the chains run along -z, so the camera sits to the side.
+    camera.setTarget(new BABYLON.Vector3(3, 3.6, 2.5));
+    camera.setPosition(new BABYLON.Vector3(-57, 23.6, 2.5));
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 300;

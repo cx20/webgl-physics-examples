@@ -690,6 +690,29 @@ single box. Give each drawn object its own uniform buffer and bind group, create
 `createDebugLineUniforms(node)` there), and call `pass.setBindGroup` per draw. The WebGL versions
 of the same loop are fine, because `gl.uniform*` takes effect immediately.
 
+### 5.6 Legacy renderers — placing a camera at a given eye/target
+
+Matching the reference view (see §6) needs an exact eye and target, and three of the older
+renderers do not take them at face value:
+
+- **Grimoire.js (`MouseCameraControl`, preset-basic 1.11.20)** — the control builds its orbit
+  frame in `$initialized` from a transform that has not been updated yet, so a camera whose eye is
+  not level with `center` ends up level and off-axis (and a `rotation` attribute or a pitched
+  parent `<object>` only moves the error around). The samples keep the control and fix its frame
+  from `index.js` (`aimCamera(ex, ey, ez)`: sets `distance`, `_initialDirection`,
+  `_initialRotation`, and clears `_lastCenter` so the next `$update` re-applies it). The background
+  is the page's CSS `background`: the render stage clears to transparent, `bgColor` has no effect.
+- **GLBoost (camera controller)** — `createCameraController()` multiplies the centre→eye vector
+  by `1 / tan(fovy / 2)`. Pre-divide the offset (`eyeScale = Math.tan(fovy / 2)`), or the camera
+  sits ~2.4× too far at the reference FOV. Cells without a controller take the raw eye.
+- **ClayGL (`OrbitControl`)** — set the view with
+  `setOption({ center, distance, alpha, beta })` (`alpha` = elevation in degrees); the camera's own
+  `position`/`lookAt` is overwritten on the first update.
+
+Also note the raw `webgl1|webgl2/oimo` shaders carry their own `lookAt()`; its translation column
+must be `-dot(u, eye), -dot(v, eye), -dot(w, eye)` — a copy that repeated `u` went unnoticed while
+every target was the origin.
+
 ---
 
 ## 6. Cross‑implementation consistency checklist
