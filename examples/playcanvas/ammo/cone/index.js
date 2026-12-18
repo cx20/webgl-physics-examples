@@ -83,7 +83,7 @@ function init() {
 
     function createTransparentMaterial(color) {
         var material = new pc.StandardMaterial();
-        material.opacity = 0.5;
+        material.opacity = 0.6;
         material.blendType = pc.BLEND_NORMAL;
         material.diffuse = color;
         material.update()
@@ -130,8 +130,8 @@ function init() {
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
-        clearColor: new pc.Color(0.5, 0.5, 0.8),
-        fav: 60,
+        clearColor: new pc.Color(0.24, 0.25, 0.28),
+        fov: 60,
         nearClip: 0.01,
         farClip: 1000
     });
@@ -139,7 +139,8 @@ function init() {
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 10, 40));
+    // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(18, 20, 30));
 
     let boxDataSet = [
         { size:[10, 10,  1], pos:[ 0, 5,-5], rot:[0,0,0] },
@@ -160,7 +161,7 @@ function init() {
         box.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.5 });
         let boxModel = new pc.Entity("boxModel");
         boxModel.setLocalScale(size[0], size[1], size[2]);
-        let whiteMaterial = createTransparentMaterial(new pc.Color(1, 1, 1));
+        let whiteMaterial = createTransparentMaterial(new pc.Color(0.24, 0.25, 0.28));
         boxModel.addComponent("model", { type: "box", material: whiteMaterial });
         box.addChild(boxModel);
         app.root.addChild(box);
@@ -185,8 +186,7 @@ function init() {
     floor.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.8 });
     let floorModel = new pc.Entity("floorModel");
     floorModel.setLocalScale(40, 4, 40);
-    //let floorMaterial = createColorMaterial(new pc.Color(0.8, 0.8, 0.8));
-    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg");
+    let floorMaterial = createColorMaterial(new pc.Color(0.24, 0.25, 0.28));
     floorModel.addComponent("model", { type: "box", material: floorMaterial });
     floor.addChild(floorModel);
     app.root.addChild(floor);
@@ -196,9 +196,9 @@ function init() {
     let carrots = [];
     function spawnCarrot() {
         var clone = carrotBody.clone();
-        let x = -5 + Math.random() * 10;
+        let x = -3.5 + Math.random() * 7;
         let y = 20 + Math.random() * 10;
-        let z = -5 + Math.random() * 10;
+        let z = -3.5 + Math.random() * 7;
         clone.setLocalPosition(x, y, z);
         carrots.push(clone);
         app.root.addChild(clone);
@@ -217,9 +217,9 @@ function init() {
         for (let i = 0; i < numCarrots; i++ ) {
             let carrot = carrots[i];
             if (carrot.localPosition.y < -10) {
-                let x = -5 + Math.random() * 10;
+                let x = -3.5 + Math.random() * 7;
                 let y = 20 + Math.random() * 10;
-                let z = -5 + Math.random() * 10;
+                let z = -3.5 + Math.random() * 7;
                 carrot.setLocalPosition(x, y, z);
                 carrot.rigidbody.linearVelocity = pc.Vec3.ZERO;
                 carrot.rigidbody.angularVelocity = pc.Vec3.ZERO;

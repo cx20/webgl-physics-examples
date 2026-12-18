@@ -29,6 +29,7 @@ function init() {
     camera.position.set(18, 20, 30);
 
     scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x3d4047);
 
     content = new THREE.Object3D();
     scene.add(content);
@@ -73,7 +74,6 @@ function init() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
 
     initOimoPhysics();
 }
@@ -138,9 +138,9 @@ function initOimoPhysics() {
     let i = max;
 
     while (i--) {
-        let x = -5 + Math.random() * 10;
+        let x = -3.5 + Math.random() * 7;
         let y = 20 + Math.random() * 10;
-        let z = -5 + Math.random() * 10;
+        let z = -3.5 + Math.random() * 7;
         let w = 2 + Math.random() * 1;
         let h = 1 + Math.random() * 1;
         let d = 1 + Math.random() * 1;
@@ -194,9 +194,9 @@ function updateOimoPhysics() {
         
         // reset position
         if (mesh.position.y < -10) {
-            let x = -5 + Math.random() * 10;
+            let x = -3.5 + Math.random() * 7;
             let y = 20 + Math.random() * 10;
-            let z = -5 + Math.random() * 10;
+            let z = -3.5 + Math.random() * 7;
 
             body.setAngularVelocity(new OIMO.Vec3(0, 0, 0));
             body.setLinearVelocity(new OIMO.Vec3(0, -9.80665, 0));

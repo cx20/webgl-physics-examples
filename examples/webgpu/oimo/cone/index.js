@@ -1,8 +1,11 @@
 const { mat4, vec3, quat } = glMatrix;
 let showWireframe = true;
 
-const CONE_COUNT = 160;
-const BASKET_HALF = 3.0;
+// Same scene as the other cone cells: a 40 x 4 x 40 slab with an open box container (four
+// 10 x 10 x 1 walls) at the centre; 200 cones of radius 1 and height 4 drop into it.
+const CONE_COUNT = 200;
+const CONE_RADIUS = 1;
+const CONE_HEIGHT = 4;
 const WALL_RENDER_Y_OFFSET = 0.03;
 const CONE_TEXTURE = '../../../../assets/textures/carrot.jpg';
 
@@ -205,12 +208,12 @@ function initPhysics() {
         gravity: [0, -9.81, 0]
     });
 
-    ground = { size: [20, 2, 20], pos: [0, -2, 0] };
+    ground = { size: [40, 4, 40], pos: [0, -2, 0] };
     basketWalls = [
-        { size: [6.2, 5, 0.5], pos: [0, 1.5, -3.2] },
-        { size: [6.2, 5, 0.5], pos: [0, 1.5, 3.2] },
-        { size: [0.5, 5, 6.2], pos: [-3.2, 1.5, 0] },
-        { size: [0.5, 5, 6.2], pos: [3.2, 1.5, 0] }
+        { size: [10, 10, 1], pos: [0, 5, -5] },
+        { size: [10, 10, 1], pos: [0, 5, 5] },
+        { size: [1, 10, 10], pos: [-5, 5, 0] },
+        { size: [1, 10, 10], pos: [5, 5, 0] }
     ];
 
     world.add({
@@ -239,15 +242,16 @@ function initPhysics() {
 
     cones = [];
     for (let i = 0; i < CONE_COUNT; i++) {
-        const radius = 0.45 + Math.random() * 0.3;
-        const height = 1.2 + Math.random() * 1.0;
+        const radius = CONE_RADIUS;
+        const height = CONE_HEIGHT;
         const body = world.add({
             type: 'cylinder',
             size: [radius, height, radius],
             pos: [
-                (Math.random() - 0.5) * (BASKET_HALF * 1.5),
-                6 + Math.random() * 14,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.5)
+                -3.5 + Math.random() * 7,
+                // Oimo separates deeply overlapping bodies explosively, so the first drop is spread out in height.
+                20 + Math.random() * 10 + i * 0.5,
+                -3.5 + Math.random() * 7
             ],
             rot: [Math.random() * 20, Math.random() * 360, Math.random() * 20],
             move: true,
@@ -321,26 +325,26 @@ function render(timeMs) {
 
     for (const item of cones) {
         const p = item.body.getPosition();
-        if (p.y < -20) {
+        if (p.y < -10) {
             item.body.resetPosition(
-                (Math.random() - 0.5) * (BASKET_HALF * 1.5),
-                9 + Math.random() * 8,
-                (Math.random() - 0.5) * (BASKET_HALF * 1.5)
+                -3.5 + Math.random() * 7,
+                20 + Math.random() * 10,
+                -3.5 + Math.random() * 7
             );
         }
     }
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 12, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 3, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+    const eye = vec3.fromValues(18, 20, 30);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, Math.PI / 3, canvas.width / canvas.height, 0.1, 150);
     mat4.multiply(viewProj, projection, view);
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.97, g: 0.97, b: 0.98, a: 1.0 },
+            clearValue: { r: 0.24, g: 0.25, b: 0.28, a: 1.0 },
             loadOp: 'clear',
             storeOp: 'store'
         }],

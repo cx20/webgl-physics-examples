@@ -15,7 +15,6 @@ const CONE_HEIGHT = 1.0 * SCALE;    // 4.0
 const CONE_HULL_SEGMENTS = 16;
 const MAX_CARROTS = 200;
 const CARROT_TEX = 'https://cx20.github.io/webgl-physics-examples/assets/textures/carrot.jpg';
-const GRASS_TEX  = 'https://cx20.github.io/webgl-physics-examples/assets/textures/grass.jpg';
 
 const _DBG_COLOR_DYNAMIC = new pc.Color(0, 1, 0, 1);
 const _DBG_COLOR_STATIC  = new pc.Color(1, 1, 0, 1);
@@ -115,7 +114,7 @@ function randomQuaternion() {
 }
 
 function spawnPosition() {
-    return [randomRange(-5, 5), randomRange(20, 30), randomRange(-5, 5)];
+    return [randomRange(-3.5, 3.5), randomRange(20, 30), randomRange(-3.5, 3.5)];
 }
 
 function spawnCarrot() {
@@ -143,12 +142,12 @@ function initPhysics() {
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
     const floorMat = new pc.StandardMaterial();
-    floorMat.diffuseMap = getTexture(GRASS_TEX, 512, 512);
+    floorMat.diffuse = new pc.Color(0.24, 0.25, 0.28);
     floorMat.update();
 
     const wallMat = new pc.StandardMaterial();
-    wallMat.diffuse = new pc.Color(1, 1, 1);
-    wallMat.opacity = 0.5;
+    wallMat.diffuse = new pc.Color(0.24, 0.25, 0.28);
+    wallMat.opacity = 0.6;
     wallMat.blendType = pc.BLEND_NORMAL;
     wallMat.update();
 
@@ -226,12 +225,13 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.5, 0.8), nearClip: 0.01, farClip: 1000, fov: 60 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.24, 0.25, 0.28), nearClip: 0.01, farClip: 1000, fov: 60 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 10, 40));
+    // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(18, 20, 30));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

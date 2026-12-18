@@ -1,8 +1,11 @@
 import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
-const CONE_COUNT = 120;
-const BASKET_HALF = 3.0;
+// Same scene as the other cone cells: a 40 x 4 x 40 slab with an open box container (four
+// 10 x 10 x 1 walls) at the centre; 200 cones of radius 1 and height 4 drop into it.
+const CONE_COUNT = 200;
+const CONE_RADIUS = 1;
+const CONE_HEIGHT = 4;
 const WALL_RENDER_Y_OFFSET = 0.03;
 const CONE_TEXTURE = '../../../../assets/textures/carrot.jpg';
 const SHOW_DEBUG_PHYSICS = true;
@@ -413,9 +416,9 @@ function createConeConvexHullShape(radius, height, segments = CONE_HULL_SEGMENTS
 
 function randomConePosition(reset) {
     return [
-        (Math.random() - 0.5) * (BASKET_HALF * 1.5),
-        (reset ? 9 : 6) + Math.random() * (reset ? 8 : 14),
-        (Math.random() - 0.5) * (BASKET_HALF * 1.5)
+        -3.5 + Math.random() * 7,
+        20 + Math.random() * 10,
+        -3.5 + Math.random() * 7
     ];
 }
 
@@ -432,12 +435,12 @@ function initPhysics() {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    ground = { size: [20, 2, 20], pos: [0, -2, 0] };
+    ground = { size: [40, 4, 40], pos: [0, -2, 0] };
     basketWalls = [
-        { size: [6.2, 5, 0.5], pos: [0, 1.5, -3.2] },
-        { size: [6.2, 5, 0.5], pos: [0, 1.5, 3.2] },
-        { size: [0.5, 5, 6.2], pos: [-3.2, 1.5, 0] },
-        { size: [0.5, 5, 6.2], pos: [3.2, 1.5, 0] }
+        { size: [10, 10, 1], pos: [0, 5, -5] },
+        { size: [10, 10, 1], pos: [0, 5, 5] },
+        { size: [1, 10, 10], pos: [-5, 5, 0] },
+        { size: [1, 10, 10], pos: [5, 5, 0] }
     ];
 
     const groundShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, ground.size);
@@ -452,8 +455,8 @@ function initPhysics() {
 
     cones = [];
     for (let i = 0; i < CONE_COUNT; i++) {
-        const radius = 0.45 + Math.random() * 0.3;
-        const height = 1.2 + Math.random() * 1.0;
+        const radius = CONE_RADIUS;
+        const height = CONE_HEIGHT;
         const coneShapeId = createConeConvexHullShape(radius, height);
         checkResult(HK.HP_Shape_SetDensity(coneShapeId, 1), 'HP_Shape_SetDensity cone');
         const body = createBody(
@@ -548,7 +551,7 @@ function render(timeMs) {
         const pResult = HK.HP_Body_GetPosition(item.body);
         checkResult(pResult[0], 'HP_Body_GetPosition');
         const p = pResult[1];
-        if (p[1] < -20) {
+        if (p[1] < -10) {
             checkResult(HK.HP_Body_SetPosition(item.body, randomConePosition(true)), 'HP_Body_SetPosition reset');
             checkResult(HK.HP_Body_SetOrientation(item.body, randomConeQuaternion()), 'HP_Body_SetOrientation reset');
             checkResult(HK.HP_Body_SetLinearVelocity(item.body, [0, 0, 0]), 'HP_Body_SetLinearVelocity reset');
@@ -556,13 +559,13 @@ function render(timeMs) {
         }
     }
 
-    const t = timeMs * 0.001;
-    const eye = vec3.fromValues(Math.sin(t * 0.2) * 24, 12, Math.cos(t * 0.2) * 24);
-    mat4.lookAt(view, eye, [0, 3, 0], [0, 1, 0]);
-    mat4.perspective(projection, Math.PI / 4, canvas.width / canvas.height, 0.1, 150);
+    // Fixed view shared by the cone cells: eye (18, 20, 30) looking at the origin, 60 degree FOV.
+    const eye = vec3.fromValues(18, 20, 30);
+    mat4.lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mat4.perspective(projection, Math.PI / 3, canvas.width / canvas.height, 0.1, 150);
     mat4.multiply(viewProj, projection, view);
 
-    gl.clearColor(0.97, 0.97, 0.98, 1.0);
+    gl.clearColor(0.24, 0.25, 0.28, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(program);
