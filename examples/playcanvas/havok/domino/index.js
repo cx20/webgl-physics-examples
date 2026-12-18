@@ -230,12 +230,12 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.5, 0.8), farClip: 300 });
+    camera.addComponent('camera', { clearColor: new pc.Color(0.2, 0.2, 0.3), fov: 45.84, farClip: 300 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(0, 4, 0), new pc.Vec3(0, 15, 30));
+    cc.reset(new pc.Vec3(-2.7, 2.4, 0), new pc.Vec3(-2.7, 15.7, 40));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

@@ -285,10 +285,9 @@ function init(module) {
     console.log('Created scene');
     
     // create three.js scene
-    const camera = new THREE.PerspectiveCamera( 45, window.innerWidth / window.innerHeight, 0.1, 300 );
-    camera.position.x = 0;
-    camera.position.y = 120 * SCALE;
-    camera.position.z = 180 * SCALE;
+    const camera = new THREE.PerspectiveCamera( 45.84, window.innerWidth / window.innerHeight, 0.1, 300 );
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
+    camera.position.set(0.33, 7.77, 19.05);
 
     const sceneThree = new THREE.Scene();
     
@@ -314,9 +313,12 @@ function init(module) {
 
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
     renderer.setSize( window.innerWidth, window.innerHeight );
+    renderer.setClearColor(0x33334b);
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
     const controls = new OrbitControls( camera, renderer.domElement );
+    controls.target.set(0.33, 1.44, 0.05);
+    controls.update();
 
     function createDominos() {
         let BOX_SIZE = 10;

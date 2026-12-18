@@ -503,7 +503,7 @@ async function main() {
   // at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.1, 0.1, 0.15, 1.0], clear: true });
+  renderer.setClearOptions({ clearColor: [0.0331, 0.0331, 0.0732, 1.0], clear: true });
 
   // Physics world + static ground.
   HK = await HavokPhysics();
@@ -575,10 +575,10 @@ async function main() {
   }
   console.log('[Filament+Havok] bodies ready:', bodies.length, 'static wires:', staticWireframeEntities.length);
 
-  const camTarget = [0, 2, 0];
-  let camTheta  = 0.5;   // azimuth (rad)
-  let camPhi    = 0.32;   // elevation (rad)
-  let camRadius = 31.6;
+  const camTarget = [-2.7, 2.4, 0];
+  let camTheta  = 0;   // azimuth (rad)
+  let camPhi    = Math.atan2(10, 30);   // elevation (rad)
+  let camRadius = Math.hypot(13.3, 40);
 
   let aspect = 1;
   function resize() {
@@ -588,7 +588,7 @@ async function main() {
     aspect = width / height;
     view.setViewport([0, 0, width, height]);
     const fovAxis = aspect < 1 ? Fov.HORIZONTAL : Fov.VERTICAL;
-    camera.setProjectionFov(75, aspect, 0.1, 1000.0, fovAxis);
+    camera.setProjectionFov(45.84, aspect, 0.1, 1000.0, fovAxis);
   }
   window.addEventListener('resize', resize);
   resize();

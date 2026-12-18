@@ -302,11 +302,10 @@ function init() {
     let width = window.innerWidth;
     let height = window.innerHeight;
 
-    let camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 300);
-    camera.position.x = 0;
-    camera.position.y = 120 * SCALE;
-    camera.position.z = 180 * SCALE;
-    camera.lookAt(new THREE.Vector3(0, 0, 0));
+    let camera = new THREE.PerspectiveCamera(45.84, width / height, 0.1, 300);
+    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
+    camera.position.set(0.16, 3.77, 9.53);
+    camera.lookAt(new THREE.Vector3(0.16, 0.6, 0.03));
 
     scene = new THREE.Scene();
 
@@ -324,10 +323,11 @@ function init() {
 
     let renderer = new THREE.WebGLRenderer();
     renderer.setSize(width, height);
+    renderer.setClearColor(0x33334b);
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.autoRotate = true;
+    controls.target.set(0.16, 0.6, 0.03);
 
     setInterval( () => {
         updatePhysics();
