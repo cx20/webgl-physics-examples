@@ -15,6 +15,9 @@ let ballDebugMeshes = [];    // per-ball wireframes, parallel to oimoSpheres
 let showWireframe = true;
 const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2];
 const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4];
+// The outlines are depth-tested and drawn slightly larger than the collider: lines lying exactly
+// on the faces of the visible mesh would be hidden by it.
+const DEBUG_OUTSET = 1.02;
 
 let app = clay.application.create('#main', {
     init: function (app) {
@@ -249,12 +252,10 @@ function addWireframeSphere(app, r, position, color) {
 
 function createLineMesh(app, positions, position, color) {
     let geometry = new clay.Geometry();
-    geometry.attributes.position.value = new Float32Array(positions);
+    geometry.attributes.position.value = new Float32Array(positions.map(function(v) { return v * DEBUG_OUTSET; }));
     geometry.dirty();
     let material = new clay.Material({ shader: clay.shader.library.get('clay.basic') });
     material.set('color', color);
-    // Draw collider wireframes on top of the (opaque) balls so they stay visible.
-    material.depthTest = false;
     let mesh = app.createMesh(geometry, material);
     mesh.mode = (clay.Mesh.LINES !== undefined ? clay.Mesh.LINES : 1);
     mesh.position.set(position[0], position[1], position[2]);
