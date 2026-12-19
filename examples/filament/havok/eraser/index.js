@@ -30,7 +30,7 @@ const ERASER_FACE_TEXTURES = [
 
 const ERASER_COUNT = 200;
 // Flat eraser box (full side lengths) and its half-extents.
-const ERASER_SIZE = [2.4, 0.6, 1.2];
+const ERASER_SIZE = [4.0, 0.8, 2.0];
 const EHALF = [ERASER_SIZE[0] / 2, ERASER_SIZE[1] / 2, ERASER_SIZE[2] / 2];
 const ERASER_ROUGHNESS = 0.7;
 const WIREFRAME_OUTSET = 1.01;

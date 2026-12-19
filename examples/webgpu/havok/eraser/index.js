@@ -27,7 +27,7 @@ let lineUniformBuffer, lineBindGroup, lineUniformData, eraserLineModel = null;
 const MAX = 200;
 const NUM_LINE_OBJECTS = MAX + 1;
 // Flat eraser box (full side lengths).
-const ERASER_SIZE = [2.4, 0.6, 1.2];
+const ERASER_SIZE = [4.0, 0.8, 2.0];
 const EHALF = [ERASER_SIZE[0] / 2, ERASER_SIZE[1] / 2, ERASER_SIZE[2] / 2];
 // Six faces of the eraser texture, mapped to a 6-column atlas (+x,-x,+y,-y,+z,-z).
 const ERASER_FACE_TEXTURES = [

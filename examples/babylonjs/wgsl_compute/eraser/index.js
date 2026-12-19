@@ -24,7 +24,7 @@ const ERASER_TEXTURES = [
 const ERASER_COUNT = 200;
 const STATE_FLOATS = 16;
 const SUBSTEPS = 8;   // more solver iterations per frame so deep stacks converge (top stops trembling)
-const EHE = [1.2, 0.3, 0.6];  // eraser half-extents (2.4 x 0.6 x 1.2), matching the reference eraser samples
+const EHE = [2.0, 0.4, 1.0];  // eraser half-extents (4.0 x 0.8 x 2.0), matching the Babylon.js + Havok reference
 
 // Static collider: a small low floor (no walls, no ramp), matching the flat-floor reference
 // eraser samples. The visible plate is a thin 20 x 0.1 x 20 slab at y = -10; the physics floor is

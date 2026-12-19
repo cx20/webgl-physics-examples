@@ -786,6 +786,7 @@ default `0.8` rad (45.84°).
 | `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` | `40 × 0.4 × 40` grass at `y = -1.5`, four `5 × 5 × 0.5` transparent boards | `x,z ∈ ±2.5`, `y ∈ 5..15`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin |
 | `cone` | 200 cones, base radius 1, tip radius 0.1, height 4 | `40 × 4 × 40` dark slab at `y = -2`, four `10 × 10 × 1` semi‑transparent walls at `±5` (`y = 5`) | `x,z ∈ ±3.5`, `y ∈ 20..30`; below `-10` → the same region | `(18, 20, 30)` → origin, FOV 60°, background `#3d4047` |
 | `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1) | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
+| `eraser` | 200 erasers `4.0 × 0.8 × 2.0` (half‑extents `2.0 × 0.4 × 1.0`), mass 1 | `20 × 0.1 × 20` grass slab at `y = -10` (4 × 4 tiles), no walls | `x,z ∈ ±6`, `y ∈ 14..28`, random orientation; below `-15` → the same region | `(0, 0, 40)` → origin, FOV 45°, background `(0.5, 0.5, 0.8)` |
 | `coins` | one coin per Duck triangle (≈ 4212) | `20 × 20` at `y = -10` | model positions `× 0.1` | `(20.17, -2.19, 11.64)` → `(0, -8, 0)` |
 | `gltf` | unscaled Duck, box collider `1.5 × 1.5 × 1.0` | `20 × 20` light grey, top at `y = 0` | `y = 10`, tilt quaternion `(0.0695, -0.0061, 0.0869, 0.9938)`, angular velocity `(0, 0, 4.5)` | `(0, 14, 15.59)` → `(0, 5, 0)`, background `#33334b` |
 | `marbles` | all 343 spheres of the model, radius 1 | `40 × 0.4 × 40` grass (2 × 2 tiles) at `y = -1.5` | the model's own 7 × 7 × 7 grid (spacing 3.5, `±10.5`) plus `0..1` jitter in `x,z`; below `-10` → `x,z ∈ ±5`, `y ∈ 20..40` | `(25.98, 15, 0)` → origin |
@@ -800,6 +801,13 @@ Notes:
   it left every ball nearly black. `box`, `domino`, `football`, `cone`, `coins`, `gltf`,
   `marbles`, `shogi` and `eraser` have a hemispheric light and `minimum` an emissive material,
   so they are not sensitive to this.
+- *Falling Eraser*: every cell uses the `4.0 × 0.8 × 2.0` eraser. Ten cells used to be
+  `2.4 × 0.6 × 1.2`, which made the heap visibly lower from the same camera. With the larger
+  body the heap overflows the `20 × 20` floor and the spilled erasers are recycled, so the
+  reference keeps raining; the `wgsl_compute` solver spills at first as well, but builds a
+  steeper heap that comes to rest within about 40 s. The two probe builds
+  `webgpu/{havok,wgsl_compute}/eraser_debug` still use the smaller eraser, because their fixed
+  probe poses (`x = -6, -3, 0, 4, 6` at one height) are laid out for it.
 - *Falling Marbles* has no container: the lower grid layers start **below** the ground, fall
   straight out and are recycled above it, which is what produces the continuous rain.
 - The marbles are metallic. A renderer without image‑based lighting draws them black, so a cell

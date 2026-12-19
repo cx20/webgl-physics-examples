@@ -74,9 +74,10 @@ gl.uniformMatrix4fv(
     perspective(45, c.width / c.height, 0.1, 1000.0)
 );
 
-let w = 1.2;
-let h = 0.3;
-let d = 0.6;
+// Eraser half-extents (full size 4.0 x 0.8 x 2.0, as in the Babylon.js + Havok reference).
+let w = 2.0;
+let h = 0.4;
+let d = 1.0;
 let position = new Float32Array([
         // Front face
         -w, -h,  d, // v0
