@@ -17,21 +17,55 @@ const coneDebugEntities = [];    // per-cone wireframes, parallel to bodies
 const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
 
-// Mirror the other Rhodonite samples: PbrUber + RN_USE_WIREFRAME, with calcBaryCentricCoord()
-// on the mesh so the wireframe shader can draw the edges.
+// Collider outlines are line primitives (the 12 edges of a box). They are drawn in a
+// depth-tested pass, slightly larger than the collider, so that the visible mesh does not
+// swallow them.
+const DEBUG_OUTSET = 1.03;
+
 function makeDebugMaterial(color) {
   const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false, isSkinning: false, isMorphing: false });
-  try { mat.addShaderDefine('RN_USE_WIREFRAME'); } catch (e) {}
-  try { mat.setParameter('wireframe', Rn.Vector3.fromCopy3(1, 0, 1)); } catch (e) {}
   try { mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4(color)); } catch (e) {}
   return mat;
 }
 
+// points: flat xyz array, two points per line segment.
+function makeLineMesh(points, material) {
+  const primitive = Rn.Primitive.createPrimitive(engine, {
+    attributes: [new Float32Array(points)],
+    attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
+    indices: Uint32Array.from({ length: points.length / 3 }, (_, i) => i),
+    primitiveMode: Rn.PrimitiveMode.Lines,
+    material,
+  });
+  const mesh = new Rn.Mesh(engine);
+  mesh.addPrimitive(primitive);
+  return mesh;
+}
+
+function makeLineEntity(points, material) {
+  const entity = Rn.createMeshEntity(engine);
+  entity.getMesh().setMesh(makeLineMesh(points, material));
+  return entity;
+}
+
+// The 12 edges of a box of full size w x h x d, centred on the origin.
+function boxLinePoints(w = 1, h = 1, d = 1) {
+  const points = [];
+  for (let i = 0; i < 8; i++) {
+    for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      for (const k of [i, i | bit]) {
+        points.push((k & 1 ? 0.5 : -0.5) * w, (k & 2 ? 0.5 : -0.5) * h, (k & 4 ? 0.5 : -0.5) * d);
+      }
+    }
+  }
+  return points;
+}
+
 function createDebugBox(size, pos, color) {
-  const entity = Rn.MeshHelper.createCube(engine, { material: makeDebugMaterial(color) });
+  const entity = makeLineEntity(boxLinePoints(), makeDebugMaterial(color));
   entity.getTransform().localScale = Rn.Vector3.fromCopyArray([size[0], size[1], size[2]]);
   entity.getTransform().localPosition = Rn.Vector3.fromCopyArray(pos);
-  try { entity.getMesh().calcBaryCentricCoord(); } catch (e) {}
   debugEntities.push(entity);
   return entity;
 }
@@ -93,19 +127,16 @@ function buildConeGeometry(halfHeight, radius, segments = 20) {
   };
 }
 
-// Clean low-poly cone wireframe (apex + base ring, side faces only, no base-cap fan)
-// so the collider outline is readable rather than a dense fan of lines.
-function buildConeWireGeometry(halfHeight, radius, segments = 12) {
-  const pos = [0, halfHeight, 0];
+// Cone outline as line segments: the base ring and the lines from the apex down to it.
+function coneLinePoints(halfHeight, radius, segments = 12) {
+  const points = [];
   for (let i = 0; i < segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pos.push(radius * Math.cos(a), -halfHeight, radius * Math.sin(a));
+    const a0 = (i / segments) * Math.PI * 2, a1 = ((i + 1) / segments) * Math.PI * 2;
+    const x0 = radius * Math.cos(a0), z0 = radius * Math.sin(a0);
+    points.push(x0, -halfHeight, z0, radius * Math.cos(a1), -halfHeight, radius * Math.sin(a1));
+    points.push(0, halfHeight, 0, x0, -halfHeight, z0);
   }
-  const idx = [];
-  for (let i = 0; i < segments; i++) {
-    idx.push(0, 1 + i, 1 + ((i + 1) % segments));
-  }
-  return { positions: new Float32Array(pos), indices: new Uint16Array(idx) };
+  return points;
 }
 
 const load = async function() {
@@ -185,23 +216,8 @@ const load = async function() {
   const sharedMesh = new Rn.Mesh(engine);
   sharedMesh.addPrimitive(sharedPrimitive);
 
-  // Shared cone-shaped collider wireframe (one mesh reused by every cone, like the visual mesh,
-  // so the debug pass instances rather than issuing 200 separate draws). The wireframe shader
-  // needs un-indexed geometry + barycentric coords (what MeshComponent.calcBaryCentricCoord does).
-  const coneWireGeo = buildConeWireGeometry(CONE_HALF_HEIGHT, CONE_RADIUS, 12);
-  const coneWirePrimitive = Rn.Primitive.createPrimitive(engine, {
-    indices: coneWireGeo.indices,
-    attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
-    attributes: [coneWireGeo.positions],
-    material: makeDebugMaterial(DEBUG_COLOR_DYNAMIC),
-    primitiveMode: Rn.PrimitiveMode.Triangles,
-  });
-  const coneWireMesh = new Rn.Mesh(engine);
-  coneWireMesh.addPrimitive(coneWirePrimitive);
-  try {
-    for (const prim of coneWireMesh.primitives) prim.convertToUnindexedGeometry();
-    coneWireMesh._calcBaryCentricCoord();
-  } catch (e) { console.warn('[Cone] baryCentric failed:', e); }
+  // Shared cone-shaped collider outline (one line mesh reused by every cone).
+  const coneWireMesh = makeLineMesh(coneLinePoints(CONE_HALF_HEIGHT, CONE_RADIUS, 12), makeDebugMaterial(DEBUG_COLOR_DYNAMIC));
 
   for (let i = 0; i < CONE_COUNT; i++) {
     const x = -3.5 + Math.random() * 7;
@@ -254,11 +270,19 @@ const load = async function() {
   renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.24, 0.25, 0.28, 1]);
   renderPass.addEntities(entities);
 
-  // Collider wireframes are drawn in a second pass on top of the model (no depth test).
+  // Collider wireframes are drawn in a second pass that keeps the scene's depth buffer and
+  // tests against it, so a body hides the wireframes behind it.
   const debugRenderPass = new Rn.RenderPass(engine);
   debugRenderPass.cameraComponent = cameraComponent;
   debugRenderPass.toClearColorBuffer = false;
-  try { debugRenderPass.isDepthTest = false; } catch (e) {}
+  debugRenderPass.toClearDepthBuffer = false;
+  debugRenderPass.isDepthTest = true;
+  // Draw each wireframe slightly larger than its collider: at the exact size the visual mesh
+  // would swallow the depth-tested lines.
+  for (const wire of debugEntities) {
+    const s = wire.getTransform().localScale;
+    wire.getTransform().localScale = Rn.Vector3.fromCopyArray([s.x * DEBUG_OUTSET, s.y * DEBUG_OUTSET, s.z * DEBUG_OUTSET]);
+  }
   debugRenderPass.addEntities(debugEntities);
 
   const expression = new Rn.Expression();
