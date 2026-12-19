@@ -42,7 +42,8 @@ async function main() {
     const light1 = createDirectionalLight([0.2, -1.0, 0.2]);
     light1.intensity = 0.2;
     addToScene(scene, light1);
-    const light2 = createDirectionalLight([-0.5, -0.5, -0.5]);
+    // Main light: shines away from the fixed camera (at -z), so the visible side of the balls is lit.
+    const light2 = createDirectionalLight([-0.5, -0.5, 0.5]);
     light2.intensity = 1.0;
     addToScene(scene, light2);
 

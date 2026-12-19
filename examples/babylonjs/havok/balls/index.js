@@ -125,7 +125,8 @@ const createScene = function() {
 
     // light
     const light1 = new BABYLON.DirectionalLight("dir01", new BABYLON.Vector3(0.2, -1.0, 0.2), scene);
-    const light2 = new BABYLON.DirectionalLight("dir02", new BABYLON.Vector3(-0.5, -0.5, -0.5), scene);    
+    // Main light: shines away from the fixed camera (at -z), so the visible side of the balls is lit.
+    const light2 = new BABYLON.DirectionalLight("dir02", new BABYLON.Vector3(-0.5, -0.5, 0.5), scene);    
     light1.intensity = 0.2;
     light2.intensity = 1.0;
 
