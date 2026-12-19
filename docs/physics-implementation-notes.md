@@ -792,6 +792,14 @@ default `0.8` rad (45.84°).
 
 Notes:
 
+- *Falling Balls* is lit by two directional lights and **no ambient or hemispheric term**: a weak
+  one pointing down (`(0.2, -1, 0.2)`, intensity 0.2, which casts the shadows) and the main one
+  (`(-0.5, -0.5, 0.5)`, intensity 1.0, left‑handed; mirror `z` in right‑handed renderers). The
+  main light has to travel **away from the camera**: the eye is at `-z`, so its `z` is positive.
+  While the camera orbited, a light pointing the other way went unnoticed; with the fixed camera
+  it left every ball nearly black. `box`, `domino`, `football`, `cone`, `coins`, `gltf`,
+  `marbles`, `shogi` and `eraser` have a hemispheric light and `minimum` an emissive material,
+  so they are not sensitive to this.
 - *Falling Marbles* has no container: the lower grid layers start **below** the ground, fall
   straight out and are recycled above it, which is what produces the continuous rain.
 - The marbles are metallic. A renderer without image‑based lighting draws them black, so a cell
