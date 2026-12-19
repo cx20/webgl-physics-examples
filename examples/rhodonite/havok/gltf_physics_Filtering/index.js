@@ -508,23 +508,156 @@ function getSceneAABB(entities) {
   };
 }
 
-// Draw the collider wireframe slightly larger than the visual mesh so it encloses it.
-const DEBUG_SCALE = 1.0;
+// Draw the collider wireframe slightly larger than the collider: the wireframe pass is
+// depth-tested, and at the exact size the visual mesh would swallow the lines.
+const DEBUG_SCALE = 1.03;
+// A mesh collider is moved out along its normals instead, by what a 1 m box's faces move.
+const DEBUG_MESH_OUTSET = (DEBUG_SCALE - 1) / 2;
+const DEBUG_MESH_MIN_EDGE = 0.1;
 const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
 
-// Mirror Rhodonite's VRM spring-bone collider gizmo: PbrUber + RN_USE_WIREFRAME, and
-// calcBaryCentricCoord() on the mesh so the wireframe shader can draw the edges.
+// Collider outlines are line primitives: the 12 edges of a box, three rings for a sphere. They
+// are drawn in a depth-tested pass, slightly larger than the collider, so that the visible mesh
+// does not swallow them.
 function makeDebugMaterial(color) {
   const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false, isSkinning: false, isMorphing: false });
-  try { mat.addShaderDefine('RN_USE_WIREFRAME'); } catch (e) {}
-  try { mat.setParameter('wireframe', Rn.Vector3.fromCopy3(1, 0, 1)); } catch (e) {}
   try { mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4(color)); } catch (e) {}
   return mat;
 }
 
+// points: flat xyz array, two points per line segment.
+function makeLineMesh(points, material) {
+  const primitive = Rn.Primitive.createPrimitive(engine, {
+    attributes: [new Float32Array(points)],
+    attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
+    indices: Uint32Array.from({ length: points.length / 3 }, (_, i) => i),
+    primitiveMode: Rn.PrimitiveMode.Lines,
+    material,
+  });
+  const mesh = new Rn.Mesh(engine);
+  mesh.addPrimitive(primitive);
+  return mesh;
+}
+
+function makeLineEntity(points, material) {
+  const entity = Rn.createMeshEntity(engine);
+  entity.getMesh().setMesh(makeLineMesh(points, material));
+  return entity;
+}
+
+// The 12 edges of a box of full size w x h x d, centred on the origin.
+function boxLinePoints(w = 1, h = 1, d = 1) {
+  const points = [];
+  for (let i = 0; i < 8; i++) {
+    for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      for (const k of [i, i | bit]) {
+        points.push((k & 1 ? 0.5 : -0.5) * w, (k & 2 ? 0.5 : -0.5) * h, (k & 4 ? 0.5 : -0.5) * d);
+      }
+    }
+  }
+  return points;
+}
+
+// Three great circles of a sphere.
+function sphereLinePoints(radius, segments = 24) {
+  const points = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (let i = 0; i < segments; i++) {
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2, c = Math.cos(t) * radius, s = Math.sin(t) * radius;
+        if (axis === 0) points.push(0, c, s);
+        else if (axis === 1) points.push(c, 0, s);
+        else points.push(c, s, 0);
+      }
+    }
+  }
+  return points;
+}
+
+// A capsule along Y: two rings joined by four side lines, plus two arcs over each end cap.
+// With caps = false it is a cylinder of that height.
+function capsuleLinePoints(radius, height, caps = true, segments = 24) {
+  const points = [];
+  const hh = height / 2;
+  for (const y of [-hh, hh]) {
+    for (let i = 0; i < segments; i++) {
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2;
+        points.push(Math.cos(t) * radius, y, Math.sin(t) * radius);
+      }
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const t = (i / 4) * Math.PI * 2, x = Math.cos(t) * radius, z = Math.sin(t) * radius;
+    points.push(x, -hh, z, x, hh, z);
+  }
+  if (!caps) return points;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < segments / 2; i++) {
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2;
+        points.push(Math.cos(t) * radius, sign * (hh + Math.sin(t) * radius), 0);
+      }
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2;
+        points.push(0, sign * (hh + Math.sin(t) * radius), Math.cos(t) * radius);
+      }
+    }
+  }
+  return points;
+}
+
+// The edges of a triangle mesh, each one once, moved out along the vertex normals by `outset`.
+// (Scaling a mesh about its origin would not move every face outwards.)
+function meshEdgeLinePoints(positions, indices, outset) {
+  // Vertices at the same position are welded, so a hard edge gets one line and one normal.
+  const welded = new Map();
+  const ids = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    const key = Math.round(positions[i] * 1e4) + ',' + Math.round(positions[i + 1] * 1e4) + ',' + Math.round(positions[i + 2] * 1e4);
+    if (!welded.has(key)) welded.set(key, { p: [positions[i], positions[i + 1], positions[i + 2]], n: [0, 0, 0] });
+    ids.push(key);
+  }
+  const edges = new Map();
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const tri = [ids[indices[i]], ids[indices[i + 1]], ids[indices[i + 2]]];
+    const [a, b, c] = tri.map((key) => welded.get(key).p);
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const faceNormal = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+    for (let k = 0; k < 3; k++) {
+      const n = welded.get(tri[k]).n;
+      n[0] += faceNormal[0]; n[1] += faceNormal[1]; n[2] += faceNormal[2];
+      const from = tri[k], to = tri[(k + 1) % 3];
+      if (from !== to) edges.set(from < to ? from + '|' + to : to + '|' + from, [from, to]);
+    }
+  }
+  const points = [];
+  for (const edge of edges.values()) {
+    for (const key of edge) {
+      const { p, n } = welded.get(key);
+      const len = Math.hypot(n[0], n[1], n[2]) || 1;
+      points.push(p[0] + (n[0] / len) * outset, p[1] + (n[1] / len) * outset, p[2] + (n[2] / len) * outset);
+    }
+  }
+  return points;
+}
+
+// The 12 edges of the bounding box of a set of positions, grown by `outset` on every side.
+function boundsLinePoints(positions, outset) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i++) {
+    min[i % 3] = Math.min(min[i % 3], positions[i]);
+    max[i % 3] = Math.max(max[i % 3], positions[i]);
+  }
+  const points = boxLinePoints(max[0] - min[0] + outset * 2, max[1] - min[1] + outset * 2, max[2] - min[2] + outset * 2);
+  for (let i = 0; i < points.length; i++) points[i] += (min[i % 3] + max[i % 3]) / 2;
+  return points;
+}
+
 function makeDebugBox(size, mat) {
-  const entity = Rn.MeshHelper.createCube(engine, { material: mat });
+  const entity = makeLineEntity(boxLinePoints(), mat);
   entity.getTransform().localScale = Rn.Vector3.fromCopyArray([
     Math.max(size[0], 0.02) * DEBUG_SCALE,
     Math.max(size[1], 0.02) * DEBUG_SCALE,
@@ -533,18 +666,17 @@ function makeDebugBox(size, mat) {
   return entity;
 }
 
-// Build a wireframe entity from raw triangle geometry (convex / mesh / compound-child colliders).
+// Convex / triangle-mesh / compound-child collider: the edges of its triangles. Where the
+// triangles are too small to read as lines (mean edge under DEBUG_MESH_MIN_EDGE), the outline
+// is the bounding box of the mesh instead.
 function makeWireframeMesh(positions, indices, mat) {
-  const primitive = Rn.Primitive.createPrimitive(engine, {
-    attributes: [positions instanceof Float32Array ? positions : new Float32Array(positions)],
-    attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
-    indices: indices instanceof Uint32Array ? indices : new Uint32Array(indices),
-    primitiveMode: Rn.PrimitiveMode.Triangles,
-    material: mat,
-  });
-  const entity = Rn.MeshHelper.createShape(engine, primitive);
-  entity.getTransform().localScale = Rn.Vector3.fromCopyArray([DEBUG_SCALE, DEBUG_SCALE, DEBUG_SCALE]);
-  return entity;
+  let points = meshEdgeLinePoints(positions, indices, DEBUG_MESH_OUTSET);
+  let length = 0;
+  for (let i = 0; i < points.length; i += 6) {
+    length += Math.hypot(points[i + 3] - points[i], points[i + 4] - points[i + 1], points[i + 5] - points[i + 2]);
+  }
+  if (length / (points.length / 6) < DEBUG_MESH_MIN_EDGE) points = boundsLinePoints(positions, DEBUG_MESH_OUTSET);
+  return makeLineEntity(points, mat);
 }
 
 function createDebugEntity(shapeResult, color) {
@@ -561,22 +693,18 @@ function createDebugEntity(shapeResult, color) {
     }
   } else if (type === 'sphere') {
     const r = Math.max(shapeResult.size[0] * 0.5, 0.01) * DEBUG_SCALE;
-    entity = Rn.MeshHelper.createSphere(engine, { radius: r, widthSegments: 16, heightSegments: 12, material: mat });
+    entity = makeLineEntity(sphereLinePoints(r), mat);
   } else if (type === 'capsule' || type === 'cylinder') {
-    // No cylinder helper in Rhodonite; a capsule is a close visual approximation for both.
+    // size is [diameter, total height, diameter]; a capsule's rings sit where its end caps start.
     const r = Math.max(shapeResult.size[0] * 0.5, 0.01);
-    const h = Math.max(shapeResult.size[1] - shapeResult.size[0], 0.01); // cylinder/shaft part
-    try {
-      entity = Rn.MeshHelper.createCapsule(engine, { radius: r, height: h, widthSegments: 16, heightSegments: 8, material: mat });
-      entity.getTransform().localScale = Rn.Vector3.fromCopyArray([DEBUG_SCALE, DEBUG_SCALE, DEBUG_SCALE]);
-    } catch (e) {
-      entity = makeDebugBox(shapeResult.size, mat);
-    }
+    const isCapsule = type === 'capsule';
+    const h = Math.max(isCapsule ? shapeResult.size[1] - shapeResult.size[0] : shapeResult.size[1], 0.01);
+    entity = makeLineEntity(capsuleLinePoints(r, h, isCapsule), mat);
+    entity.getTransform().localScale = Rn.Vector3.fromCopyArray([DEBUG_SCALE, DEBUG_SCALE, DEBUG_SCALE]);
   } else {
     // box / mesh / compound -> box (sized to the collider's bounding extent)
     entity = makeDebugBox(shapeResult.size, mat);
   }
-  try { entity.getMesh().calcBaryCentricCoord(); } catch (e) { console.warn('[Filtering] calcBaryCentricCoord failed:', e); }
   debugEntities.push(entity);
   return entity;
 }
@@ -646,12 +774,13 @@ const load = async function () {
   modelRenderPass.toClearColorBuffer = true;
   modelRenderPass.clearColor = Rn.Vector4.fromCopyArray4([0.96, 0.97, 0.99, 1]);
 
-  // Debug collider wireframes are drawn in a second pass on top of the model
-  // (no depth test) so the whole collider shape is visible, not just its silhouette.
+  // Collider wireframes are drawn in a second pass that keeps the scene's depth buffer and
+  // tests against it, so a body hides the wireframes behind it.
   const debugRenderPass = new Rn.RenderPass(engine);
   debugRenderPass.cameraComponent = cameraComponent;
   debugRenderPass.toClearColorBuffer = false;
-  try { debugRenderPass.isDepthTest = false; } catch (e) {}
+  debugRenderPass.toClearDepthBuffer = false;
+  debugRenderPass.isDepthTest = true;
 
   const expression = new Rn.Expression();
   expression.addRenderPasses([modelRenderPass, debugRenderPass]);

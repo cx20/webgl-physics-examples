@@ -17,49 +17,48 @@ const pieceDebugEntities = [];    // per-piece wireframes, parallel to shogiPiec
 const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
 
-// Mirror the Rhodonite + Havok shogi sample: PbrUber + RN_USE_WIREFRAME, with
-// barycentric coords on the mesh so the wireframe shader can draw the edges.
+// Collider outlines are line primitives (the 12 edges of a box). They are drawn in a
+// depth-tested pass, slightly larger than the collider, so that the visible mesh does not
+// swallow them.
+const DEBUG_OUTSET = 1.03;
+
 function makeDebugMaterial(color) {
   const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false, isSkinning: false, isMorphing: false });
-  try { mat.addShaderDefine('RN_USE_WIREFRAME'); } catch (e) {}
-  try { mat.setParameter('wireframe', Rn.Vector3.fromCopy3(1, 0, 1)); } catch (e) {}
   try { mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4(color)); } catch (e) {}
   return mat;
 }
 
-// Box wireframe geometry (full size w x h x d, centred on the origin).
-function buildBoxGeometry(w, h, d) {
-  const x = w / 2, y = h / 2, z = d / 2;
-  const positions = new Float32Array([
-    -x, -y, -z,  x, -y, -z,  x, y, -z,  -x, y, -z,
-    -x, -y,  z,  x, -y,  z,  x, y,  z,  -x, y,  z,
-  ]);
-  const indices = new Uint16Array([
-    0, 1, 2, 0, 2, 3,   4, 6, 5, 4, 7, 6,
-    0, 4, 7, 0, 7, 3,   1, 5, 6, 1, 6, 2,
-    3, 7, 6, 3, 6, 2,   0, 5, 1, 0, 4, 5,
-  ]);
-  return { positions, indices };
-}
-
-// Build a collider-wireframe mesh (full size w x h x d). The wireframe shader needs
-// un-indexed geometry + barycentric coords (what _calcBaryCentricCoord adds).
-function makeWireMesh(w, h, d, color) {
-  const geo = buildBoxGeometry(w, h, d);
+// points: flat xyz array, two points per line segment.
+function makeLineMesh(points, material) {
   const primitive = Rn.Primitive.createPrimitive(engine, {
-    indices: geo.indices,
+    attributes: [new Float32Array(points)],
     attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
-    attributes: [geo.positions],
-    material: makeDebugMaterial(color),
-    primitiveMode: Rn.PrimitiveMode.Triangles,
+    indices: Uint32Array.from({ length: points.length / 3 }, (_, i) => i),
+    primitiveMode: Rn.PrimitiveMode.Lines,
+    material,
   });
   const mesh = new Rn.Mesh(engine);
   mesh.addPrimitive(primitive);
-  try {
-    for (const prim of mesh.primitives) prim.convertToUnindexedGeometry();
-    mesh._calcBaryCentricCoord();
-  } catch (e) { console.warn('[Shogi] baryCentric failed:', e); }
   return mesh;
+}
+
+// The 12 edges of a box of full size w x h x d, centred on the origin.
+function boxLinePoints(w = 1, h = 1, d = 1) {
+  const points = [];
+  for (let i = 0; i < 8; i++) {
+    for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      for (const k of [i, i | bit]) {
+        points.push((k & 1 ? 0.5 : -0.5) * w, (k & 2 ? 0.5 : -0.5) * h, (k & 4 ? 0.5 : -0.5) * d);
+      }
+    }
+  }
+  return points;
+}
+
+// Collider-outline mesh for a box of full size w x h x d.
+function makeWireMesh(w, h, d, color) {
+  return makeLineMesh(boxLinePoints(w, h, d), makeDebugMaterial(color));
 }
 
 function setWireframeVisible(visible) {
@@ -188,11 +187,19 @@ const load = async function() {
     renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.17, 0.18, 0.22, 1]);
     renderPass.addEntities(entities);
 
-    // Collider wireframes are drawn in a second pass on top of the model (no depth test).
+    // Collider wireframes are drawn in a second pass that keeps the scene's depth buffer and
+    // tests against it, so a body hides the wireframes behind it.
     const debugRenderPass = new Rn.RenderPass(engine);
     debugRenderPass.cameraComponent = cameraComponent;
     debugRenderPass.toClearColorBuffer = false;
-    try { debugRenderPass.isDepthTest = false; } catch (e) {}
+    debugRenderPass.toClearDepthBuffer = false;
+    debugRenderPass.isDepthTest = true;
+    // Draw each wireframe slightly larger than its collider: at the exact size the visual mesh
+    // would swallow the depth-tested lines.
+    for (const wire of debugEntities) {
+      const s = wire.getTransform().localScale;
+      wire.getTransform().localScale = Rn.Vector3.fromCopyArray([s.x * DEBUG_OUTSET, s.y * DEBUG_OUTSET, s.z * DEBUG_OUTSET]);
+    }
     debugRenderPass.addEntities(debugEntities);
 
     // expression

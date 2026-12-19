@@ -12,6 +12,24 @@ loadWasmModuleAsync(
     'https://rawcdn.githack.com/playcanvas/engine/f8e929634cf7b057f7c80ac206a4f3d2d11843dc/examples/src/lib/ammo/ammo.wasm.wasm',
     init);
 
+// Collider outlines are depth-tested, so a body hides the outlines behind it. They are drawn
+// slightly outside the collider (_DBG_OUTSET) so the visible mesh does not swallow them.
+const _DBG_OUTSET = 1.02;
+const _DBG_BOX_EDGES = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7];
+// app.drawWireAlignedBox() is an empty stub in the release build of PlayCanvas, so the box is
+// built from line segments.
+function _drawWireBox(app, min, max, color, mat) {
+    const corners = [];
+    for (let i = 0; i < 8; i++) {
+        const p = new pc.Vec3(
+            (i & 1 ? max.x : min.x) * _DBG_OUTSET,
+            (i & 2 ? max.y : min.y) * _DBG_OUTSET,
+            (i & 4 ? max.z : min.z) * _DBG_OUTSET);
+        corners.push(mat.transformPoint(p, p));
+    }
+    app.drawLines(_DBG_BOX_EDGES.map((i) => corners[i]), color, true);
+}
+
 function drawPhysicsDebug(app, entities) {
     for (const entity of entities) {
         const col = entity.collision;
@@ -20,11 +38,7 @@ function drawPhysicsDebug(app, entities) {
         const color = isDynamic ? _DBG_COLOR_DYNAMIC : _DBG_COLOR_STATIC;
         const mat = new pc.Mat4().setTRS(entity.getPosition(), entity.getRotation(), pc.Vec3.ONE);
         const h = col.halfExtents;
-        app.drawWireAlignedBox(
-            new pc.Vec3(-h.x, -h.y, -h.z),
-            new pc.Vec3( h.x,  h.y,  h.z),
-            color, false, undefined, mat
-        );
+        _drawWireBox(app, new pc.Vec3(-h.x, -h.y, -h.z), new pc.Vec3( h.x,  h.y,  h.z), color, mat);
     }
 }
 

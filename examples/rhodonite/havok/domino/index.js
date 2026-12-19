@@ -51,36 +51,81 @@ const physicsDebugEntities = [];   // per-body wireframes, parallel to bodyIds
 const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
 
-// PbrUber + RN_USE_WIREFRAME with calcBaryCentricCoord() so the wireframe shader can draw the
-// collider edges (mirrors the other Rhodonite + Havok samples).
+// Collider outlines are line primitives: the 12 edges of a box, three rings for a sphere. They
+// are drawn in a depth-tested pass, slightly larger than the collider, so that the visible mesh
+// does not swallow them.
+const DEBUG_OUTSET = 1.03;
+
 function makeDebugMaterial(color) {
   const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false, isSkinning: false, isMorphing: false });
-  try { mat.addShaderDefine('RN_USE_WIREFRAME'); } catch (e) {}
-  try { mat.setParameter('wireframe', Rn.Vector3.fromCopy3(1, 0, 1)); } catch (e) {}
   try { mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4(color)); } catch (e) {}
   return mat;
 }
 
+// points: flat xyz array, two points per line segment.
+function makeLineMesh(points, material) {
+  const primitive = Rn.Primitive.createPrimitive(engine, {
+    attributes: [new Float32Array(points)],
+    attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
+    indices: Uint32Array.from({ length: points.length / 3 }, (_, i) => i),
+    primitiveMode: Rn.PrimitiveMode.Lines,
+    material,
+  });
+  const mesh = new Rn.Mesh(engine);
+  mesh.addPrimitive(primitive);
+  return mesh;
+}
+
+function makeLineEntity(points, material) {
+  const entity = Rn.createMeshEntity(engine);
+  entity.getMesh().setMesh(makeLineMesh(points, material));
+  return entity;
+}
+
+// The 12 edges of a box of full size w x h x d, centred on the origin.
+function boxLinePoints(w = 1, h = 1, d = 1) {
+  const points = [];
+  for (let i = 0; i < 8; i++) {
+    for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      for (const k of [i, i | bit]) {
+        points.push((k & 1 ? 0.5 : -0.5) * w, (k & 2 ? 0.5 : -0.5) * h, (k & 4 ? 0.5 : -0.5) * d);
+      }
+    }
+  }
+  return points;
+}
+
+// Three great circles of a sphere.
+function sphereLinePoints(radius, segments = 24) {
+  const points = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (let i = 0; i < segments; i++) {
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2, c = Math.cos(t) * radius, s = Math.sin(t) * radius;
+        if (axis === 0) points.push(0, c, s);
+        else if (axis === 1) points.push(c, 0, s);
+        else points.push(c, s, 0);
+      }
+    }
+  }
+  return points;
+}
+
 function createDebugBox(size, pos, color) {
-  const entity = Rn.MeshHelper.createCube(engine, { material: makeDebugMaterial(color) });
+  const entity = makeLineEntity(boxLinePoints(), makeDebugMaterial(color));
   entity.getTransform().localScale = Rn.Vector3.fromCopyArray([size[0], size[1], size[2]]);
   entity.getTransform().localPosition = Rn.Vector3.fromCopyArray(pos);
-  try { entity.getMesh().calcBaryCentricCoord(); } catch (e) {}
   debugEntities.push(entity);
   return entity;
 }
 
-// One un-indexed mesh with barycentric coords, reused by every body of the same shape so the
-// debug pass stays instanced instead of issuing one draw per collider.
-function makeSharedWireMesh(helper, label) {
-  // MeshHelper.create* leaves a drawable entity at the origin; we only want its mesh, so hide it.
+// The line mesh of an outline helper, reused by every body of the same shape so the debug pass
+// stays instanced instead of issuing one draw per collider.
+function makeSharedWireMesh(helper) {
+  // The helper is a drawable entity at the origin; we only want its mesh, so hide it.
   try { helper.getSceneGraph().isVisible = false; } catch (e) {}
-  const mesh = helper.getMesh().mesh;
-  try {
-    for (const prim of mesh.primitives) prim.convertToUnindexedGeometry();
-    mesh._calcBaryCentricCoord();
-  } catch (e) { console.warn('[Domino] baryCentric failed for ' + label + ':', e); }
-  return mesh;
+  return helper.getMesh().mesh;
 }
 
 function enumToNumber(value) {
@@ -192,19 +237,8 @@ const load = async function() {
   const sharedBallMesh = ballHelper.getMesh().mesh;
 
   // Shared collider wireframes: one unit-cube mesh scaled per domino, one sphere mesh per ball.
-  const dominoWireMesh = makeSharedWireMesh(
-    Rn.MeshHelper.createCube(engine, { material: makeDebugMaterial(DEBUG_COLOR_DYNAMIC) }),
-    'domino',
-  );
-  const ballWireMesh = makeSharedWireMesh(
-    Rn.MeshHelper.createSphere(engine, {
-      radius: BALL_RADIUS,
-      widthSegments: 12,
-      heightSegments: 8,
-      material: makeDebugMaterial(DEBUG_COLOR_DYNAMIC),
-    }),
-    'ball',
-  );
+  const dominoWireMesh = makeSharedWireMesh(makeLineEntity(boxLinePoints(), makeDebugMaterial(DEBUG_COLOR_DYNAMIC)));
+  const ballWireMesh = makeSharedWireMesh(makeLineEntity(sphereLinePoints(BALL_RADIUS), makeDebugMaterial(DEBUG_COLOR_DYNAMIC)));
 
   // 16x16 dominos
   for (let row = 0; row < 16; row++) {
@@ -290,12 +324,19 @@ const load = async function() {
   renderPass.clearColor = Rn.Vector4.fromCopyArray4([0.2, 0.2, 0.3, 1]);
   renderPass.addEntities(entities);
 
-  // Collider wireframes are drawn in a second pass on top of the model (no depth test)
-  // so the whole collider shape is visible, not just its silhouette.
+  // Collider wireframes are drawn in a second pass that keeps the scene's depth buffer and
+  // tests against it, so a body hides the wireframes behind it.
   const debugRenderPass = new Rn.RenderPass(engine);
   debugRenderPass.cameraComponent = cameraComponent;
   debugRenderPass.toClearColorBuffer = false;
-  try { debugRenderPass.isDepthTest = false; } catch (e) {}
+  debugRenderPass.toClearDepthBuffer = false;
+  debugRenderPass.isDepthTest = true;
+  // Draw each wireframe slightly larger than its collider: at the exact size the visual mesh
+  // would swallow the depth-tested lines.
+  for (const wire of debugEntities) {
+    const s = wire.getTransform().localScale;
+    wire.getTransform().localScale = Rn.Vector3.fromCopyArray([s.x * DEBUG_OUTSET, s.y * DEBUG_OUTSET, s.z * DEBUG_OUTSET]);
+  }
   debugRenderPass.addEntities(debugEntities);
 
   const expression = new Rn.Expression();

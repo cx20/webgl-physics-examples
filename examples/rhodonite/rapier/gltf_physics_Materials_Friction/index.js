@@ -88,18 +88,66 @@ function createBody(colliderDesc, isDynamic, position, rotation) {
   return body;
 }
 
-// Mirror Rhodonite's VRM spring-bone collider gizmo: a PbrUber material with the
-// RN_USE_WIREFRAME shader define, and calcBaryCentricCoord() on the mesh so the wireframe
-// shader has the barycentric coordinates it needs to draw the edges.
+// Collider outlines are line primitives: the 12 edges of a box, three rings for a sphere. They
+// are drawn in a depth-tested pass, slightly larger than the collider, so that the visible mesh
+// does not swallow them.
 function makeDebugMaterial(color) {
   const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false, isSkinning: false, isMorphing: false });
-  try { mat.addShaderDefine('RN_USE_WIREFRAME'); } catch (e) {}
-  try { mat.setParameter('wireframe', Rn.Vector3.fromCopy3(1, 0, 1)); } catch (e) {}
   try { mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4(color)); } catch (e) {}
   return mat;
 }
 
-const DEBUG_SCALE = 1.0;
+// points: flat xyz array, two points per line segment.
+function makeLineMesh(points, material) {
+  const primitive = Rn.Primitive.createPrimitive(engine, {
+    attributes: [new Float32Array(points)],
+    attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
+    indices: Uint32Array.from({ length: points.length / 3 }, (_, i) => i),
+    primitiveMode: Rn.PrimitiveMode.Lines,
+    material,
+  });
+  const mesh = new Rn.Mesh(engine);
+  mesh.addPrimitive(primitive);
+  return mesh;
+}
+
+function makeLineEntity(points, material) {
+  const entity = Rn.createMeshEntity(engine);
+  entity.getMesh().setMesh(makeLineMesh(points, material));
+  return entity;
+}
+
+// The 12 edges of a box of full size w x h x d, centred on the origin.
+function boxLinePoints(w = 1, h = 1, d = 1) {
+  const points = [];
+  for (let i = 0; i < 8; i++) {
+    for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      for (const k of [i, i | bit]) {
+        points.push((k & 1 ? 0.5 : -0.5) * w, (k & 2 ? 0.5 : -0.5) * h, (k & 4 ? 0.5 : -0.5) * d);
+      }
+    }
+  }
+  return points;
+}
+
+// Three great circles of a sphere.
+function sphereLinePoints(radius, segments = 24) {
+  const points = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (let i = 0; i < segments; i++) {
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2, c = Math.cos(t) * radius, s = Math.sin(t) * radius;
+        if (axis === 0) points.push(0, c, s);
+        else if (axis === 1) points.push(c, 0, s);
+        else points.push(c, s, 0);
+      }
+    }
+  }
+  return points;
+}
+
+const DEBUG_SCALE = 1.03;
 const DEBUG_COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const DEBUG_COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
 
@@ -108,16 +156,15 @@ function createDebugEntity(shapeResult, color) {
   let entity;
   if (shapeResult.shapeType === 'sphere') {
     const r = Math.max(shapeResult.size[0] * 0.5, 0.01) * DEBUG_SCALE;
-    entity = Rn.MeshHelper.createSphere(engine, { radius: r, widthSegments: 16, heightSegments: 12, material: mat });
+    entity = makeLineEntity(sphereLinePoints(r), mat);
   } else {
-    entity = Rn.MeshHelper.createCube(engine, { material: mat });
+    entity = makeLineEntity(boxLinePoints(), mat);
     entity.getTransform().localScale = Rn.Vector3.fromCopyArray([
       Math.max(shapeResult.size[0], 0.02) * DEBUG_SCALE,
       Math.max(shapeResult.size[1], 0.02) * DEBUG_SCALE,
       Math.max(shapeResult.size[2], 0.02) * DEBUG_SCALE
     ]);
   }
-  try { entity.getMesh().calcBaryCentricCoord(); } catch (e) { console.warn('[' + LABEL + '] calcBaryCentricCoord failed:', e); }
   debugEntities.push(entity);
   return entity;
 }
@@ -185,12 +232,13 @@ const load = async function () {
   modelRenderPass.toClearColorBuffer = true;
   modelRenderPass.clearColor = Rn.Vector4.fromCopyArray4([0.96, 0.97, 0.99, 1]);
 
-  // Debug collider wireframes are drawn in a second pass on top of the model
-  // (no depth test) so the whole collider shape is visible, not just its silhouette.
+  // Collider wireframes are drawn in a second pass that keeps the scene's depth buffer and
+  // tests against it, so a body hides the wireframes behind it.
   const debugRenderPass = new Rn.RenderPass(engine);
   debugRenderPass.cameraComponent = cameraComponent;
   debugRenderPass.toClearColorBuffer = false;
-  try { debugRenderPass.isDepthTest = false; } catch (e) {}
+  debugRenderPass.toClearDepthBuffer = false;
+  debugRenderPass.isDepthTest = true;
 
   const expression = new Rn.Expression();
   expression.addRenderPasses([modelRenderPass, debugRenderPass]);

@@ -735,8 +735,45 @@ cell. Things that were not obvious:
   second time with `uWire = 1`: the fragment shader keeps only a `fwidth`-wide border of each
   face's 0..1 UVs, and the vertex shader pulls it slightly toward the camera.
 - **ClayGL / GLBoost / Rhodonite / three.js** — line meshes (`clay.Mesh.LINES`, `GLBoost.LINES`),
-  Rhodonite's `RN_USE_WIREFRAME` material in a second render pass, and `EdgesGeometry`
+  Rhodonite's line primitives in a second render pass (§5.8), and `EdgesGeometry`
   `LineSegments` parented to the body mesh.
+
+### 5.8 Rhodonite / PlayCanvas — thin, depth‑tested collider outlines
+
+Both renderers used to draw the overlay **without the depth test** (Rhodonite as a triangle
+wireframe of the whole collider mesh), so a heap of bodies disappeared under the lines of every
+collider behind it. The overlay is now a few line segments per collider, depth‑tested, and stays
+on by default.
+
+- **One outline per shape, not the triangles.** A box is its 12 edges, a sphere three great
+  circles, a cylinder / capsule two rings and four side lines (plus two arcs over each capsule
+  cap), a cone its base ring and lines to the apex. A mesh collider is the edges of its triangles
+  in Rhodonite (each edge once, vertices welded by position) and its bounding box in PlayCanvas;
+  Rhodonite also falls back to the bounding box when the triangles are too small to read as lines
+  (mean edge under `DEBUG_MESH_MIN_EDGE` = 0.1 m — the fruit, cross and crate of
+  `gltf_physics_Motion_Properties` are 0.03–0.07 m and came out as solid blobs; the
+  `Basic_Shapes` terrain is 0.39 m and stays a grid).
+- **Draw the outline slightly outside the collider.** A depth‑tested line that lies exactly on
+  the surface of the visible mesh is swallowed by it, and neither renderer gives lines a polygon
+  offset. PlayCanvas scales the local points by `_DBG_OUTSET` = 1.02, Rhodonite the wire entity by
+  `DEBUG_OUTSET` / `DEBUG_SCALE` = 1.03. A ring drawn as an N‑gon needs more than `1 / cos(π/N)`
+  to keep its chords outside a round mesh (1.0196 for 16 segments, 1.0086 for 24), so PlayCanvas
+  adds another 1 % to its 16‑gon rings. A **mesh** is moved along its vertex normals instead
+  (`DEBUG_MESH_OUTSET`): scaling it about its origin does not move every face outwards, and the
+  terrain wire came out patchy.
+- **PlayCanvas: `app.drawWireAlignedBox()` and `app.drawWireSphere()` are empty stubs in the
+  release build** (checked in 2.24.3) — they return without drawing and without an error, so box
+  outlines never appeared. Build every outline from `app.drawLines(positions, color, depthTest)`,
+  which works in the release build and accepts a single `pc.Color` for all the lines
+  (`_drawWireBox()` in the samples).
+- **Rhodonite: the second pass must keep the depth buffer.** A `RenderPass` clears depth by
+  default, so `isDepthTest = true` alone changes nothing; set `toClearColorBuffer = false`,
+  `toClearDepthBuffer = false` and `isDepthTest = true`. A line mesh is
+  `Rn.Primitive.createPrimitive(engine, { attributes: [positions], attributeSemantics:
+  [Rn.VertexAttribute.Position.XYZ], indices, primitiveMode: Rn.PrimitiveMode.Lines, material })`
+  added to a `new Rn.Mesh(engine)` and set on `Rn.createMeshEntity(engine)`; the material is an
+  unlit PbrUber with `baseColorFactor`. Bodies of the same shape share one mesh (scaled per
+  entity), which keeps the pass instanced.
 
 ---
 

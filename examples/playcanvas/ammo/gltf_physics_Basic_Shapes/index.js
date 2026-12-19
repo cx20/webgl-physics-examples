@@ -484,6 +484,24 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
 
 // --- Physics debug wireframe helpers ---
 
+// Collider outlines are depth-tested, so a body hides the outlines behind it. They are drawn
+// slightly outside the collider (_DBG_OUTSET) so the visible mesh does not swallow them.
+const _DBG_OUTSET = 1.02;
+const _DBG_BOX_EDGES = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7];
+// app.drawWireAlignedBox() is an empty stub in the release build of PlayCanvas, so the box is
+// built from line segments.
+function _drawWireBox(app, min, max, color, mat) {
+    const corners = [];
+    for (let i = 0; i < 8; i++) {
+        const p = new pc.Vec3(
+            (i & 1 ? max.x : min.x) * _DBG_OUTSET,
+            (i & 2 ? max.y : min.y) * _DBG_OUTSET,
+            (i & 4 ? max.z : min.z) * _DBG_OUTSET);
+        corners.push(mat.transformPoint(p, p));
+    }
+    app.drawLines(_DBG_BOX_EDGES.map((i) => corners[i]), color, true);
+}
+
 function _ringPoints(axis, radius, segments, out, mat) {
     const tmp = new pc.Vec3();
     const transformed = new pc.Vec3();
@@ -503,24 +521,22 @@ function _ringPoints(axis, radius, segments, out, mat) {
 }
 
 function _drawWireSphereLocal(app, mat, radius, color) {
+    radius *= _DBG_OUTSET * 1.01;  // 16-gon rings: keeps their chords outside the round mesh
     const pts = [];
     const segs = 16;
     _ringPoints(0, radius, segs, pts, mat);
     _ringPoints(1, radius, segs, pts, mat);
     _ringPoints(2, radius, segs, pts, mat);
     const colors = pts.map(() => color);
-    app.drawLines(pts, colors, false);
+    app.drawLines(pts, colors, true);
 }
 
 function _drawWireBoxLocal(app, mat, hx, hy, hz, color) {
-    app.drawWireAlignedBox(
-        new pc.Vec3(-hx, -hy, -hz),
-        new pc.Vec3( hx,  hy,  hz),
-        color, false, undefined, mat
-    );
+    _drawWireBox(app, new pc.Vec3(-hx, -hy, -hz), new pc.Vec3( hx,  hy,  hz), color, mat);
 }
 
 function _drawWireCylinderLocal(app, mat, radius, halfHeight, axis, color) {
+    radius *= _DBG_OUTSET * 1.01;  // 16-gon rings: keeps their chords outside the round mesh
     const pts = [];
     const segs = 16;
     const offsetA = new pc.Vec3();
@@ -554,7 +570,7 @@ function _drawWireCylinderLocal(app, mat, radius, halfHeight, axis, color) {
         pts.push(verts[1][idx]);
     }
     const colors = pts.map(() => color);
-    app.drawLines(pts, colors, false);
+    app.drawLines(pts, colors, true);
 }
 
 function _drawWireCapsuleLocal(app, mat, radius, cylinderHalfHeight, axis, color) {
@@ -636,7 +652,7 @@ function drawMeshDebug(app, entities, color) {
                         pts.push(wa.clone(), wb.clone());
                     }
                 }
-                if (pts.length > 0) app.drawLines(pts, pts.map(() => color), false);
+                if (pts.length > 0) app.drawLines(pts, pts.map(() => color), true);
             } else {
                 // Fallback: AABB when mesh data is not CPU-accessible
                 const c = mi.aabb.center, h = mi.aabb.halfExtents;
