@@ -39,6 +39,9 @@ varying vec2 vTexCoord;
 
 void main() {
     vec3 N = normalize(vNormal);
+    // A double-sided surface is lit on the side that is seen: the floor of this model is modelled
+    // inside out, so only its back faces are visible.
+    if (!gl_FrontFacing) N = -N;
     float diffuse = max(dot(N, normalize(uLightDir)), 0.25);
 
     vec4 base = uBaseColor;

@@ -13,7 +13,6 @@
 
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Friction/Materials_Friction.glb';
 const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
-const SKY_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_skybox.ktx';
 
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -20;
@@ -483,7 +482,7 @@ window.addEventListener('keydown', (event) => {
 });
 
 // ---- Filament app ----
-Filament.init([IBL_URL, SKY_URL], () => {
+Filament.init([IBL_URL], () => {
   window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
   window.LightType = Filament.LightManager$Type;
@@ -496,10 +495,10 @@ async function main() {
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
+  // IBL for lighting + reflections; no skybox, so the background is the clear colour.
   const ibl = engine.createIblFromKtx1(IBL_URL);
   ibl.setIntensity(50000);
   scene.setIndirectLight(ibl);
-  scene.setSkybox(engine.createSkyFromKtx1(SKY_URL));
 
   const sun = Filament.EntityManager.get().create();
   Filament.LightManager.Builder(LightType.SUN)
@@ -523,7 +522,10 @@ async function main() {
   // default color grading triggers a "uniform buffer too small" GL error at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [0.6, 0.6, 0.6, 1.0], clear: true });
+  // Reference background: (247, 247, 249) on screen. Filament compresses values near white (a
+  // clear colour of 1.0 comes out as 249, 247, 248), so these values are measured, not the
+  // linear equivalent of the sRGB colour.
+  renderer.setClearOptions({ clearColor: [0.96, 1.0, 1.02, 1.0], clear: true });
 
   // Load the model. The model carries KHR_lights_punctual lights, but addEntities() would add them
   // and trip "glDrawElementsInstanced: uniform buffer too small" on base_lit_opaque at feature

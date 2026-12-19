@@ -539,6 +539,12 @@ differs, so the WGSL vertex shader emits `vec4(clip.x, -clip.y, clip.z, clip.w)`
   wound the wrong way with `doubleSided: true` is therefore shaded as if seen from below (dark, no
   sun, no shadows), and a sphere wound the wrong way shows its far inside surface. Check each
   mesh: `cross(p1 - p0, p2 - p0)` must point the same way as the vertex normals.
+- **Filament: a clear colour near white is not the linear value of the sRGB colour.** With the
+  `LINEAR` tone mapper these samples use, the output is compressed near white and not quite
+  neutral: measured, a clear colour of `0.9` comes out as `(242, 240, 241)`, `1.0` as
+  `(249, 247, 248)`. The `gltf_physics_*` background `(247, 247, 249)` is therefore
+  `clearColor: [0.96, 1.0, 1.02, 1.0]` — values found by measuring the canvas, not by converting
+  the colour. These scenes set no skybox (`scene.setSkybox`), only the IBL.
 - **Rhodonite**: entity names carry a `_(NN)` suffix and the `gltfNodeIndex` is unreliable; the
   Havok constraint/trigger API and the wireframe overlay have their own patterns. (See
   `reference_rhodonite_havok_gltf_physics`.)
@@ -552,6 +558,15 @@ differs, so the WGSL vertex shader emits `vec4(clip.x, -clip.y, clip.z, clip.w)`
   `Rn.LogLevel.Error` for the duration of the import. **Do not call
   `RapierPhysicsStrategy.initialize()`** in these samples — that would switch the built-in
   physics on and simulate every body twice.
+- **Rhodonite does not turn the normal around on a back face.** A `doubleSided` material
+  (`material.cullFace === false`) is drawn on both sides but lit with the vertex normal as it
+  is, so a mesh modelled inside out is black from outside. The floor of
+  `Materials_Restitution.glb` is such a mesh (triangles and normals both face into the box;
+  its signed volume is negative). The two `rhodonite/*/gltf_physics_Materials_Restitution` cells
+  negate the normals of every double-sided primitive with a negative signed volume
+  (`fixInsideOutNormals`), before the first frame uploads the vertex data. The hand-written
+  shaders of `webgl1` / `webgl2` / `webgpu` need the same care: `if (!gl_FrontFacing) N = -N;`
+  (WGSL: `@builtin(front_facing)`) for anything drawn without culling.
 
 ### 5.4 Babylon Lite + Havok (glTF Physics extension)
 
@@ -899,6 +914,13 @@ on the camera's view axis nearest the scene centre, for the orbit controls.
   position, so the elevation is not the one passed in.
 - The four Rhodonite `Materials_*` cells read the camera node's transform from the file instead
   of the table; the result is the same view.
+- **Background: plain `(0.97, 0.97, 0.98)`, on screen `(247, 247, 249)`, no skybox.** An
+  environment map may still light the scene; it is not drawn. PlayCanvas hides it by taking the
+  skybox layer off the camera
+  (`camera.camera.layers = camera.camera.layers.filter((id) => id !== pc.LAYERID_SKYBOX)`);
+  Babylon.js sets `scene.environmentTexture` without `createDefaultSkybox`; Filament needs a
+  measured clear colour (§5.3). The two `wgsl_compute` cells also draw the green plane of the
+  solver's catch floor (`GROUND_Y`) below the model, which the other cells do not have.
 
 ---
 

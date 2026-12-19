@@ -195,6 +195,39 @@ function createDebugEntity(shapeResult, color) {
   return entity;
 }
 
+// Rhodonite shades both sides of a double-sided material with the vertex normal as it is; it does
+// not turn the normal around on a back face. A mesh modelled inside out (the floor of this model:
+// its triangles and normals face into the box) is therefore black from outside. Turn the normals
+// of such a mesh around. A negative signed volume tells that the triangles face inwards.
+// Call it before the first frame, while the vertex data has not been uploaded yet.
+function fixInsideOutNormals(entities) {
+  for (const entity of entities) {
+    const meshComponent = entity.tryToGetMesh();
+    const mesh = meshComponent && meshComponent.mesh;
+    if (!mesh) continue;
+    for (const primitive of mesh.primitives) {
+      if (primitive.material.cullFace !== false) continue; // single-sided: the back faces are culled
+      const positionAccessor = primitive.getAttribute(Rn.VertexAttribute.Position.XYZ);
+      const normalAccessor = primitive.getAttribute(Rn.VertexAttribute.Normal.XYZ);
+      if (!positionAccessor || !normalAccessor) continue;
+      const p = positionAccessor.getTypedArray();
+      const normals = normalAccessor.getTypedArray();
+      const indices = primitive.indicesAccessor ? primitive.indicesAccessor.getTypedArray() : null;
+      const count = indices ? indices.length : p.length / 3;
+      let volume = 0;
+      for (let t = 0; t + 2 < count; t += 3) {
+        const a = (indices ? indices[t] : t) * 3, b = (indices ? indices[t + 1] : t + 1) * 3, c = (indices ? indices[t + 2] : t + 2) * 3;
+        volume += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1])
+          + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2])
+          + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+      }
+      if (volume < 0) {
+        for (let i = 0; i < normals.length; i++) normals[i] = -normals[i];
+      }
+    }
+  }
+}
+
 // Rhodonite's glTF importer also tries to bind the model's KHR_physics_rigid_bodies colliders to
 // its own built-in Rapier backend, and warns that the backend is not initialised. This sample
 // drives Havok itself, so those warnings are noise: raise Rhodonite's log level to Error just
@@ -265,6 +298,8 @@ const load = async function () {
 
   const expression = new Rn.Expression();
   expression.addRenderPasses([modelRenderPass, debugRenderPass]);
+
+  fixInsideOutNormals(modelRenderPass.entities);
 
   // Map glTF node -> Rhodonite entity by unique name (== glTF node name).
   const nameToEntity = new Map();
