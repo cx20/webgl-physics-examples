@@ -12,7 +12,7 @@ const ERASER_TEXTURES = [
 const ERASER_COUNT = 200;
 const STATE_FLOATS = 16;
 const SUBSTEPS = 8;
-const EHE = [1.2, 0.3, 0.6];
+const EHE = [2.0, 0.4, 1.0];  // eraser half-extents (4.0 x 0.8 x 2.0), matching the Babylon.js + Havok reference
 const GROUND_VISUAL_Y = -10.0;
 
 function hash32(n) {

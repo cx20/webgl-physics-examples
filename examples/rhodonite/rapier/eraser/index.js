@@ -6,7 +6,7 @@ import Rn from 'rhodonite';
 
 const ERASER_COUNT = 200;
 // Flat eraser box (full side lengths) and its half-extents.
-const ERASER_SIZE = [2.4, 0.6, 1.2];
+const ERASER_SIZE = [4.0, 0.8, 2.0];
 const EHALF = [ERASER_SIZE[0] / 2, ERASER_SIZE[1] / 2, ERASER_SIZE[2] / 2];
 
 // Six eraser faces in atlas-column order: +x, -x, +y, -y, +z, -z (right, left, top, bottom, front, back).

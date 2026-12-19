@@ -56,7 +56,7 @@ let perspMatrix = perspective(45, c.width / c.height, 0.1, 1000.0);
 gl.uniformMatrix4fv(gl.getUniformLocation(p1, "pMatrix"), false, perspMatrix);
 
 // Flat eraser box (full side lengths) and its half-extents.
-const ERASER_SIZE = [2.4, 0.6, 1.2];
+const ERASER_SIZE = [4.0, 0.8, 2.0];
 const EHALF = [ERASER_SIZE[0] / 2, ERASER_SIZE[1] / 2, ERASER_SIZE[2] / 2];
 
 // Eraser box geometry: 24 vertices (6 faces) with per-face UVs into a 6-column atlas
