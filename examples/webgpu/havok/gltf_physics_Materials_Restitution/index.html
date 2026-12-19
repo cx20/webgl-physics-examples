@@ -49,11 +49,15 @@ struct Uniforms {
 
 @fragment
 fn main(
+    @builtin(front_facing) frontFacing : bool,
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>
 ) -> @location(0) vec4<f32> {
     let lightDir = normalize(vec3<f32>(0.6, 1.0, 0.5));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
+    // A double-sided surface is lit on the side that is seen: the floor of this model is modelled
+    // inside out, so only its back faces are visible.
+    let n = select(-normalize(normal), normalize(normal), frontFacing);
+    let diffuse = max(dot(n, lightDir), 0.25);
     let texColor = textureSample(tex, samp, uv);
     let base = uniforms.baseColor * texColor;
     return vec4<f32>(base.rgb * diffuse, base.a);

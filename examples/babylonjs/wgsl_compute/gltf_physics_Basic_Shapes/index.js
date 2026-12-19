@@ -1,6 +1,6 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox and environment, while the glTF Basic
+// Babylon.js (WebGPUEngine) provides the camera, background and environment, while the glTF Basic
 // Shapes model and its physics are simulated and drawn entirely on the GPU through custom WGSL
 // compute + render passes that share Babylon's WebGPU device. Each dynamic body uses its real
 // KHR_implicit_shapes collider (box / sphere / capsule / cylinder / cone / tapered capsule),
@@ -736,7 +736,7 @@ function frame() {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: gpuTex.createView(),
-            clearValue: { r: 0, g: 0, b: 0, a: 0 },   // transparent: composited over the Babylon skybox
+            clearValue: { r: 0, g: 0, b: 0, a: 0 },   // transparent: composited over the Babylon background
             loadOp: 'clear',
             storeOp: 'store',
         }],
@@ -974,7 +974,7 @@ async function init() {
         });
     }
 
-    // ---- Babylon scene: camera, skybox/environment, and the RTT the WGSL passes render into ----
+    // ---- Babylon scene: camera, background/environment, and the RTT the WGSL passes render into ----
     scene = new BABYLON.Scene(engine);
     scene.useRightHandedSystem = true;   // match the glTF (right-handed) geometry we render ourselves
     // Reference view: the camera authored in the model (yfov 0.4 rad), fixed. The scene is right-handed, so no mirroring.
@@ -987,7 +987,8 @@ async function init() {
     camera.wheelPrecision = 20;
 
     const cubeTexture = new BABYLON.CubeTexture(BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
+    // No skybox: the gltf_physics_* scenes use the plain reference background.
+    scene.clearColor = new BABYLON.Color4(0.97, 0.97, 0.98, 1.0);
     scene.environmentTexture = cubeTexture;
     await new Promise((resolve) => {
         if (cubeTexture.isReady()) resolve();

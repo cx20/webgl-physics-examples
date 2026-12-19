@@ -607,6 +607,9 @@ function init() {
 
     const camera = new pc.Entity('camera');
     camera.addComponent('camera', { clearColor: new pc.Color(0.96,0.97,0.99), nearClip: 0.05, farClip: 1000, fov: 22.92 });
+    // The env atlas is only for lighting and reflections: leave the skybox layer out, so the
+    // background is the plain clear colour as in the other gltf_physics_* samples.
+    camera.camera.layers = camera.camera.layers.filter((id) => id !== pc.LAYERID_SKYBOX);
     camera.addComponent('script');
     camera.setPosition(0, 2, 15);
     app.root.addChild(camera);
