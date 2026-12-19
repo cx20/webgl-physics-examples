@@ -737,6 +737,23 @@ cell. Things that were not obvious:
 - **ClayGL / GLBoost / Rhodonite / three.js** — line meshes (`clay.Mesh.LINES`, `GLBoost.LINES`),
   Rhodonite's line primitives in a second render pass (§5.8), and `EdgesGeometry`
   `LineSegments` parented to the body mesh.
+- **An outline that toggles without error can still be invisible** — check it with ON / OFF
+  captures on a real GPU. Three causes were found:
+  - *three.js*: `WireframeGeometry(new SphereGeometry(r, 8, 6))` (or a coarse `CapsuleGeometry`)
+    at the collider's radius has its chords up to 8 % inside a smooth ball mesh, so the depth test
+    hides everything but dots at the shared vertices. A sphere is outlined with three great
+    circles 1 % larger than the collider (`sphereOutlineGeometry()`, 32 segments), a capsule with
+    rings, side lines and cap arcs (`capsuleOutlineGeometry()`).
+  - *ClayGL*: opaque meshes are sorted by `renderOrder`, then program, material and geometry —
+    not by creation order or depth. Lines with `depthTest = false` are therefore not guaranteed
+    to be drawn after the bodies, and in `box` / `domino` / `football` the bodies were drawn over
+    them. The outlines are depth-tested instead and 2 % larger than the collider
+    (`DEBUG_OUTSET`).
+  - *Grimoire.js*: a line box exactly on the edges of the mesh loses the depth test, so the wire
+    child is scaled by `WIRE_OUTSET` = 1.03 (the cameras use `near="0.01"`, which leaves little
+    depth precision). `grimoirejs/oimo/eraser` still loads grimoirejs-preset-basic 1.9.28, whose
+    default material takes `color`; `albedo` / `emission` are ignored there without an error and
+    the lines come out white.
 
 ### 5.8 Rhodonite / PlayCanvas — thin, depth‑tested collider outlines
 

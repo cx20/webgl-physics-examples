@@ -13,6 +13,9 @@ const Geometry = gr.lib.fundamental.Geometry.Geometry;
 // collider wireframe (W key)
 let debugNodes = [];
 let showWireframe = true;
+// The outline is drawn slightly larger than the collider: lines lying exactly on the faces of the
+// visible mesh lose the depth test against it.
+const WIRE_OUTSET = 1.03;
 
 // Box-edge wireframe geometry (2-unit cube, matching Grimoire's "cube" so it lines up with
 // the rigid-cube collider [scale * 2]). Drawn as GL LINES.
@@ -161,7 +164,7 @@ gr.register(() => {
                 const wireName = this.shape === "box" ? "collider-box-wire" : "collider-sphere-wire";
                 const parent = this.node.parent || this.node;
                 const wireNode = parent.addChildByName(wireName, {
-                    scale: [s.X, s.Y, s.Z],
+                    scale: [s.X * WIRE_OUTSET, s.Y * WIRE_OUTSET, s.Z * WIRE_OUTSET],
                     position: [p.X, p.Y, p.Z]
                 });
                 if (wireNode) {

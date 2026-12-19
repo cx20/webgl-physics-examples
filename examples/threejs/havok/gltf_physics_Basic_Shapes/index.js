@@ -329,11 +329,11 @@ function createDebugMesh(shapeInfo, isDynamic) {
   const [w, h, d] = shapeInfo.size;
   let geo;
   if (shapeInfo.shapeType === 'sphere') {
-    geo = new THREE.WireframeGeometry(new THREE.SphereGeometry(w / 2, 8, 6));
+    geo = sphereOutlineGeometry(w / 2);
   } else if (shapeInfo.shapeType === 'capsule') {
     const r = w / 2;
     const shaftLen = Math.max(h - w, 0);
-    geo = new THREE.WireframeGeometry(new THREE.CapsuleGeometry(r, shaftLen, 4, 8));
+    geo = capsuleOutlineGeometry(r, shaftLen);
   } else if (shapeInfo.shapeType === 'cylinder') {
     geo = new THREE.EdgesGeometry(new THREE.CylinderGeometry(w / 2, w / 2, h, 12));
   } else {
@@ -635,6 +635,42 @@ async function main() {
   }
 
   animate();
+}
+
+// Outline of a sphere: three great circles, drawn slightly larger than the sphere. (A coarse
+// wireframe sphere of the same radius has its chords inside a smooth ball mesh, which hides it.)
+function sphereOutlineGeometry(radius, segments = 32) {
+  const r = radius * 1.01;
+  const points = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (let i = 0; i < segments; i++) {
+      for (const k of [i, i + 1]) {
+        const t = (k / segments) * Math.PI * 2, c = Math.cos(t) * r, s = Math.sin(t) * r;
+        if (axis === 0) points.push(0, c, s);
+        else if (axis === 1) points.push(c, 0, s);
+        else points.push(c, s, 0);
+      }
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+}
+
+// Outline of a capsule along Y: two rings, four side lines and two arcs over each end cap, drawn
+// slightly larger than the capsule for the same reason.
+function capsuleOutlineGeometry(radius, shaftLength, segments = 32) {
+  const r = radius * 1.01;
+  const hh = shaftLength / 2;
+  const points = [];
+  for (let i = 0; i < segments; i++) {
+    const t0 = (i / segments) * Math.PI * 2, t1 = ((i + 1) / segments) * Math.PI * 2;
+    const c0 = Math.cos(t0) * r, s0 = Math.sin(t0) * r, c1 = Math.cos(t1) * r, s1 = Math.sin(t1) * r;
+    points.push(c0, hh, s0, c1, hh, s1, c0, -hh, s0, c1, -hh, s1);
+    // The upper half of a circle sits on the top cap, the lower half on the bottom cap.
+    const shift = s0 + s1 > 0 ? hh : -hh;
+    points.push(c0, s0 + shift, 0, c1, s1 + shift, 0, 0, s0 + shift, c0, 0, s1 + shift, c1);
+  }
+  for (const [x, z] of [[r, 0], [-r, 0], [0, r], [0, -r]]) points.push(x, hh, z, x, -hh, z);
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
 }
 
 function setWireframeVisible(visible) {

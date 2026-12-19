@@ -142,6 +142,10 @@ gr.lib.fundamental.Geometry.GeometryFactory.addType("collider-sphere-wire", {}, 
     return geometry;
 });
 
+// The outline is drawn slightly larger than the collider: lines lying exactly on the faces of the
+// visible mesh lose the depth test against it.
+const WIRE_OUTSET = 1.03;
+
 // Adds the outline of a rigid node's collider as a child of that node: the collider is the node's
 // own transform (box half extent / sphere radius = scale), so the child needs no syncing.
 // Static colliders are green, dynamic ones orange.
@@ -150,7 +154,8 @@ function addColliderWireframe(node, shape, isStatic) {
     const wireNode = node.addChildByName("mesh", {
         geometry: shape === "sphere" ? "collider-sphere-wire" : "collider-box-wire",
         albedo: color,
-        emission: color
+        emission: color,
+        scale: WIRE_OUTSET
     });
     wireNode.enabled = showWireframe;
     debugNodes.push(wireNode);

@@ -9,7 +9,7 @@ const colliderWireframes = [];
 // does too). Static colliders are green, dynamic ones orange.
 function addColliderWireframe(parent, geometry, isStatic) {
     const lineGeometry = geometry.type === 'SphereGeometry'
-        ? new THREE.WireframeGeometry(new THREE.SphereGeometry(geometry.parameters.radius, 8, 6))
+        ? sphereOutlineGeometry(geometry.parameters.radius)
         : new THREE.EdgesGeometry(geometry);
     const lines = new THREE.LineSegments(
         lineGeometry,
@@ -19,6 +19,24 @@ function addColliderWireframe(parent, geometry, isStatic) {
     parent.add(lines);
     colliderWireframes.push(lines);
     return lines;
+}
+
+// Outline of a sphere: three great circles, drawn slightly larger than the sphere. (A coarse
+// wireframe sphere of the same radius has its chords inside a smooth ball mesh, which hides it.)
+function sphereOutlineGeometry(radius, segments = 32) {
+    const r = radius * 1.01;
+    const points = [];
+    for (let axis = 0; axis < 3; axis++) {
+        for (let i = 0; i < segments; i++) {
+            for (const k of [i, i + 1]) {
+                const t = (k / segments) * Math.PI * 2, c = Math.cos(t) * r, s = Math.sin(t) * r;
+                if (axis === 0) points.push(0, c, s);
+                else if (axis === 1) points.push(c, 0, s);
+                else points.push(c, s, 0);
+            }
+        }
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
 }
 
 function setWireframeVisible(visible) {
