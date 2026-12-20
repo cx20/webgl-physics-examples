@@ -239,14 +239,23 @@ function init() {
 
     // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
     // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
-    // GLBoost's shaders take no hemispheric or ambient light, so a second directional light of 0.5
-    // from the camera's side stands in for it: the faces turned to the camera then get 0.5 + 0.45,
-    // as in the reference. A GLBoost directional light points toward the light along (0, 1, 0)
-    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 gives (0, 0, 1).
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0));
-    scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(0.5, 0.5, 0.5), new GLBoost.Vector3(90, 0, 0));
-    scene.addChild( directionalLight2 );
+    // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+    // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+    // GLBoost's shaders take no hemispheric light, and its ambient term is not multiplied by the colour,
+    // so directional lights stand in for it: 1 from straight above, 0.5 from the camera's side and 0.5
+    // from either side (+x, -x). A GLBoost directional light points toward the light along (0, 1, 0)
+    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 about x gives
+    // (0, 0, 1), -90 / 90 about z give (1, 0, 0) / (-1, 0, 0).
+    const lights = [
+        [1.0, [Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0]], // the reference's directional light
+        [1.0, [0, 0, 0]],
+        [0.5, [90, 0, 0]],
+        [0.5, [0, 0, -90]],
+        [0.5, [0, 0, 90]]
+    ];
+    for (const [intensity, rotate] of lights) {
+        scene.addChild(glBoostContext.createDirectionalLight(new GLBoost.Vector3(intensity, intensity, intensity), new GLBoost.Vector3(rotate[0], rotate[1], rotate[2])));
+    }
 
     let texture = glBoostContext.createTexture('../../../../assets/textures/grass.jpg');
     let material = glBoostContext.createClassicMaterial();

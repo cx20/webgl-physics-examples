@@ -26,7 +26,10 @@
                   <Rigid move="false" restitution="1"></Rigid>
               </mesh.components>
           </mesh>
-          <light rotation="x(-30d)" color="white" type="directional" position="0,10,0" intensity="3"/>
+          <!-- The same two lights as the domino cells (from the OimoPhysics cell); the single light
+               used before left the boxes darker than the reference. -->
+          <light type="directional" rotation="-30d,30d,0d"  color="white" intensity="4.0"/>
+          <light type="directional" rotation="0d,-150d,0d" color="white" intensity="4.0"/>
       </scene>
   </goml>
 </script>

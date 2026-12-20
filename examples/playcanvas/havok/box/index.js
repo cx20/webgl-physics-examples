@@ -87,12 +87,12 @@ function drawDebug() {
     }
 }
 
-function getTexture(file, w, h) {
+function getTexture(file, w, h, address = pc.ADDRESS_CLAMP_TO_EDGE) {
     const tex = new pc.Texture(app.graphicsDevice, { width: w, height: h });
     const img = new Image();
     img.onload = () => {
         tex.minFilter = pc.FILTER_LINEAR; tex.magFilter = pc.FILTER_LINEAR;
-        tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE; tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+        tex.addressU = address; tex.addressV = address;
         tex.setSource(img);
     };
     img.crossOrigin = 'anonymous';
@@ -105,7 +105,7 @@ function initPhysics() {
     HK.HP_World_SetGravity(worldId, [0, -9.81, 0]);
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
-    const grassTex = getTexture('grass.jpg', 512, 512);
+    const grassTex = getTexture('grass.jpg', 512, 512, pc.ADDRESS_REPEAT);
 
     // Ground
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
@@ -124,6 +124,7 @@ function initPhysics() {
 
     const grassMat = new pc.StandardMaterial();
     grassMat.diffuseMap = grassTex;
+    grassMat.diffuseMapTiling = new pc.Vec2(2, 2); // 2 x 2 tiles, as in the reference
     grassMat.useLighting = false; // the reference ground shows the grass picture as it is (not lit)
     grassMat.update();
     const groundEntity = new pc.Entity();
@@ -195,14 +196,17 @@ async function main() {
     window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
     // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
-    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
-    // With no hemispheric light here, an ambient light of 0.5 stands in for it: the faces turned to
-    // the camera then get 0.5 + 0.45, as in the reference.
-    // PlayCanvas takes this colour as sRGB; 0.735 is 0.5 in linear light.
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame), and
+    // no shadows. Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face
+    // turned up shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the
+    // sides x 0.5. An ambient light of 0.5 and a light of 0.5 from straight above stand in for the
+    // hemispheric one. PlayCanvas takes the ambient colour as sRGB; 0.735 is 0.5 in linear light.
     app.scene.ambientLight = new pc.Color(0.735, 0.735, 0.735);
-
+    const lightUp = new pc.Entity('lightUp');
+    lightUp.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 0.5, castShadows: false });
+    app.root.addChild(lightUp); // a directional light shines along the entity's -Y: straight down
     const light = new pc.Entity('light');
-    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: true, shadowResolution: 2048 });
+    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: false });
     light.setLocalEulerAngles(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0); // shines along (0, -1, -0.5)
     app.root.addChild(light);
 

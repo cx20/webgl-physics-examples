@@ -162,7 +162,20 @@ function init() {
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
-    app.scene.ambientLight = new pc.Color(1, 1, 1);
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame), and
+    // no shadows. Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face
+    // turned up shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the
+    // sides x 0.5. An ambient light of 0.5 and a light of 0.5 from straight above stand in for the
+    // hemispheric one. PlayCanvas takes the ambient colour as sRGB; 0.735 is 0.5 in linear light.
+    app.scene.ambientLight = new pc.Color(0.735, 0.735, 0.735);
+    const lightUp = new pc.Entity('lightUp');
+    lightUp.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 0.5, castShadows: false });
+    app.root.addChild(lightUp); // a directional light shines along the entity's -Y: straight down
+    const light = new pc.Entity('light');
+    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: false });
+    light.setLocalEulerAngles(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0); // shines along (0, -1, -0.5)
+    app.root.addChild(light);
 
     function createMaterial (color) {
       let material = new pc.StandardMaterial();
@@ -188,22 +201,6 @@ function init() {
       this.entity = cam;
     }
 
-    // Create spot light entity
-    function Light() {
-      let light = new pc.Entity();
-      light.setPosition(10, 10, 10);
-      //light.setLocalEulerAngles(45, 45, 0);
-      light.setLocalEulerAngles(45, 45, 45);
-      app.systems.light.addComponent(light, {
-        type: "directional",
-        color: new pc.Color(1, 1, 1),
-        castShadows: true,
-        shadowResolution: 2048
-      });
-      app.root.addChild(light);
-      this.entity = light;
-    }
-
     // Create ground
     function Ground() {
       let ground = new pc.Entity();
@@ -222,7 +219,9 @@ function init() {
         halfExtents: [20, 0.2, 20]
       });
       let grass = new pc.StandardMaterial();
-      grass.diffuseMap = getTexture("../../../../assets/textures/grass.jpg", 512, 512);
+      grass.diffuseMap = getTexture("../../../../assets/textures/grass.jpg", 512, 512, pc.ADDRESS_REPEAT);
+      grass.diffuseMapTiling = new pc.Vec2(2, 2); // 2 x 2 tiles, as in the reference
+      grass.useLighting = false; // the reference ground shows the grass picture as it is (not lit)
       grass.update();
       ground.model.model.meshInstances[0].material = grass;
       app.root.addChild(ground);
@@ -277,7 +276,6 @@ function init() {
 
     // Create the scene
     let camera = new Camera();
-    let light = new Light();
     let ground = new Ground();
     let wall = new Wall();
 
@@ -299,7 +297,7 @@ function init() {
       if (showWireframe) drawPhysicsDebug(app, debugEntities);
     });
 
-    function getTexture(imageFile, width, height) {
+    function getTexture(imageFile, width, height, address = pc.ADDRESS_CLAMP_TO_EDGE) {
         let texture = new pc.Texture(app.graphicsDevice, {
             width: width,
             height: height
@@ -308,8 +306,8 @@ function init() {
         img.onload = function() {
             texture.minFilter = pc.FILTER_LINEAR;
             texture.magFilter = pc.FILTER_LINEAR;
-            texture.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
-            texture.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+            texture.addressU = address;
+            texture.addressV = address;
             texture.setSource(img);
         };
         img.crossOrigin = "anonymous";

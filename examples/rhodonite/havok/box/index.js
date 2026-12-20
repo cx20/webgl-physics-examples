@@ -241,17 +241,25 @@ const load = async function() {
 
   // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
   // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
-  // Rhodonite lights are physical (intensity PI matches Babylon's 1) and have no hemispheric light,
-  // so a second directional light of 0.5 from the camera's side stands in for it: the faces turned
-  // to the camera then get 0.5 + 0.45, as in the reference. A light shines along its local -z.
-  const lightEntity = Rn.createLightEntity(engine);
-  const lightComponent = lightEntity.getLight();
-  lightComponent.type = Rn.LightType.Directional;
-  lightComponent.intensity = Math.PI;
-  lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(2, 1), 0, 0]);
-  const fillLightEntity = Rn.createLightEntity(engine);
-  fillLightEntity.getLight().type = Rn.LightType.Directional;
-  fillLightEntity.getLight().intensity = Math.PI * 0.5;
+  // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+  // shows the colour x 1.89, the faces turned to the camera x 0.95 and the sides x 0.5. Rhodonite
+  // lights are physical (intensity PI matches Babylon's 1), it has no hemispheric light and its
+  // ambient light has no effect, so directional lights stand in for the hemispheric one: PI from
+  // straight above, PI * 0.5 from the camera's side and PI * 0.5 from either side (+x, -x).
+  // A light shines along its local -z.
+  const lights = [
+    [Math.PI, [-Math.atan2(2, 1), 0, 0]], // the reference's directional light, along (0, -1, -0.5)
+    [Math.PI, [-Math.PI / 2, 0, 0]],
+    [Math.PI * 0.5, [0, 0, 0]],
+    [Math.PI * 0.5, [0, Math.PI / 2, 0]],
+    [Math.PI * 0.5, [0, -Math.PI / 2, 0]],
+  ];
+  for (const [intensity, euler] of lights) {
+    const lightEntity = Rn.createLightEntity(engine);
+    lightEntity.getLight().type = Rn.LightType.Directional;
+    lightEntity.getLight().intensity = intensity;
+    lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray(euler);
+  }
 
   // RenderPass
   const renderPass = new Rn.RenderPass(engine);

@@ -6,9 +6,9 @@
 // The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one cube
 // mesh per picture colour (the colour is the material's baseColorFactor) referenced by 256 nodes,
 // plus a grass-textured ground quad. gltfio's own PBR materials are used, so the sample loads no
-// precompiled .filamat (a .filamat only works with the Filament version that compiled it). The
-// papermill IBL and a directional sun light the scene. Each cube node is matched to a Havok box
-// body and synced every frame.
+// precompiled .filamat (a .filamat only works with the Filament version that compiled it). Lights
+// as in the Babylon.js reference: a hemispheric light (as spherical harmonics) and one directional
+// light. Each cube node is matched to a Havok box body and synced every frame.
 //
 // Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
 // (orange = cubes, green = ground), so they render in the same Filament pass — no second canvas.
@@ -17,7 +17,6 @@
 // Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
 // (vec3 / quat / mat4).
 
-const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
 const dataSet = [
@@ -55,7 +54,7 @@ const colorHash = {
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const BOX_SIZE = 1.5;
-const BOX_ROUGHNESS = 0.6;
+const BOX_ROUGHNESS = 1.0;
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [40, 0.4, 40], pos: [0, -10, 0] };
 const GROUND_TILES = 2; // 2 x 2 grass tiles, as in the reference
@@ -222,6 +221,8 @@ function buildSceneGlb(boxSpecs, grassImage) {
         baseColorFactor: [srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]), 1.0],
         metallicFactor: 0.0, roughnessFactor: BOX_ROUGHNESS,
       },
+      // No specular reflection of the (white) indirect light, which would grey the colours.
+      extensions: { KHR_materials_specular: { specularFactor: 0.0 } },
     });
     meshes.push({ primitives: [{ attributes: { POSITION: cubeAccs.POSITION, NORMAL: cubeAccs.NORMAL }, indices: cubeAccs.indices, material: materials.length - 1 }] });
     cubeMeshIndexByKey[key] = meshes.length - 1;
@@ -267,7 +268,7 @@ function buildSceneGlb(boxSpecs, grassImage) {
 
   const gltf = {
     asset: { version: '2.0', generator: 'filament-havok-box' },
-    extensionsUsed: ['KHR_materials_unlit'],
+    extensionsUsed: ['KHR_materials_unlit', 'KHR_materials_specular'],
     scene: 0,
     scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes, meshes, materials, accessors, bufferViews,
@@ -399,7 +400,7 @@ async function fetchBytes(url) {
 }
 
 // ---- Filament app ----
-Filament.init([IBL_URL], () => {
+Filament.init([], () => {
   window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
   window.LightType = Filament.LightManager$Type;
@@ -416,24 +417,33 @@ async function main() {
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
-  const ibl = engine.createIblFromKtx1(IBL_URL);
-  ibl.setIntensity(50000);
+  // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+  // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+  // left-handed frame, (0, -1, -0.5) here). The hemispheric light lights a face by
+  // 0.5 + 0.5 * n.y, which two bands of spherical harmonics give exactly (Filament evaluates
+  // sh[0] + sh[1] * n.y + sh[2] * n.z + sh[3] * n.x). With the exposure at 1 (see the camera), a
+  // directional light of PI lux matches Babylon's intensity 1 (Lambert divides by PI).
+  const ibl = Filament.IndirectLight.Builder()
+    .irradianceSh(2, [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0, 0, 0, 0])
+    .intensity(1.0)
+    .build(engine);
   scene.setIndirectLight(ibl);
 
-  const sun = Filament.EntityManager.get().create();
-  Filament.LightManager.Builder(LightType.SUN)
-    .color([0.98, 0.92, 0.89])
-    .intensity(50000.0)
-    .direction([0.5, -1.0, -0.6])
-    .castShadows(true)
-    .build(engine, sun);
-  scene.addEntity(sun);
+  const light = Filament.EntityManager.get().create();
+  Filament.LightManager.Builder(LightType.DIRECTIONAL)
+    .color([1, 1, 1])
+    .intensity(Math.PI)
+    .direction([0, -1, -0.5])
+    .castShadows(false)
+    .build(engine, light);
+  scene.addEntity(light);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
-  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
+  // Exposure 1: EV100 = log2(aperture^2 / shutter * 100 / ISO) = log2(1 / 1.2) and the exposure is
+  // 1 / (1.2 * 2^EV100), so light values reach the screen unscaled.
+  camera.setExposure(1.0, 1.2, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);

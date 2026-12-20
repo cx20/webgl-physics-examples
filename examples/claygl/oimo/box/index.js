@@ -246,9 +246,12 @@ let app = clay.application.create('#main', {
         
         // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
         // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
-        // With no hemispheric light here, an ambient light of 0.5 stands in for it: the faces turned to
-        // the camera then get 0.5 + 0.45, as in the reference.
+        // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+        // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+        // With no hemispheric light here, an ambient light of 0.5 and a light of 0.5 from straight above
+        // stand in for it (0.5 + 0.5 n.y for the faces that do not point down).
         app.createAmbientLight("#fff", 0.5);
+        app.createDirectionalLight([0, -1, 0], "#fff", 0.5);
         this._mainLight = app.createDirectionalLight([0, -1, -0.5], "#fff", 1.0);
 
         this._control = new clay.plugin.OrbitControl({

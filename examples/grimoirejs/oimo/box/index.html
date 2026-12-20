@@ -14,7 +14,10 @@
       <geometry name="collider-box-wire" type="collider-box-wire"/>
       <geometry name="collider-sphere-wire" type="collider-sphere-wire"/>
       <scene>
-          <light rotation="x(-30d)" color="white" type="directional" position="0,10,0" intensity="3"/>
+          <!-- The same two lights as the domino cells (from the OimoPhysics cell); the single light
+               used before left the boxes darker than the reference. -->
+          <light type="directional" rotation="-30d,30d,0d"  color="white" intensity="4.0"/>
+          <light type="directional" rotation="0d,-150d,0d" color="white" intensity="4.0"/>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
                alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
           <camera class="camera" near="0.01" far="400.0" aspect="1.0" fovy="45.84d" position="0,3,30">
