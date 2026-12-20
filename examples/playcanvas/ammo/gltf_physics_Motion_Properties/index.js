@@ -656,7 +656,7 @@ function init() {
                 const o = tmpT.getOrigin(), r = tmpT.getRotation();
                 mb.entity.setPosition(o.x(), o.y(), o.z());
                 mb.entity.setRotation(r.x(), r.y(), r.z(), r.w());
-                if (mb.entity.render) {
+                if (showWireframe && mb.entity.render) {
                     for (const mi of mb.entity.render.meshInstances) {
                         const c = mi.aabb.center, h = mi.aabb.halfExtents;
                         const mat = new pc.Mat4().setTranslate(c.x, c.y, c.z);
