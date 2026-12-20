@@ -53,9 +53,10 @@ function initThree() {
 
     let loader = new THREE.TextureLoader();
     let texture = loader.load('../../../../assets/textures/frog.jpg');  // frog.jpg
+    texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
 
     let material = new THREE.MeshBasicMaterial({map: texture});
-    let geometryGround = new THREE.BoxGeometry(4, 0.1, 4);
+    let geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(4, 0.1, 4));
     meshGround = new THREE.Mesh(geometryGround, material);
     meshGround.position.y = 0;
     scene.add(meshGround);
@@ -112,6 +113,20 @@ function updatePhysics() {
 
 function render() {
     renderer.render(scene, camera);
+}
+
+// The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
+// camera. BoxGeometry maps the image upright on the top face (top edge away from the camera), so
+// turn the UVs of the top face (vertices 8-11) a quarter turn.
+function rotateTopFaceUV(geometry) {
+    const uv = geometry.attributes.uv;
+    for (let i = 8; i < 12; i++) {
+        const u = uv.getX(i);
+        const v = uv.getY(i);
+        uv.setXY(i, v, 1 - u);
+    }
+    uv.needsUpdate = true;
+    return geometry;
 }
 
 function setWireframeVisible(visible) {

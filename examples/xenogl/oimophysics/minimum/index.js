@@ -126,6 +126,8 @@ async function initBuffers() {
         -0.5, -0.5, -0.5  // v4
     ]);
 
+    // Top face (vertices 8-11): the frog on the ground lies head to the left as seen from the camera,
+    // as in the Babylon.js reference.
     const textureCoords = new Float32Array([ 
         // Front face
         0.0, 0.0,
@@ -140,10 +142,10 @@ async function initBuffers() {
         0.0, 0.0,
 
         // Top face
-        0.0, 1.0,
         0.0, 0.0,
-        1.0, 0.0,
+        0.0, 1.0,
         1.0, 1.0,
+        1.0, 0.0,
 
         // Bottom face
         1.0, 1.0,
@@ -199,7 +201,9 @@ async function initBuffers() {
 
     const textureSource = await fetch('../../../../assets/textures/frog.jpg')
         .then((res) => res.blob())
-        .then((blob) => createImageBitmap(blob));
+        // Upload the image bottom row first, so v = 1 is the top of the picture and the frog stands
+        // upright on the cube's side faces.
+        .then((blob) => createImageBitmap(blob, { imageOrientation: 'flipY' }));
     const texture = new XenoGL.Texture2D(textureSource);
     xgl.addTexture(texture);
     

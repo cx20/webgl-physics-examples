@@ -108,7 +108,10 @@ function initCzpg() {
     scene = new CZPG.Scene(renderer);
     controler = scene.controler;
     context.canvas.width = window.innerWidth;
-    context.canvas.height = window.innerHeight;    
+    context.canvas.height = window.innerHeight;
+    // setSize() above set the viewport while the canvas was still 150 px high (its parent has no
+    // height), so the scene was drawn into the bottom strip of the canvas. Set it for the new size.
+    context.viewport(0, 0, context.canvas.width, context.canvas.height);
     camera = new CZPG.PerspectiveCamera(45.84, context.canvas.width/context.canvas.height, 0.01, 100);
     camera.position = [0, 0.8, 4];
     camera.updateViewMatrix(); // lookAt target is [0,0,0] by default
@@ -132,7 +135,13 @@ function initCzpg() {
     shader = new CZPG.FlatTextureShader(context, camera, textures.pic);
     scene.add({shader: shader, model: modelCube});
 
-    modelGround = CZPG.Cube.createModel();
+    // CZPG.Cube maps the picture upright on the top face (top edge away from the camera). Build the
+    // ground from the same vertex data with the UVs of the top face (vertices 20-23) turned a
+    // quarter, so the frog on the ground lies head to the left as seen from the camera, as in the
+    // Babylon.js reference.
+    const groundArrays = CZPG.Cube.createVertices();
+    groundArrays[CZPG.ATTRIB_UV_NAME].data.splice(40, 8, 1, 0, 0, 0, 0, 1, 1, 1);
+    modelGround = new CZPG.Model(new CZPG.Mesh('Ground', groundArrays, { cullFace: false }));
     modelGround.position = [0, 0, 0];
     modelGround.scale = [4, 0.1, 4];
     scene.add({shader: shader, model: modelGround});

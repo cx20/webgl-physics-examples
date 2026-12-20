@@ -168,21 +168,23 @@ class TextureMesh extends Mesh {
             -0.5,  0.5, -0.5, // v7
             -0.5, -0.5, -0.5  // v4
         ]);
+        // The picture is not flipped on upload (v = 0 is its top row). Front face: the frog upright;
+        // top face: the frog on the ground lies head to the left, as in the Babylon.js reference.
         let uvVBO = new Float32Array([
             // Front face
-            1, 0,
-            0, 0,
             0, 1,
             1, 1,
+            1, 0,
+            0, 0,
             // Back face
             1, 0,
             0, 0,
             0, 1,
             1, 1,
             // Top face
-            1, 0,
-            0, 0,
             0, 1,
+            0, 0,
+            1, 0,
             1, 1,
             // Bottom face
             1, 0,

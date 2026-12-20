@@ -1,13 +1,12 @@
 'use strict';
 
 // Minimal Babylon.js + WGSL compute-physics example: a single textured cube falls onto the
-// ground. Babylon.js (WebGPUEngine) provides the camera, skybox, environment, lights, ground
-// and the cube mesh, while the rigid-body physics (OBB-vs-plane with normal + Coulomb-friction
+// ground. Babylon.js (WebGPUEngine) provides the camera, the ground and the cube mesh (the same
+// white background and unlit frog material as the Babylon.js + Havok sample), while the rigid-body physics (OBB-vs-plane with normal + Coulomb-friction
 // impulses and quaternion integration) runs in a WGSL compute shader that shares Babylon's
 // WebGPU device. Each frame the new position/orientation is read back and applied to the
 // Babylon cube mesh. Press W to toggle the collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
 const TEXTURE_FROG = '../../../../assets/textures/frog.jpg';
 
 const GROUND_Y = -2.0;
@@ -31,11 +30,6 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
-});
-
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
     // Same fixed view as the Babylon.js + Havok sample: eye (0, 2, -20) looking at the origin.
@@ -45,33 +39,26 @@ const createScene = async function () {
     camera.minZ = 0.1;
     camera.maxZ = 300;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    const hemi = new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
-    hemi.intensity = 0.9;
+    // As in the Babylon.js + Havok sample: white background, the frog texture shown unlit.
+    scene.clearColor = new BABYLON.Color4(1, 1, 1, 1);
+    const material = new BABYLON.StandardMaterial('material', scene);
+    material.diffuseTexture = new BABYLON.Texture(TEXTURE_FROG, scene);
+    material.emissiveColor = new BABYLON.Color3(1, 1, 1);
 
-    await waitForReady(cubeTexture);
+    // A 20 x 0.1 x 20 slab with its top at GROUND_Y (the solver's floor is the plane y = GROUND_Y).
+    const ground = BABYLON.MeshBuilder.CreateBox('ground', { width: 20, height: 0.1, depth: 20 }, scene);
+    ground.position.y = GROUND_Y - 0.05;
+    ground.material = material;
 
-    const frogTex = new BABYLON.Texture(TEXTURE_FROG, scene);
-
-    const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 20, height: 20 }, scene);
-    ground.position.y = GROUND_Y;
-    const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
-    groundMat.metallic = 0;
-    groundMat.roughness = 0.85;
-    groundMat.albedoTexture = frogTex;
-    ground.material = groundMat;
-
+    // Dropped from y = 10 without spin, as in the reference. The reference also tilts the cube by 10
+    // degrees about x and z; this solver does not handle that landing on an edge well (the cube
+    // tumbles towards the camera and comes to rest on its side), so the cube is dropped level: it
+    // then comes to rest where and as the reference's does, facing the camera.
+    const cubeTilt = BABYLON.Quaternion.Identity();
     const cube = BABYLON.MeshBuilder.CreateBox('cube', { size: CUBE_SIZE }, scene);
-    cube.position.set(0, 12, 0);
-    cube.rotationQuaternion = BABYLON.Quaternion.Identity();
-    const cubeMat = new BABYLON.PBRMaterial('cubeMat', scene);
-    cubeMat.metallic = 0;
-    cubeMat.roughness = 0.6;
-    cubeMat.albedoTexture = frogTex;
-    cube.material = cubeMat;
+    cube.position.set(0, 10, 0);
+    cube.rotationQuaternion = cubeTilt.clone();
+    cube.material = material;
 
     // Collider wireframes (green ground box, yellow cube box).
     const wireMat = (name, color) => {
@@ -83,10 +70,11 @@ const createScene = async function () {
     };
     const cubeWire = BABYLON.MeshBuilder.CreateBox('cubeWire', { size: CUBE_SIZE }, scene);
     cubeWire.material = wireMat('cubeWireMat', new BABYLON.Color3(1, 1, 0.1));
-    cubeWire.rotationQuaternion = BABYLON.Quaternion.Identity();
+    cubeWire.rotationQuaternion = cubeTilt.clone();
+    cubeWire.position.copyFrom(cube.position);
     cubeWire.isPickable = false;
-    const groundWire = BABYLON.MeshBuilder.CreateBox('groundWire', { width: 20, height: 1, depth: 20 }, scene);
-    groundWire.position.set(0, GROUND_Y - 0.5, 0);
+    const groundWire = BABYLON.MeshBuilder.CreateBox('groundWire', { width: 20, height: 0.1, depth: 20 }, scene);
+    groundWire.position.set(0, GROUND_Y - 0.05, 0);
     groundWire.material = wireMat('groundWireMat', new BABYLON.Color3(0.1, 1, 0.35));
     groundWire.isPickable = false;
 
@@ -97,10 +85,10 @@ const createScene = async function () {
 
     // PhysicsState = position(vec4), velocity(vec4), rotation(vec4 quat), angularVel(vec4).
     const initialPhysics = new Float32Array([
-        0, 12, 0, 0,
+        0, 10, 0, 0,
         0, 0, 0, 0,
-        0, 0, 0, 1,
-        0.3, 0.8, 0.2, 0,
+        cubeTilt.x, cubeTilt.y, cubeTilt.z, cubeTilt.w,
+        0, 0, 0, 0,
     ]);
     const physicsBuffer = device.createBuffer({
         size: initialPhysics.byteLength,
@@ -218,10 +206,11 @@ fn main() {
     }
 
     if (pos.y < -30.0) {
-        pos    = vec3<f32>(0.0, 12.0, 0.0);
+        // Same as the initial state: y = 10, level, no spin.
+        pos    = vec3<f32>(0.0, 10.0, 0.0);
         vel    = vec3<f32>(0.0, 0.0, 0.0);
         rot    = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-        angVel = vec3<f32>(0.3, 0.8, 0.2);
+        angVel = vec3<f32>(0.0, 0.0, 0.0);
     }
 
     state.position   = vec4<f32>(pos, 0.0);

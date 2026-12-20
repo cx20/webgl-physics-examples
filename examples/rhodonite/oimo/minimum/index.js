@@ -137,6 +137,18 @@ function syncBody(entity, body) {
     entity.rotation = Rn.Quaternion.fromCopyArray([rotation.x, rotation.y, rotation.z, rotation.w]);
 }
 
+// Rn.MeshHelper.createCube maps the picture with v = 0 at its top row: the frog stands upside down
+// on the side faces, and on the top face its top edge points away from the camera. Set the UVs of
+// the two faces that are seen so that the frog stands upright on the cube (front face, vertices
+// 8-11) and lies head to the left on the ground (top face, vertices 0-3), as in the Babylon.js
+// reference. Call it before the first frame, while the vertex data has not been uploaded yet.
+function setFrogUVs(entity) {
+    const primitive = entity.tryToGetMesh().mesh.primitives[0];
+    const uv = primitive.getAttribute(Rn.VertexAttribute.Texcoord0.XY).getTypedArray();
+    uv.set([1, 0, 1, 1, 0, 1, 0, 0], 0);  // top face
+    uv.set([0, 1, 1, 1, 1, 0, 0, 0], 16); // front face
+}
+
 const load = async function() {
     const c = document.getElementById('world');
 
@@ -194,6 +206,7 @@ const load = async function() {
     });
     entity1.scale = Rn.Vector3.fromCopyArray([4, 0.1, 4]);
     entities.push(entity1);
+    setFrogUVs(entity1);
     addColliderWireframe('box', [4, 0.1, 4], entity1, true);
 
     // Cube
@@ -207,6 +220,7 @@ const load = async function() {
     entity2.position = Rn.Vector3.fromCopyArray([0, 2, 0]);
     entity2.scale = Rn.Vector3.fromCopyArray([1, 1, 1]);
     entities.push(entity2);
+    setFrogUVs(entity2);
     addColliderWireframe('box', [1, 1, 1], entity2, false);
     cubeBody = world.add({
       type: 'box',

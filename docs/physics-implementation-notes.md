@@ -859,6 +859,7 @@ default `0.8` rad (45.84°).
 | `coins` | one coin per Duck triangle (≈ 4212) | `20 × 20` at `y = -10` | model positions `× 0.1` | `(20.17, -2.19, 11.64)` → `(0, -8, 0)` |
 | `gltf` | unscaled Duck, box collider `1.5 × 1.5 × 1.0` | `20 × 20` light grey, top at `y = 0` | `y = 10`, tilt quaternion `(0.0695, -0.0061, 0.0869, 0.9938)`, angular velocity `(0, 0, 4.5)` | `(0, 14, 15.59)` → `(0, 5, 0)`, background `#33334b` |
 | `marbles` | all 343 spheres of the model, radius 1 | `40 × 0.4 × 40` grass (2 × 2 tiles) at `y = -1.5` | the model's own 7 × 7 × 7 grid (spacing 3.5, `±10.5`) plus `0..1` jitter in `x,z`; below `-10` → `x,z ∈ ±5`, `y ∈ 20..40` | `(25.98, 15, 0)` → origin |
+| `minimum` | one cube of size 5 (mass 1, friction 0.2, restitution 0.5), frog texture on every face, emissive white | `20 × 0.1 × 20` frog‑textured box at `y = -2` (friction 0.1, restitution 0.1) | `y = 10`, tilted 10° about `x` and `z`; no recycling | `(0, 2, 20)` → origin, background white |
 
 Notes:
 
@@ -887,7 +888,36 @@ Notes:
   explosively** and throws cones across the scene. The Oimo cells therefore spread the *first*
   drop in height (`y = 20 + rand * 10 + i * 0.5`) and use the plain region only for recycling.
 - The `wgsl_compute` cells keep their own body count and world scale; only their camera
-  direction and background follow the reference.
+  direction and background follow the reference. *Minimum* is the exception: its
+  `wgsl_compute` cells use the reference sizes (see below).
+- *Minimum* is mostly drawn at a smaller world scale (a `4 × 0.1 × 4` floor with its top at
+  `y = 0` and a unit cube at `y = 2`; PlayCanvas `10 × 0.25 × 10`), which frames the same from
+  the scaled camera. The raw Havok, Babylon Lite and `wgsl_compute` cells use the reference's
+  `20 × 0.1 × 20`. The floor stays 0.1 thick in the small cells rather than a scaled 0.02,
+  which risks tunnelling. Gravity is **not** scaled with the world, so the small cells fall
+  noticeably faster than the reference.
+- *Minimum* is judged mostly by the texture, so its orientation is part of the scene: on the
+  cube's **front** face the frog is upright and not mirrored; on the floor's **top** face it
+  lies with its head to the **left** as seen from the camera (picture‑up → `-x`, picture‑right
+  → away from the camera). The renderers' box UVs differ. Where the built‑in box draws the
+  picture upright on the top face (its top edge away from the camera), the cell turns the
+  top‑face UVs a quarter turn:
+  - three.js and ClayGL (flip‑Y, `v = 1` is the picture top): `(u, v) → (v, 1 − u)`.
+  - PlayCanvas (`v = 0` is the picture top): `(u, v) → (1 − v, u)`.
+  - Hilo3D sets the top face with `setTopUV([[0, 0], [0, 1], [1, 1], [1, 0]])`.
+  - The wrong direction gives a head‑**right** frog, which is not mirrored and so easy to miss.
+  - Rhodonite, GLBoost, CZPG, Ashes and Filament get explicit front and top UVs; the raw WebGL /
+    WebGPU / XenoGL cells flip the image on upload (`UNPACK_FLIP_Y_WEBGL`, `flipY: true`,
+    `imageOrientation: 'flipY'`) and set their top‑face coordinates to match.
+  - Grimoire.js uses a custom `frog-ground` geometry type for the floor.
+- Other *Minimum* gotchas: a three.js texture of a photo needs
+  `texture.colorSpace = THREE.SRGBColorSpace`, otherwise it is drawn washed out. Filament's tone
+  mapping compresses a clear colour of `1.0` to an off‑white `(249, 247, 248)`; `1.5` gives pure
+  white. CZPG's `renderer.setSize('100%', '100%')` keeps the viewport of the old 150‑px canvas,
+  so the sample sets `gl.viewport` again after resizing.
+- The `wgsl_compute` *Minimum* drops the cube **level** instead of with the 10° tilt: the solver
+  turns the tilted landing into a tumble toward the camera and the cube comes to rest on its
+  side, while the reference settles on its base.
 
 #### `gltf_physics_*` — the model's own camera
 
