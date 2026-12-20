@@ -59,6 +59,13 @@ frame:  world.step(fixedDt)
 Use a **fixed timestep** for the physics step (`1/60` or `1/200`) even though rendering is
 variable — it keeps stacking stable and makes samples reproducible.
 
+The Babylon cells are the exception. Babylon.js's physics plugins step by the **real frame time**,
+capped at 0.1 s (`useDeltaForWorldStep` defaults to `true`). A `setTimeStep(...)` call in a
+Babylon.js sample therefore has no effect. Babylon Lite does the same unless `scene.fixedDeltaMs`
+is set, and its samples leave it unset (§5.4). The cells that step a fixed `1/60` per frame run in
+real time at 60 fps only. Below 60 fps they fall behind the Babylon cells, and on displays above
+60 Hz they run ahead of them.
+
 ### 2.2 Library gotchas worth knowing
 
 - **Havok `HP_Shape_CreateBox` takes FULL side lengths, not half‑extents.** This is the single
@@ -582,6 +589,11 @@ functional API (`createEngine`, `loadGltf`, `createHavokWorld`, `createPhysicsAg
 Libraries are referenced via an **importmap** in `index.html`
 (`@babylonjs/lite`, `@babylonjs/havok`) so `index.js` carries no version string; Havok is
 `await HavokPhysics()` (the WASM resolves relative to the mapped ESM module).
+
+**Do not set `scene.fixedDeltaMs`.** It advances the Havok world by that fixed amount on every
+rendered frame, whatever time has passed. At 30 fps, a `1000 / 60` setting runs the scene at
+half speed, and the `gltf` sample's `1000 / 30` ran it at double speed at 60 fps. Without it,
+Lite steps by the frame time and caps it at 100 ms, like Babylon.js (§2.1).
 
 #### No built‑in glTF‑physics loader → parse the glb yourself
 

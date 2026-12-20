@@ -13,7 +13,6 @@ const MODEL_URL = BASE_URL + '/tutorialModels/IridescenceMetallicSpheres/glTF/Ir
 const ENV_URL = BASE_URL + '/textures/env/papermillSpecularHDR.env';
 const BRDF_URL = 'https://esm.sh/gh/BabylonJS/Babylon-Lite@master/packages/babylon-lite/assets/brdf-lut.png';
 const PHYSICS_SCALE = 1 / 10;
-const PHYSICS_FPS = 60;
 
 function randomNumber(min, max) {
     return min === max ? min : Math.random() * (max - min) + min;
@@ -63,7 +62,9 @@ async function main() {
     const canvas = document.getElementById('c');
     const engine = await createEngine(canvas);
     const scene = createSceneContext(engine);
-    scene.fixedDeltaMs = 1000 / PHYSICS_FPS;
+    // Physics advances by the real frame time (Babylon Lite caps it at 100 ms), as Babylon.js's
+    // HavokPlugin does. A fixed step per frame (scene.fixedDeltaMs) runs slower than real time
+    // below 60 fps and faster on displays above 60 Hz.
 
     const camera = createArcRotateCamera(0, Math.PI / 180 * 60, 30, { x: 0, y: 0, z: 0 });
     camera.farPlane = Math.max(camera.farPlane, 20000);

@@ -11,7 +11,6 @@ import {
 import HavokPhysics from '@babylonjs/havok';
 
 const PHYSICS_SCALE = 1 / 10;
-const PHYSICS_FPS = 60;
 const BALL_COUNT = 150;
 
 const ballSet = [
@@ -31,7 +30,9 @@ async function main() {
     const canvas = document.getElementById('c');
     const engine = await createEngine(canvas);
     const scene = createSceneContext(engine);
-    scene.fixedDeltaMs = 1000 / PHYSICS_FPS;
+    // Physics advances by the real frame time (Babylon Lite caps it at 100 ms), as Babylon.js's
+    // HavokPlugin does. A fixed step per frame (scene.fixedDeltaMs) runs slower than real time
+    // below 60 fps and faster on displays above 60 Hz.
 
     // Match the Babylon.js sample's effective view: it overrides the ArcRotateCamera ctor with
     // camera.setPosition(0, 2, -30) looking at the origin -> alpha -PI/2, beta ~1.50, radius ~30.07.

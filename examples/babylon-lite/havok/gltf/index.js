@@ -9,7 +9,6 @@ import {
 import HavokPhysics from '@babylonjs/havok';
 
 const DUCK_URL = 'https://rawcdn.githack.com/cx20/gltf-test/1f6515ce/sampleModels/Duck/glTF/Duck.gltf';
-const PHYSICS_FPS = 30;
 
 // Collect every renderable mesh under a node (loaded glTF meshes carry _gpu).
 function collectMeshes(node, out) {
@@ -60,7 +59,9 @@ async function main() {
     const canvas = document.getElementById('c');
     const engine = await createEngine(canvas);
     const scene = createSceneContext(engine);
-    scene.fixedDeltaMs = 1000 / PHYSICS_FPS;
+    // Physics advances by the real frame time (Babylon Lite caps it at 100 ms), as Babylon.js's
+    // HavokPlugin does. A fixed step per frame (scene.fixedDeltaMs) runs slower than real time
+    // below 60 fps and faster on displays above 60 Hz.
 
     // Pull back and aim at the mid-fall height so the whole drop (and the duck's tumble) is in
     // frame, like the WebGL/WebGPU samples. With the old radius 10 / target (0,0,0) the duck fell
