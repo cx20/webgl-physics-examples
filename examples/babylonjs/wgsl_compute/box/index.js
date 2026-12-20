@@ -316,12 +316,12 @@ fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @built
     var out : VSOut;
     let worldPos = position + states[instance].position.xyz;
     // Lit like the reference's StandardMaterial: the hemispheric light from above (ground colour
-    // black) plus the directional light (0, -1, 0.5), the sum clamped to 1. The scene is
-    // left-handed, so the direction toward the light is (0, 1, -0.5).
+    // black) plus the directional light (0, -1, 0.5). Babylon multiplies the colour by the light
+    // sum and clamps each channel afterwards (a face turned up shows the colour x 1.89). The scene
+    // is left-handed, so the direction toward the light is (0, 1, -0.5).
     let n = normalize(normal);
-    let hemi = 0.5 + 0.5 * n.y;
-    let diffuse = min(hemi + max(dot(n, normalize(vec3<f32>(0.0, 1.0, -0.5))), 0.0), 1.0);
-    out.color = colors[instance].rgb * diffuse;
+    let light = 0.5 + 0.5 * n.y + max(dot(n, normalize(vec3<f32>(0.0, 1.0, -0.5))), 0.0);
+    out.color = min(colors[instance].rgb * light, vec3<f32>(1.0));
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
     out.position = vec4<f32>(clip.x, -clip.y, clip.z, clip.w);
     return out;

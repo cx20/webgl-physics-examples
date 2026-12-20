@@ -900,32 +900,33 @@ Notes:
   own layout (unit boxes, spacing `1.5 × 1.2`, floor at `y = -2`); their stack‑stress solver
   sways the columns rather than collapsing them. The Rapier and `wgsl_compute` walls stood before
   the alignment too.
-  In the look, Filament's boxes come out duller (red ≈ 197 on screen against ≈ 245), and
-  `playcanvas/havok` keeps its shadows and a slightly darker ground.
 - Step the boxes in real time (`1/60` per frame at 60 fps). Several cells stepped `1/30` or even
   `1/10` per frame, which made the fall two to six times too fast.
 - *Stacked Boxes* lighting is the reference's `StandardMaterial` lit by a hemispheric light
   (`(0, 1, 0)`, ground colour black) and a directional light (`(0, -1, 0.5)`, left‑handed), both
-  intensity 1. Babylon clamps the light sum to 1 before it multiplies the colour, so a top face
-  shows the plain colour, the faces turned to the camera ≈ 0.95 of it, and the ground's top the
-  grass picture as it is. Equivalents:
+  intensity 1, the same as in *Domino*: Babylon multiplies the colour by the light sum and clamps
+  afterwards, so a top face shows `min(c · 1.89, 1)` (the skin `#FFCCCC` white, the cardboard
+  pale yellow, the brown bright red), the faces turned to the camera ≈ 0.95 of the colour, and
+  the ground's top the grass picture as it is (2 × 2 tiles, not lit). Every box cell uses the
+  lights of the domino cell of its renderer (the *Domino* lighting note below has the formula and
+  the equivalents); the raw WebGL / WebGPU and `wgsl_compute` shaders compute
+  `min(c · light, 1) · texture`. A few renderer details:
   - three.js: `HemisphereLight(0xffffff, 0x000000, Math.PI)` and a `DirectionalLight` of
     intensity `Math.PI` at `(0, 1, 0.5)` (lights are physical); the ground is a
     `MeshBasicMaterial`.
-  - Raw WebGL / WebGPU and the `wgsl_compute` shaders:
-    `min(0.5 + 0.5 * n.y + max(dot(n, l), 0), 1)`, with `l = (0, 1, 0.5)` (right‑handed).
-  - GLBoost: no ambient term. `createDirectionalLight(intensity, rotate)` takes the rotation in
-    **degrees**, and `R · (0, 1, 0)` points toward the light; two directional lights stand in for
-    the pair, intensity 1 rotated `26.57°` about `x` and 0.5 rotated `90°`.
+  - GLBoost: `createDirectionalLight(intensity, rotate)` takes the rotation in **degrees**, and
+    `R · (0, 1, 0)` points toward the light.
   - Rhodonite: the PBR default `metallic 1` leaves no diffuse, so the boxes set
-    `metallicRoughnessFactor [0, 1]`. Its lights are physical (`π`), and the ambient light has
-    no effect, so a second directional light of `π · 0.5` fills in. The ground is drawn unlit.
-  - PlayCanvas: `scene.ambientLight` is sRGB (`0.735` ≈ 0.5 linear); a directional light
-    shines along the entity's `-Y`.
-  - ClayGL has no hemisphere light: ambient 0.5 plus a directional light; the ground uses the
-    unlit `clay.basic` shader.
+    `metallicRoughnessFactor [0, 1]`. The ground is drawn unlit.
+  - PlayCanvas: an ambient light of 0.5 (`scene.ambientLight` is sRGB, `0.735` ≈ 0.5 linear), a
+    directional light of 0.5 straight down and the main one, no shadows; a directional light
+    shines along the entity's `-Y`. The grass is unlit with `diffuseMapTiling` 2.
+  - ClayGL: the ground uses the unlit `clay.basic` shader.
   - Filament: the ground material is `KHR_materials_unlit`.
-  - Grimoire.js keeps its own lights, darker than the reference, and a single grass tile.
+  - Grimoire.js uses the domino cells' two lights, still darker than the reference, and a single
+    grass tile.
+  Rhodonite draws the faces turned to the camera paler than the reference (cardboard ≈
+  `(233, 206, 167)` against `(206, 163, 101)`), with its earlier lights as well.
 - *Domino* materials: the reference's `PhysicsAggregate`s pass no friction or restitution for the
   pieces, so they get Babylon's defaults, 0.2 and 0.2; the ground has 1 and 1. Combined by the
   HavokPlugin (friction `MINIMUM`, restitution `MAXIMUM`), a piece meets the ground with friction
@@ -947,8 +948,7 @@ Notes:
   directional light (`(0, -1, 0.5)`), a face turned up shows `min(c · 1.89, 1)` (cardboard
   `#DCAA6B` reads `(255, 255, 201)`), a face turned to the camera `c · 0.95` and a side
   `c · 0.5`; the grass shows as it is, and the footballs, emissive white, show the picture unlit.
-  (The *Stacked Boxes* note above clamps the light sum to 1 before it multiplies the colour; that
-  leaves the top faces at the plain colour, darker than the reference.) Equivalents:
+  Equivalents:
   - Raw WebGL / WebGPU and `wgsl_compute` shaders: `min(c · (0.5 + 0.5 · n.y + max(dot(n, l), 0)), 1)`
     with `l = normalize(0, 1, 0.5)` (right‑handed); the side‑view `wgsl_compute` cells use
     `l = normalize(0.5, 1, 0)`, so the light still travels away from the camera.

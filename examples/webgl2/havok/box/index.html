@@ -38,12 +38,13 @@ out vec4 fragColor;
 void main() {
     vec3 N = normalize(vNormal);
     // Lighting as in the Babylon.js reference (StandardMaterial): a hemispheric light from above
-    // with a black ground colour plus a directional light; uLightDir points toward the light. The
-    // sum is clamped to 1, so the ground's top face shows the grass picture as it is.
-    float hemi = 0.5 + 0.5 * N.y;
-    float diffuse = min(hemi + max(dot(N, normalize(uLightDir)), 0.0), 1.0);
+    // with a black ground colour plus a directional light; uLightDir points toward the light.
+    // Babylon multiplies the colour by the light sum and clamps each channel afterwards (a face
+    // turned up shows the colour x 1.89); a texture multiplies after the clamp, so the ground's top
+    // face shows the grass picture as it is.
+    float light = 0.5 + 0.5 * N.y + max(dot(N, normalize(uLightDir)), 0.0);
     vec3 tex = texture(uTexture, vTexCoord).rgb;
-    fragColor = vec4(tex * uTint * diffuse, uAlpha);
+    fragColor = vec4(min(uTint * light, 1.0) * tex, uAlpha);
 }
 </script>
 
