@@ -11,7 +11,6 @@ import HavokPhysics from '@babylonjs/havok';
 // Khronos glTF Physics sample (KHR_physics_rigid_bodies + KHR_implicit_shapes).
 // Same asset the three.js / Rhodonite / PlayCanvas examples load.
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/JointTypes/JointTypes.glb';
-const PHYSICS_FPS = 60;
 
 // Babylon Lite has no built-in glTF-physics loader, so we parse the glb's physics extensions
 // ourselves and drive each body with the Lite Havok wrapper. Bodies are reconstructed at the Babylon
@@ -165,7 +164,9 @@ async function main() {
     const canvas = document.getElementById('c');
     const engine = await createEngine(canvas);
     const scene = createSceneContext(engine);
-    scene.fixedDeltaMs = 1000 / PHYSICS_FPS;
+    // Physics advances by the real frame time (Babylon Lite caps it at 100 ms), as Babylon.js's
+    // HavokPlugin does. A fixed step per frame (scene.fixedDeltaMs) runs slower than real time
+    // below 60 fps and faster on displays above 60 Hz.
 
     // Light background, matching the Babylon.js sample (scene.clearColor = (0.97, 0.97, 0.98)).
     scene.clearColor = { r: 0.97, g: 0.97, b: 0.98, a: 1.0 };
