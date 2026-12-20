@@ -174,14 +174,16 @@ function setWireframeVisible(visible) {
     if (hint) hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
 }
 
+// Registered at start-up rather than in main(), so a W press while Havok is still loading is not lost.
+window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') setWireframeVisible(!showWireframe);
+});
+
 async function main() {
     HK = await HavokPhysics();
     initThree();
     initPhysics();
-    window.addEventListener('keydown', (e) => {
-        if (e.repeat) return;
-        if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') setWireframeVisible(!showWireframe);
-    });
     setInterval(updatePhysics, 1000 / 60);
     loop();
 }

@@ -80,6 +80,15 @@ function drawPhysicsDebug(app, entities) {
 
 let showWireframe = true;
 
+// Registered at start-up rather than in init(), so a W press while Ammo is still loading is not lost.
+window.addEventListener("keydown", function (event) {
+    const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
+    if (!isWKey || event.repeat) return;
+    showWireframe = !showWireframe;
+    const hint = document.getElementById('hint');
+    if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
+});
+
 function init() {
     // create a few materials for our objects
     let black  = createMaterial(new pc.Color( 0xdc/0xff, 0xaa/0xff, 0x6b/0xff ));
@@ -117,14 +126,6 @@ function init() {
 
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
-
-    window.addEventListener("keydown", function (event) {
-        const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
-        if (!isWKey || event.repeat) return;
-        showWireframe = !showWireframe;
-        const hint = document.getElementById('hint');
-        if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
-    });
 
     // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
     // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame), and

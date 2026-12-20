@@ -44,6 +44,15 @@ function drawPhysicsDebug(app, entities) {
 
 let showWireframe = true;
 
+// Registered at start-up rather than in init(), so a W press while Ammo is still loading is not lost.
+window.addEventListener("keydown", function (event) {
+    const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
+    if (!isWKey || event.repeat) return;
+    showWireframe = !showWireframe;
+    const hint = document.getElementById('hint');
+    if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
+});
+
 // The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
 // camera. PlayCanvas' box maps the picture upright on the top face (top edge away from the camera),
 // so the ground gets a box mesh of its own with the UVs of the top face (normal +y) turned a
@@ -72,14 +81,6 @@ function init() {
 
     window.addEventListener("resize", function () {
         app.resizeCanvas(canvas.width, canvas.height);
-    });
-
-    window.addEventListener("keydown", function (event) {
-        const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
-        if (!isWKey || event.repeat) return;
-        showWireframe = !showWireframe;
-        const hint = document.getElementById('hint');
-        if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     });
 
     app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);

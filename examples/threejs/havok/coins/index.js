@@ -329,6 +329,14 @@ function loop() {
     requestAnimationFrame(loop);
 }
 
+// Registered at start-up rather than in main(), so a W press while Havok is still loading is not lost.
+window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {
+        setWireframeVisible(!showWireframe);
+    }
+});
+
 async function main() {
     HK = await HavokPhysics();
     initThree();
@@ -339,13 +347,6 @@ async function main() {
     const coinPositions = await loadDuckCoinPositions();
     spawnCoins(coinPositions);
     console.log('Total coins:', coins.length);
-
-    window.addEventListener('keydown', (e) => {
-        if (e.repeat) return;
-        if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {
-            setWireframeVisible(!showWireframe);
-        }
-    });
 
     renderer.domElement.addEventListener('click', () => {
         for (const coin of coins) {

@@ -42,6 +42,15 @@ function drawPhysicsDebug(app, entities) {
 
 let showWireframe = true;
 
+// Registered at start-up rather than in init(), so a W press while Ammo is still loading is not lost.
+window.addEventListener('keydown', function(event) {
+    const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
+    if (!isWKey || event.repeat) return;
+    showWireframe = !showWireframe;
+    const hint = document.getElementById('hint');
+    if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
+});
+
 loadWasmModuleAsync(
     'Ammo',
     'https://rawcdn.githack.com/playcanvas/engine/f8e929634cf7b057f7c80ac206a4f3d2d11843dc/examples/src/lib/ammo/ammo.wasm.js',
@@ -171,14 +180,6 @@ function init() {
 
     window.addEventListener('resize', function() {
         app.resizeCanvas(canvas.width, canvas.height);
-    });
-
-    window.addEventListener('keydown', function(event) {
-        const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
-        if (!isWKey || event.repeat) return;
-        showWireframe = !showWireframe;
-        const hint = document.getElementById('hint');
-        if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     });
 
     app.scene.ambientLight = new pc.Color(0.68, 0.7, 0.76);
