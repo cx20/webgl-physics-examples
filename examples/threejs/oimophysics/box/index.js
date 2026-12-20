@@ -129,8 +129,10 @@ function initOimo() {
     
     let groundShapec = new OIMO.ShapeConfig();
     groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(20, 0.2, 20));
-    groundShapec.friction  = 0.6;
-    groundShapec.restitution  = 0.5;
+    // Materials as in the reference: the ground friction 1 / restitution 1, boxes friction 1 /
+    // restitution 0.
+    groundShapec.friction  = 1.0;
+    groundShapec.restitution  = 1.0;
     let groundBodyc = new OIMO.RigidBodyConfig();
     groundBodyc.type = OIMO.RigidBodyType.STATIC;
     groundBodyc.position = new OIMO.Vec3(0, -10, 0);
@@ -149,12 +151,15 @@ function initThree() {
 
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
 
+    // The reference ground shows the grass picture as it is, so it is not lit.
     let material = new THREE.MeshBasicMaterial({map: texture_grass});
-    let geometryGround = new THREE.PlaneGeometry(40, 40);
+    let geometryGround = new THREE.BoxGeometry(40, 0.4, 40);
     meshGround = new THREE.Mesh(geometryGround, material);
-    meshGround.rotation.x = -Math.PI * 90 / 180;
-    meshGround.position.y = -9.8;
+    meshGround.position.y = -10;
     scene.add(meshGround);
     addColliderWireframe(scene, new THREE.BoxGeometry(40, 0.4, 40), true).position.y = -10;
 
@@ -173,10 +178,13 @@ function initThree() {
 // initialize lights
 function initLights() {
     let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.set(0.2, 0.5, 0.3);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x404040);
+    ambientLight = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI);
     scene.add(ambientLight);
 }
 
@@ -184,6 +192,8 @@ function createBox(x, y, z, w, h, d, mass, color) {
     let geometry, material, mesh, shape;
     let shapec = new OIMO.ShapeConfig();
     shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(w/2, h/2, d/2));
+    shapec.friction = 1.0;
+    shapec.restitution = 0.0;
     let bodyc = new OIMO.RigidBodyConfig();
     bodyc.type = OIMO.RigidBodyType.DYNAMIC;
     bodyc.position.x = x;

@@ -123,6 +123,9 @@ async function init() {
 
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
     texture_football = loader.load('../../../../assets/textures/football.png');
 
     const parentElement = document.body;
@@ -158,17 +161,33 @@ async function init() {
 }
 
 function initLights() {
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.set(0.4, 1, 0.3);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    const directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
 
-    const ambientLight = new THREE.AmbientLight(0x404040);
+    const ambientLight = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI);
     scene.add(ambientLight);
+}
+
+function withReferenceCombineRules(desc, friction, restitution) {
+    return desc
+        .setFriction(friction)
+        .setRestitution(restitution)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
 }
 
 function initGround() {
     // Rapier の地面のコライダー
-    const groundColliderDesc = RAPIER.ColliderDesc.cuboid(20, 0.2, 20);
+    // Materials as in the reference: the ground friction 1 / restitution 1, boxes friction 1 /
+    // restitution 0. Rapier has no Babylon.js plugin, so it takes the reference's effective values:
+    // friction combined with Min and restitution with Max, as Babylon's HavokPlugin does. A box
+    // then bounces off the ground but not off another box. Rapier uses the higher-priority rule of
+    // the two colliders, so every collider sets them.
+    const groundColliderDesc = withReferenceCombineRules(RAPIER.ColliderDesc.cuboid(20, 0.2, 20), 1.0, 1.0);
     const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -10, 0);
     const groundBody = world.createRigidBody(groundBodyDesc);
     world.createCollider(groundColliderDesc, groundBody);
@@ -181,6 +200,7 @@ function initGround() {
 }
 
 function createGround(w, h, d) {
+    // The reference ground shows the grass picture as it is, so it is not lit.
     const material = new THREE.MeshBasicMaterial({ map: texture_grass });
     const geometry = new THREE.BoxGeometry(w, h, d);
     return new THREE.Mesh(geometry, material);
@@ -193,7 +213,7 @@ function createBox(x, y, z, w, h, d, mass, color) {
     scene.add(mesh);
     addColliderWireframe(mesh, geometry, false);
 
-    const colliderDesc = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2);
+    const colliderDesc = withReferenceCombineRules(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2), 1.0, 0.0);
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z);
     const body = world.createRigidBody(bodyDesc);
     world.createCollider(colliderDesc, body);

@@ -116,7 +116,7 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
-let TIME_STEP = 1 / 30;
+let TIME_STEP = 1 / 60; // one frame at 60 fps, so the simulation runs in real time
 let N = 256;
 let world, camera, scene, renderer, rendererElement;
 let controls;
@@ -124,6 +124,9 @@ let controls;
 function init() {
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
     texture_football = loader.load('../../../../assets/textures/football.png');
 
     let parentElement = document.body;
@@ -159,16 +162,22 @@ function init() {
 
 function initLights() {
     let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.set(0.4, 1, 0.3);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x404040);
+    ambientLight = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI);
     scene.add(ambientLight);
 }
 
 function initGround() {
     let groundShape = new CANNON.Box(new CANNON.Vec3(40/2, 0.4/2, 40/2));
-    let groundBody = new CANNON.Body({mass: 0});
+    // Materials as in the reference: the ground friction 1 / restitution 1, boxes friction 1 /
+    // restitution 0. Without a contact material cannon multiplies the two bodies' values, as in
+    // babylonjs/cannon.
+    let groundBody = new CANNON.Body({mass: 0, material: new CANNON.Material({friction: 1.0, restitution: 1.0})});
     groundBody.addShape(groundShape);
     groundBody.position.set(0, -10, 0);
     world.addBody(groundBody);
@@ -180,6 +189,7 @@ function initGround() {
 }
 
 function createGround(w, h, d) {
+    // The reference ground shows the grass picture as it is, so it is not lit.
     let material = new THREE.MeshBasicMaterial( { map: texture_grass } );
     let geometry = new THREE.BoxGeometry( w, h, d );
     let mesh = new THREE.Mesh(geometry, material);
@@ -190,7 +200,7 @@ function createBox(x, y, z, w, h, d, mass, color) {
     let geometry, material, mesh, shape, body;
 
     shape = new CANNON.Box(new CANNON.Vec3(w/2, h/2, d/2));
-    body = new CANNON.Body({mass: mass});
+    body = new CANNON.Body({mass: mass, material: new CANNON.Material({friction: 1.0, restitution: 0.0})});
     body.addShape(shape);
     body.position.x = x;
     body.position.y = y;

@@ -152,8 +152,8 @@ class Box {
     }
 
     initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
+        // Materials as in the reference: boxes friction 1 / restitution 0 (see createReferenceMaterial).
+        let material = createReferenceMaterial(1.0, 0.0);
         // create default simulation shape flags
         let shapeFlags = new PhysX.PxShapeFlags(
              PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
@@ -204,6 +204,17 @@ class Box {
 
 }
 
+// Materials: PhysX has no Babylon.js plugin, so it takes the reference's effective values: friction
+// combined with MIN and restitution with MAX, as Babylon's HavokPlugin does. A box then bounces off
+// the ground but not off another box. PhysX uses the higher-priority mode of the two materials, so
+// every material sets them.
+function createReferenceMaterial(friction, restitution) {
+    const material = physics.createMaterial(friction, friction, restitution);
+    material.setFrictionCombineMode(PhysX.PxCombineModeEnum.eMIN);
+    material.setRestitutionCombineMode(PhysX.PxCombineModeEnum.eMAX);
+    return material;
+}
+
 class Ground {
     constructor(x, y, z, w, h, d, texture, color) {
         this.x = x;
@@ -223,7 +234,8 @@ class Ground {
 
     initThreeObj() {
         let geometry = new THREE.BoxGeometry(this.w, this.h, this.d);
-        this.materialThree = new THREE.MeshLambertMaterial({
+        // The reference ground shows the grass picture as it is, so it is not lit.
+        this.materialThree = new THREE.MeshBasicMaterial({
             color: this.color,
             map: this.texture
         });
@@ -237,8 +249,8 @@ class Ground {
     }
 
     initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
+        // Materials as in the reference: the ground friction 1 / restitution 1.
+        let material = createReferenceMaterial(1.0, 1.0);
         // create default simulation shape flags
         let shapeFlags = new PhysX.PxShapeFlags(
              PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
@@ -296,16 +308,21 @@ function init(module) {
 
     const sceneThree = new THREE.Scene();
     
-    let directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.z = 3;
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    sceneThree.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    let directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     sceneThree.add(directionalLight);
 
     const loader = new THREE.TextureLoader();
     const texture_grass = loader.load('../../../../assets/textures/grass.jpg');
-    texture_grass.wrapS   = texture_grass.wrapT = THREE.RepeatWrapping;
-    texture_grass.repeat.set( 5, 5 );  
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
 
-    let ground = new Ground(0, -100 * SCALE, 0, 400 * SCALE, 4 * SCALE, 400 * SCALE, texture_grass, 0xdddddd);
+    let ground = new Ground(0, -100 * SCALE, 0, 400 * SCALE, 4 * SCALE, 400 * SCALE, texture_grass, 0xffffff);
     sceneThree.add(ground.threeObj);
     scenePhysx.addActor(ground.physxObj);
     

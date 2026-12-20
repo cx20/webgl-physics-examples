@@ -148,6 +148,11 @@ const load = async function() {
   // Ground
   const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
+  // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+  // friction 1 / restitution 0 for a box, combined like Babylon's HavokPlugin (friction MINIMUM,
+  // restitution MAXIMUM). So a box bounces off the ground but not off another box, which is what
+  // makes the wall collapse; Havok's default material lets it land and stand.
+  HK.HP_Shape_SetMaterial(gsRes[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   const groundId = gbRes[1];
@@ -157,7 +162,8 @@ const load = async function() {
   HK.HP_Body_SetOrientation(groundId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundId, false);
 
-  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
+  // The reference ground shows the grass picture as it is, so it is not lit.
+  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
   groundMat.setTextureParameter('baseColorTexture', grassTex, sampler);
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
   groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -10, 0]);
@@ -169,6 +175,7 @@ const load = async function() {
   const bsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE]);
   checkResult(bsRes[0], 'HP_Shape_CreateBox box');
   const boxShapeId = bsRes[1];
+  HK.HP_Shape_SetMaterial(boxShapeId, [1.0, 1.0, 0.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bmRes = HK.HP_Shape_BuildMassProperties(boxShapeId);
   checkResult(bmRes[0], 'HP_Shape_BuildMassProperties box');
   const boxMassProps = bmRes[1];
@@ -178,6 +185,8 @@ const load = async function() {
   for (const [key, color] of Object.entries(colorHash)) {
     const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
     mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([color[0], color[1], color[2], 1]));
+    // Not metallic: the PBR default (metallic 1) reflects no diffuse light, which left the boxes dark.
+    mat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
     const helper = Rn.MeshHelper.createCube(engine, { material: mat });
     try { helper.getSceneGraph().isVisible = false; } catch (e) {} // hide the origin helper entity
     cubeMeshByKey[key] = helper.getMesh().mesh;
@@ -230,12 +239,19 @@ const load = async function() {
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-  // Light
+  // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+  // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+  // Rhodonite lights are physical (intensity PI matches Babylon's 1) and have no hemispheric light,
+  // so a second directional light of 0.5 from the camera's side stands in for it: the faces turned
+  // to the camera then get 0.5 + 0.45, as in the reference. A light shines along its local -z.
   const lightEntity = Rn.createLightEntity(engine);
   const lightComponent = lightEntity.getLight();
   lightComponent.type = Rn.LightType.Directional;
-  lightComponent.intensity = 1.5;
-  lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 4, Math.PI / 6, 0]);
+  lightComponent.intensity = Math.PI;
+  lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(2, 1), 0, 0]);
+  const fillLightEntity = Rn.createLightEntity(engine);
+  fillLightEntity.getLight().type = Rn.LightType.Directional;
+  fillLightEntity.getLight().intensity = Math.PI * 0.5;
 
   // RenderPass
   const renderPass = new Rn.RenderPass(engine);

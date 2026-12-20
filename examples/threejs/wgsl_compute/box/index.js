@@ -47,15 +47,24 @@ function initScene() {
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 200);
     camera.position.set(0, 6.53, 20);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.5, 0.9, 0.35).normalize();
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    const dir = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dir.position.set(0, 1, 0.5);
     scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x505050));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
 
+    const grass = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
+    grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+
+    // The reference ground shows the grass picture as it is, so it is not lit.
     const groundGeo = new THREE.BoxGeometry(32, 0.4, 32);
     const groundMesh = new THREE.Mesh(
         groundGeo,
-        new THREE.MeshLambertMaterial({ color: 0x557755 })
+        new THREE.MeshBasicMaterial({ map: grass })
     );
     groundMesh.position.set(0, -2.2, 0);
     scene.add(groundMesh);

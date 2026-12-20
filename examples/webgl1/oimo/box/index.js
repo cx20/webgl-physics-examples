@@ -22,7 +22,7 @@ const DOT_ROWS = [
 ];
 const BOX_SIZE = 1.5;
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
-const GROUND_UV_REPEAT = 6;
+const GROUND_UV_REPEAT = 2; // 2 x 2 grass tiles, as in the reference
 
 let canvas;
 let gl;
@@ -309,8 +309,10 @@ function initPhysics() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.6,
-        restitution: 0.2
+        // Materials as in the reference: the ground friction 1 / restitution 1, boxes friction 1 /
+        // restitution 0.
+        friction: 1.0,
+        restitution: 1.0
     });
 
     boxes = [];
@@ -329,8 +331,8 @@ function initPhysics() {
                 rot: [0, 0, 0],
                 move: true,
                 density: 1,
-                friction: 0.4,
-                restitution: 0.2
+                friction: 1.0,
+                restitution: 0.0
             });
 
             boxes.push({
@@ -369,7 +371,7 @@ function render(timeMs) {
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
-    gl.uniform3f(uniforms.lightDir, 0.6, 0.9, 0.4);
+    gl.uniform3f(uniforms.lightDir, 0.0, 1.0, 0.5); // the reference's (0, -1, 0.5), reversed and mirrored in z
     gl.uniform1f(uniforms.alpha, 1.0);
 
     mat4.fromRotationTranslationScale(model, quat.create(), ground.pos, ground.size);

@@ -25,7 +25,7 @@ const BOX_COUNT = DOT_ROWS.length * DOT_ROWS[0].length;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
-const GROUND_UV_REPEAT = 6;
+const GROUND_UV_REPEAT = 2; // 2 x 2 grass tiles, as in the reference
 
 const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
@@ -409,11 +409,17 @@ function initPhysics() {
 
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
+    // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+    // friction 1 / restitution 0 for a box, combined like Babylon's HavokPlugin (friction MINIMUM,
+    // restitution MAXIMUM). So a box bounces off the ground but not off another box, which is what
+    // makes the wall collapse; Havok's default material lets it land and stand.
+    HK.HP_Shape_SetMaterial(groundShapeResult[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     createBody(groundShapeResult[1], HK.MotionType.STATIC, [0, -10, 0], IDENTITY_QUATERNION, false);
 
     const boxShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE]);
     checkResult(boxShapeResult[0], 'HP_Shape_CreateBox (box)');
     const boxShapeId = boxShapeResult[1];
+    HK.HP_Shape_SetMaterial(boxShapeId, [1.0, 1.0, 0.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     checkResult(HK.HP_Shape_SetDensity(boxShapeId, 1), 'HP_Shape_SetDensity');
 
     for (let y = 0; y < DOT_ROWS.length; y++) {
@@ -467,7 +473,7 @@ function render(timeMs) {
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
-    gl.uniform3f(uniforms.lightDir, 0.6, 0.9, 0.4);
+    gl.uniform3f(uniforms.lightDir, 0.0, 1.0, 0.5); // the reference's (0, -1, 0.5), reversed and mirrored in z
     gl.uniform1f(uniforms.alpha, 1.0);
 
     mat4.fromRotationTranslationScale(model, IDENTITY_QUATERNION, [0, -10, 0], [40, 0.4, 40]);

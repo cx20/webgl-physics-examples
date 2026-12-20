@@ -139,6 +139,10 @@ function initOimo() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
+        // Materials as in the reference: the ground friction 1 / restitution 1, boxes friction 1 /
+        // restitution 0.
+        friction: 1.0,
+        restitution: 1.0,
     });
 }
 
@@ -152,7 +156,11 @@ function initThree() {
 
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
 
+    // The reference ground shows the grass picture as it is, so it is not lit.
     let material = new THREE.MeshBasicMaterial({map: texture_grass});
     let geometryGround = new THREE.BoxGeometry(40, 0.4, 40);
     meshGround = new THREE.Mesh(geometryGround, material);
@@ -174,10 +182,13 @@ function initThree() {
 
 function initLights() {
     let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.set(0.2, 0.5, 0.3);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x404040);
+    ambientLight = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI);
     scene.add(ambientLight);
 }
 
@@ -189,6 +200,8 @@ function createBox(x, y, z, w, h, d, mass, color) {
         rot: [0, 0, 0],
         move: true,
         density: 1,
+        friction: 1.0,
+        restitution: 0.0,
     });
 
     let geometry = new THREE.BoxGeometry(w, h, d);

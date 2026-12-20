@@ -1,6 +1,6 @@
 import {
     addToScene, attachControl, createArcRotateCamera, createBox,
-    createDirectionalLight, createEngine, createGround, createHavokWorld,
+    createDirectionalLight, createEngine, createHavokWorld,
     createHemisphericLight, createPhysicsAggregate, createPhysicsViewer,
     createSceneContext, createStandardMaterial,
     hidePhysicsBody, loadTexture2D, onBeforeRender, PhysicsShapeType,
@@ -76,7 +76,11 @@ async function main() {
     const groundMat = createStandardMaterial();
     groundMat.diffuseTexture = grassTex;
     groundMat.specularColor = [0, 0, 0];
-    const ground = createGround(engine, { width: 400 * PHYSICS_SCALE, height: 400 * PHYSICS_SCALE });
+    groundMat.uvScale = [2, 2]; // 2 x 2 tiles on each face, as in the reference
+    // Ground — a 40 x 0.4 x 40 box at y = -10, as in the Babylon.js sample (a box, not a plane).
+    // createBox takes one size: scale a unit box.
+    const ground = createBox(engine, 1);
+    ground.scaling.set(400 * PHYSICS_SCALE, 4 * PHYSICS_SCALE, 400 * PHYSICS_SCALE);
     ground.material = groundMat;
     ground.position.set(0, -100 * PHYSICS_SCALE, 0);
     addToScene(scene, ground);

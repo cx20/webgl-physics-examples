@@ -1,4 +1,4 @@
-﻿let DOT_SIZE = 0.8;
+﻿let DOT_SIZE = 1.5;
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
 // ‥‥‥‥‥〓〓〓〓〓〓〓〓〓□□
@@ -202,6 +202,15 @@ let bodys = [];
 
 init();
 
+// The reference tiles the grass 2 x 2 on each face of the ground. createCube maps the whole picture
+// on each face; the texcoords stay in geometry._vertices until the first draw uploads them.
+function tileTexcoords(geometry, n) {
+    const uv = geometry._vertices.texcoord;
+    for (let i = 0; i < uv.length; i++) {
+        uv[i] *= n;
+    }
+}
+
 function init() {
     canvas = document.getElementById("world");
     let width = window.innerWidth;
@@ -211,13 +220,13 @@ function init() {
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
-    // Reference view in this cell's units: eye (0, 5.02, 16) looking at (0, 3.42, 0).
+    // Reference view: eye (0, 3, 30) looking at the origin.
     // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
     // offset given here is pre-divided by that.
     const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 3.42 + 1.6 * eyeScale, 16 * eyeScale),
-        center: new GLBoost.Vector3(0.0, 3.42, 0.0),
+        eye: new GLBoost.Vector3(0.0, 3 * eyeScale, 30 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
@@ -228,9 +237,15 @@ function init() {
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);
 
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(30, 30, 30));
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // GLBoost's shaders take no hemispheric or ambient light, so a second directional light of 0.5
+    // from the camera's side stands in for it: the faces turned to the camera then get 0.5 + 0.45,
+    // as in the reference. A GLBoost directional light points toward the light along (0, 1, 0)
+    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 gives (0, 0, 1).
+    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0));
     scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(-30, -30, -30));
+    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(0.5, 0.5, 0.5), new GLBoost.Vector3(90, 0, 0));
     scene.addChild( directionalLight2 );
 
     let texture = glBoostContext.createTexture('../../../../assets/textures/grass.jpg');
@@ -238,15 +253,16 @@ function init() {
     material.setTexture(texture);
     material.baseColor = new GLBoost.Vector4(1, 1, 1, 1);
 
-    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(20, 0.4, 20), new GLBoost.Vector4(1, 1, 1, 1));
+    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(40, 0.4, 40), new GLBoost.Vector4(1, 1, 1, 1));
+    tileTexcoords(geo1, 2);
     mground1 = glBoostContext.createMesh(geo1, material);
     mground1.dirty = true;
     scene.addChild(mground1);
-    addColliderWireframe('box', [20, 0.4, 20], mground1, true);
+    addColliderWireframe('box', [40, 0.4, 40], mground1, true);
 
     // oimo init
     world = new OIMO.World({ 
-        timestep: 1/10, 
+        timestep: 1/60, 
         iterations: 8, 
         broadphase: 2, // 1 brute force, 2 sweep and prune, 3 volume tree
         worldscale: 1, // scale full world 
@@ -272,13 +288,13 @@ function populate() {
 
     groundBody = world.add({
         type: "box",
-        size: [20, 0.4, 20],
-        pos: [0, -2, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -10, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        friction: 1.0,
+        restitution: 1.0,
     });
 
     let p = groundBody.getPosition();
@@ -296,16 +312,17 @@ function populate() {
         for ( let y = 0; y < 16; y ++ ) {
             i = x + (15-y) * 16;
             let c = getRgbColor(dataSet[i]);
-            z = 0;
+            // As in the reference: 1.5-unit boxes on a 1.8 grid from x = -13 and y = 3, with
+            // 0..0.1 jitter in x and z; friction 1 / restitution 0.
             bodys[i] = world.add({
                 type: "box",
                 size: [w, h, d],
-                pos: [(-8+x)*DOT_SIZE * 1.1, (1+y)*DOT_SIZE * 1.1, z*DOT_SIZE],
+                pos: [-13 + x * DOT_SIZE * 1.2 + Math.random() * 0.1, 3 + y * DOT_SIZE * 1.2, Math.random() * 0.1],
                 rot: [0, 0, 0],
                 move: true,
                 density: 1,
-                friction: 0.5,
-                restitution: 0.1,
+                friction: 1.0,
+                restitution: 0.0,
             });
 
             let material = glBoostContext.createClassicMaterial();
@@ -336,6 +353,11 @@ function animate() {
         let body = bodys[i];
         let mesh = meshs[i];
         let p = body.getPosition();
+        if (p.y < -10) {
+            // A box that fell off the ground drops again over the centre, as in the reference.
+            body.resetPosition(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+            p = body.getPosition();
+        }
         let q = body.getQuaternion();
         mesh.translate = new GLBoost.Vector3(p.x, p.y, p.z);
         mesh.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);

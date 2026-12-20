@@ -58,7 +58,7 @@ const BOX_SIZE = 1.5;
 const BOX_ROUGHNESS = 0.6;
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [40, 0.4, 40], pos: [0, -10, 0] };
-const GROUND_TILES = 12;
+const GROUND_TILES = 2; // 2 x 2 grass tiles, as in the reference
 const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the cube faces
 
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = cube colliders
@@ -229,8 +229,10 @@ function buildSceneGlb(boxSpecs, grassImage) {
 
   // ---- Ground PBR (grass quad on the top face of the ground collider) ----
   const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  // Unlit: the reference ground shows the grass picture as it is.
   materials.push({
     name: 'ground',
+    extensions: { KHR_materials_unlit: {} },
     pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
   });
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
@@ -306,6 +308,11 @@ function buildSceneGlb(boxSpecs, grassImage) {
 // ---- Scene setup ----
 function createStaticBox(size, pos) {
   const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+  // friction 1 / restitution 0 for a box, combined like Babylon's HavokPlugin (friction MINIMUM,
+  // restitution MAXIMUM). So a box bounces off the ground but not off another box, which is what
+  // makes the wall collapse; Havok's default material lets it land and stand.
+  HK.HP_Shape_SetMaterial(s[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const b = HK.HP_Body_Create();
   HK.HP_Body_SetShape(b[1], s[1]);
   HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
@@ -460,6 +467,7 @@ async function main() {
     }
   }
   const boxShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE])[1];
+  HK.HP_Shape_SetMaterial(boxShape, [1.0, 1.0, 0.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
 
   const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
   const glb = buildSceneGlb(boxSpecs, grassImage);

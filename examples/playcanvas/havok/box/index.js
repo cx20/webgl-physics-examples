@@ -110,6 +110,11 @@ function initPhysics() {
     // Ground
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
     const gsId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20 * 2, 0.2 * 2, 20 * 2])[1];
+    // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+    // friction 1 / restitution 0 for a box, combined like Babylon's HavokPlugin (friction MINIMUM,
+    // restitution MAXIMUM). So a box bounces off the ground but not off another box, which is what
+    // makes the wall collapse; Havok's default material lets it land and stand.
+    HK.HP_Shape_SetMaterial(gsId, [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     const gbId = HK.HP_Body_Create()[1];
     HK.HP_Body_SetShape(gbId, gsId);
     HK.HP_Body_SetMotionType(gbId, HK.MotionType.STATIC);
@@ -119,6 +124,7 @@ function initPhysics() {
 
     const grassMat = new pc.StandardMaterial();
     grassMat.diffuseMap = grassTex;
+    grassMat.useLighting = false; // the reference ground shows the grass picture as it is (not lit)
     grassMat.update();
     const groundEntity = new pc.Entity();
     groundEntity.addComponent('model', { type: 'box', material: grassMat });
@@ -132,6 +138,7 @@ function initPhysics() {
     const hw = BOX_SIZE * 0.5;
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
     const boxShapeId  = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [hw * 2, hw * 2, hw * 2])[1];
+    HK.HP_Shape_SetMaterial(boxShapeId, [1.0, 1.0, 0.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     const boxMassProps = HK.HP_Shape_BuildMassProperties(boxShapeId)[1];
 
     for (let x = 0; x < 16; x++) {
@@ -187,11 +194,16 @@ async function main() {
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
     window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
-    app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // With no hemispheric light here, an ambient light of 0.5 stands in for it: the faces turned to
+    // the camera then get 0.5 + 0.45, as in the reference.
+    // PlayCanvas takes this colour as sRGB; 0.735 is 0.5 in linear light.
+    app.scene.ambientLight = new pc.Color(0.735, 0.735, 0.735);
 
     const light = new pc.Entity('light');
     light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: true, shadowResolution: 2048 });
-    light.setLocalEulerAngles(45, 45, 45);
+    light.setLocalEulerAngles(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0); // shines along (0, -1, -0.5)
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');

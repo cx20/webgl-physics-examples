@@ -1,4 +1,4 @@
-﻿let timeStep = 1 / 30;
+﻿let timeStep = 1 / 60;
 
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
@@ -69,17 +69,18 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(0, 3.53, 20);
+    aimCamera(0, 3, 30);
     const scene = gr("#main")("scene").single();
+    // As in the reference: 1.5-unit boxes on a 1.8 grid from x = -13 and y = 3 (dataSet row 0 is
+    // the top row), with 0..0.1 jitter in x and z. Grimoire's cube spans -1..1, so the node scale
+    // is the half extent.
     for (let i = 0; i < dataSet.length; i++) {
-        let x = i % 16 - 8;
-        let y = 16 - Math.floor(i / 16);
-        let z = 0;
-        const n = scene.addChildByName("rigid-cube", {
+        const x = i % 16;
+        const y = 15 - Math.floor(i / 16);
+        scene.addChildByName("rigid-cube", {
             albedo: getRgbColor(dataSet[i]),
-            scale: 0.5,
-            //position: [x * 1.2, y * 1.2, 0]
-            position: [x * 1.2, y * 1.2, Math.random() * 0.1]
+            scale: 0.75,
+            position: [-13 + x * 1.5 * 1.2 + Math.random() * 0.1, 3 + y * 1.5 * 1.2, Math.random() * 0.1]
         });
     }
 
@@ -205,6 +206,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: boxes friction 1 / restitution 0, the ground sets
+            // restitution 1 in index.html.
+            friction: {
+                converter: "Number",
+                default: 1.0
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.0
             }
         },
         $mount: function () {
@@ -221,7 +232,10 @@ gr.register(() => {
             body = new CANNON.Body({
                 mass: this.move ? 1.0 : 0.0,
                 position: new CANNON.Vec3(p.X, p.Y, p.Z),
-                shape: shape
+                shape: shape,
+                // Cannon multiplies the two bodies' values when no contact material is defined,
+                // as Babylon's CannonJSPlugin does.
+                material: new CANNON.Material({ friction: this.friction, restitution: this.restitution })
             });
             this.body = body;
             const cannonScene = this.node.getComponentInAncestor("CannonScene");
@@ -229,7 +243,14 @@ gr.register(() => {
             addColliderWireframe(this.node, this.shape, !this.move);
         },
         $update: function () {
-            const p = this.body.position;
+            let p = this.body.position;
+            if (this.move && p.y < -10) {
+                // A box that fell off the ground drops again over the centre, as in the reference.
+                this.body.position.set(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+                this.body.velocity.set(0, 0, 0);
+                this.body.angularVelocity.set(0, 0, 0);
+                p = this.body.position;
+            }
             this.transform.setAttribute("position", [p.x, p.y, p.z]);
             const r = this.body.quaternion;
             this.transform.setAttribute("rotation", new Quaternion([r.x, r.y, r.z, r.w]));

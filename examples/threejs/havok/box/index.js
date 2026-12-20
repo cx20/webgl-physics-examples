@@ -84,10 +84,13 @@ function initThree() {
   renderer.setClearColor(0x33334b);
   container.appendChild(renderer.domElement);
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 3);
-  dirLight.position.set(0.4, 1, 0.3);
+  // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+  // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+  // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+  const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+  dirLight.position.set(0, 1, 0.5);
   scene.add(dirLight);
-  scene.add(new THREE.AmbientLight(0x404040));
 
   controls = new OrbitControls(camera, renderer.domElement);
 
@@ -107,10 +110,18 @@ function initPhysics() {
 
   const loader = new THREE.TextureLoader();
   const grassTex = loader.load('../../../../assets/textures/grass.jpg');
+  grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+  grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+  grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
 
   // Ground
   const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
+  // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+  // friction 1 / restitution 0 for a box, combined like Babylon's HavokPlugin (friction MINIMUM,
+  // restitution MAXIMUM). So a box bounces off the ground but not off another box, which is what
+  // makes the wall collapse; Havok's default material lets it land and stand.
+  HK.HP_Shape_SetMaterial(gsRes[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   const groundId = gbRes[1];
@@ -122,7 +133,7 @@ function initPhysics() {
 
   const groundMesh = new THREE.Mesh(
     new THREE.BoxGeometry(40, 0.4, 40),
-    new THREE.MeshBasicMaterial({ map: grassTex })
+    new THREE.MeshBasicMaterial({ map: grassTex }) // the reference ground shows the picture as it is (not lit)
   );
   groundMesh.position.y = -10;
   scene.add(groundMesh);
@@ -139,6 +150,7 @@ function initPhysics() {
   const bsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [BOX_SIZE, BOX_SIZE, BOX_SIZE]);
   checkResult(bsRes[0], 'HP_Shape_CreateBox box');
   const boxShapeId = bsRes[1];
+  HK.HP_Shape_SetMaterial(boxShapeId, [1.0, 1.0, 0.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bmRes = HK.HP_Shape_BuildMassProperties(boxShapeId);
   checkResult(bmRes[0], 'HP_Shape_BuildMassProperties box');
   const boxMassProps = bmRes[1];
@@ -218,11 +230,14 @@ async function main() {
 
 function setWireframeVisible(visible) {
   showWireframe = visible;
-  scene.traverse((object) => {
-    if (object.isLineSegments) {
-      object.visible = visible;
-    }
-  });
+  // W can be pressed while Havok is still loading; init() applies the state once the scene exists.
+  if (scene) {
+    scene.traverse((object) => {
+      if (object.isLineSegments) {
+        object.visible = visible;
+      }
+    });
+  }
   const hint = document.getElementById('hint');
   if (hint) {
     hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
