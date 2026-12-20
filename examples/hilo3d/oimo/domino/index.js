@@ -68,10 +68,31 @@ const colliderWireframes = [];
 let colliderWireGeometry;
 const colliderWireMaterials = {};
 
+let colliderWireSphereGeometry;
+
 // Adds the outline of a box collider under `parent`. The mesh is a unit box whose scale is the
 // collider size and which follows its body, so a unit outline under it matches the collider.
+// With `isSphere`, the outline is three great circles of a unit-diameter sphere instead.
 // Static colliders are green, dynamic ones orange.
-function addColliderWireframe(parent, isStatic) {
+function addColliderWireframe(parent, isStatic, isSphere) {
+    if (isSphere && !colliderWireSphereGeometry) {
+        const SEG = 24;
+        const v = [];
+        const idx = [];
+        for (let ring = 0; ring < 3; ring++) {
+            for (let i = 0; i < SEG; i++) {
+                const a = i / SEG * Math.PI * 2;
+                const c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5;
+                v.push(ring === 0 ? c : ring === 1 ? c : 0, ring === 0 ? s : ring === 1 ? 0 : c, ring === 0 ? 0 : s);
+                idx.push(ring * SEG + i, ring * SEG + (i + 1) % SEG);
+            }
+        }
+        colliderWireSphereGeometry = new Hilo3d.Geometry({
+            mode: Hilo3d.constants.LINES,
+            vertices: new Hilo3d.GeometryData(new Float32Array(v), 3),
+            indices: new Hilo3d.GeometryData(new Uint16Array(idx), 1)
+        });
+    }
     if (!colliderWireGeometry) {
         colliderWireGeometry = new Hilo3d.Geometry({
             mode: Hilo3d.constants.LINES,
@@ -92,7 +113,7 @@ function addColliderWireframe(parent, isStatic) {
         });
     }
     const lines = new Hilo3d.Mesh({
-        geometry: colliderWireGeometry,
+        geometry: isSphere ? colliderWireSphereGeometry : colliderWireGeometry,
         material: colliderWireMaterials[key],
         visible: showWireframe
     });
@@ -127,9 +148,9 @@ function initScene() {
         far: 200,
         near: 0.1,
         fov: 45.84,
-        x: -0.67,
-        y: 6.49,
-        z: 15.4
+        x: 0,
+        y: 10,
+        z: 30
     });
 
     stage = new Hilo3d.Stage({
@@ -140,9 +161,21 @@ function initScene() {
         height: innerHeight
     });
 
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+    // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+    // With no hemispheric light here, an ambient light of 0.5 and a light of 0.5 from straight above
+    // stand in for it (0.5 + 0.5 n.y for the faces that do not point down).
+    new Hilo3d.DirectionalLight({
+        color:new Hilo3d.Color(1, 1, 1),
+        amount: 0.5,
+        direction:new Hilo3d.Vector3(0, -1, 0)
+    }).addTo(stage);
+
     let directionLight = new Hilo3d.DirectionalLight({
         color:new Hilo3d.Color(1, 1, 1),
-        direction:new Hilo3d.Vector3(0, -1, 0)
+        direction:new Hilo3d.Vector3(0, -1, -0.5)
     }).addTo(stage);
     
     let ambientLight = new Hilo3d.AmbientLight({
@@ -168,50 +201,61 @@ function initWorld() {
     });
 }
 
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2 (2 x 2 tiles), 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football
+// (diameter 1.5) above the first piece of each row. Materials as in the reference: ground friction 1 /
+// restitution 1, the dominoes and the balls Babylon's defaults (0.2 / 0.2); every piece weighs 1.
+const GROUND_TOP = -2 + 0.2;
+
 function addGround() {
     let geometryGround = new Hilo3d.BoxGeometry();
-    geometryGround.setAllRectUV([[0, 1], [1, 1], [1, 0], [0, 0]]);
+    geometryGround.setAllRectUV([[0, 2], [2, 2], [2, 0], [0, 0]]); // 2 x 2 tiles on each face
 
     meshGround = new Hilo3d.Mesh({
-        scaleX: 20,
+        scaleX: 40,
         scaleY: 0.4,
-        scaleZ: 20,
+        scaleZ: 40,
         x: 0,
-        y: 0,
+        y: -2,
         z: 0,
         geometry: geometryGround,
+        // The reference ground shows the grass picture as it is, so it is not lit.
         material: new Hilo3d.BasicMaterial({
-            diffuse: new Hilo3d.Color(0x70/0xFF, 0x70/0xFF, 0x70/0xFF),
-            lightType: 'PHONE'
+            lightType: 'NONE',
+            diffuse: new Hilo3d.LazyTexture({
+                src: '../../../../assets/textures/grass.jpg',
+                wrapS: Hilo3d.constants.REPEAT,
+                wrapT: Hilo3d.constants.REPEAT
+            })
         }),
     });
 
     oimoGround = world.add({
         type: "box",
-        size: [20, 0.4, 20],
-        pos: [0, 0, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
-        density: 1
+        density: 1,
+        friction: 1.0,
+        restitution: 1.0
     });
     stage.addChild(meshGround);
     addColliderWireframe(meshGround, true);
 }
 
 function addBox() {
-    let DOT_SIZE = 0.8;
-    let w = DOT_SIZE*0.2;
-    let h = DOT_SIZE*1.5;
-    let d = DOT_SIZE;
-    let y = 2;
+    let w = 0.2;
+    let h = 1.8;
+    let d = 1.5;
     let geometryBox = new Hilo3d.BoxGeometry();
 
-    for (let x = 0; x < 16; x++) {
-        for (let z = 0; z < 16; z++) {
-            i = x + z * 16;
-            let x1 = -7.5 * DOT_SIZE + x * DOT_SIZE;
-            let y1 = y*(DOT_SIZE);
-            let z1 = -8.75 * DOT_SIZE + z * DOT_SIZE * 1.2;
+    for (let row = 0; row < 16; row++) {
+        for (let col = 0; col < 16; col++) {
+            let i = col + (15 - row) * 16;
+            let x1 = -10 + col * 1.5;
+            let y1 = GROUND_TOP + h / 2;
+            let z1 = 15 - row * 1.8;
             let c = getRgbColor(dataSet[i]);
 
             meshBox = new Hilo3d.Mesh({
@@ -224,72 +268,69 @@ function addBox() {
                 geometry: geometryBox,
                 material: new Hilo3d.BasicMaterial({
                     diffuse: new Hilo3d.Color(c[0], c[1], c[2]),
-                    lightType: 'PHONE'
+                    lightType: 'LAMBERT'
                 })
             });
             meshBoxes.push(meshBox);
             stage.addChild(meshBox);
             addColliderWireframe(meshBox, false);
-            
+
             let oimoBox = world.add({
                 type: "box",
                 size: [w, h, d],
                 pos: [x1, y1, z1],
                 rot: [0, 0, 0],
                 move: true,
-                density: 1
+                density: 1 / (w * h * d),
+                friction: 0.2,
+                restitution: 0.2
             });
             oimoBoxes.push(oimoBox);
         }
     }
 }
 
-function addBox2() {
-    let DOT_SIZE = 0.8;
-    let w = DOT_SIZE;
-    let h = DOT_SIZE;
-    let d = DOT_SIZE;
-    let x = 0;
-    let y = 0;
-    let z = 0;
-    let geometryBox = new Hilo3d.BoxGeometry();
+function addBall() {
+    let r = 0.75;
+    let geometryBall = new Hilo3d.SphereGeometry({ radius: 0.5 });
+    // The reference footballs are emissive white: the picture as it is, not lit.
+    let materialBall = new Hilo3d.BasicMaterial({
+        lightType: 'NONE',
+        diffuse: new Hilo3d.LazyTexture({
+            src: '../../../../assets/textures/football.png'
+        })
+    });
 
-    for (let i = 0; i < 16; i++) {
-        w = DOT_SIZE;
-        h = DOT_SIZE;
-        d = DOT_SIZE;
-        x = 0;
-        y = 5;
-        z = i;
-        let x1 = -7.75 * DOT_SIZE + x * DOT_SIZE;
-        let y1 = y*(DOT_SIZE);
-        let z1 = -8.75 * DOT_SIZE + z * DOT_SIZE * 1.2;
-        
+    for (let row = 0; row < 16; row++) {
+        let x1 = -10.5;
+        let y1 = 1.0 + Math.random() * 0.1;
+        let z1 = 15 - row * 1.8;
+
         meshBox = new Hilo3d.Mesh({
-            scaleX: w,
-            scaleY: h,
-            scaleZ: d,
+            scaleX: r * 2,
+            scaleY: r * 2,
+            scaleZ: r * 2,
             x: x1,
             y: y1,
             z: z1,
-            geometry: geometryBox,
-            material: new Hilo3d.BasicMaterial({
-                diffuse: new Hilo3d.Color(1, 0, 0)
-            })
+            geometry: geometryBall,
+            material: materialBall
         });
         meshBoxes.push(meshBox);
         stage.addChild(meshBox);
-        addColliderWireframe(meshBox, false);
-        
-        let oimoBox = world.add({
-            type: "box",
-            size: [w, h, d],
+        addColliderWireframe(meshBox, false, true);
+
+        let oimoBall = world.add({
+            type: "sphere",
+            size: [r, r, r],
             pos: [x1, y1, z1],
             rot: [0, 0, 0],
             move: true,
-            density: 1
+            density: 1 / (4 / 3 * Math.PI * r * r * r),
+            friction: 0.2,
+            restitution: 0.2
         });
-        oimoBoxes.push(oimoBox);
+        oimoBoxes.push(oimoBall);
     }
 }
 
@@ -306,9 +347,9 @@ function animate() {
             meshBox.quaternion.set(rot.x, rot.y, rot.z, rot.w);
         }
         
-        // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units.
-        camera.setPosition(-0.67, 6.49, 15.4);
-        camera.lookAt( new Hilo3d.Vector3(-0.67, 1.16, -0.6));
+        // Reference view: eye (0, 10, 30) looking at the origin.
+        camera.setPosition(0, 10, 30);
+        camera.lookAt( new Hilo3d.Vector3(0, 0, 0));
     };
 
     ticker = new Hilo3d.Ticker(60);
@@ -320,5 +361,5 @@ initScene();
 initWorld();
 addGround();
 addBox();
-addBox2();
+addBall();
 animate();

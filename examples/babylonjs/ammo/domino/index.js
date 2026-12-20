@@ -189,12 +189,14 @@ const createScene = function() {
     for (let y = 0; y < 16; y++) {
         for (let x = 0; x < 16; x++) {
             pos = x + (15 - y) * 16;
-            const domino = BABYLON.Mesh.CreateBox("Domino" + String(pos), DOMINO_SIZE * PHYSICS_SCALE, scene);
             x1 = (-100 + x * DOMINO_SIZE * 1.0) * PHYSICS_SCALE;
-            y1 = (-10) * PHYSICS_SCALE;
+            // Standing on the ground (top at y = -1.8). The Havok reference starts the piece at y = -1,
+            // 0.1 into the ground, which Havok resolves gently; this engine throws the pieces instead.
+            y1 = (-18 + 9) * PHYSICS_SCALE;
             z1 = (-150 + y * DOMINO_SIZE * 1.2) * PHYSICS_SCALE;
+            // A 0.2 x 1.8 x 1.5 piece, as in the Havok reference.
+            const domino = BABYLON.MeshBuilder.CreateBox("Domino" + String(pos), {height:1.8, width: 0.2, depth: 1.5}, scene);
             domino.position = new BABYLON.Vector3(x1, y1, z1);
-            domino.scaling = new BABYLON.Vector3(0.1, 1.0, 1.0);
             const materialDomino = new BABYLON.StandardMaterial("domino", scene);
             rgbColor = getRgbColor(dataSet[pos]);
             materialDomino.diffuseColor = new BABYLON.Color3(rgbColor[0], rgbColor[1], rgbColor[2]);

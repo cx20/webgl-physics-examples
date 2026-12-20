@@ -111,42 +111,55 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
-let TIME_STEP = 1 / 30;
-let N = 256;
-let world, camera, scene, renderer, rendererElement;
+let TIME_STEP = 1 / 60;
+let world, camera, scene, renderer;
 let controls;
 
-function init() {
-    // Stats
-    let parentElement = document.body;
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, 1.5 apart along x and 1.8 apart
+// along z, and a football (diameter 1.5) at the left end of every row. The picture's top row is the
+// one furthest from the camera. Every piece has mass 1.
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_Y = -2;
+const GROUND_TOP = GROUND_Y + GROUND_SIZE[1] / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
 
+// Friction 1 / restitution 1 for the ground and Babylon's default friction 0.2 / restitution 0.2
+// for a piece.
+let groundMaterial, pieceMaterial;
+
+function init() {
     // initialize cannon.js's world
     world = new CANNON.World();
     world.gravity.set(0, -9.81, 0);
     world.broadphase = new CANNON.NaiveBroadphase();
     world.solver.iterations = 10;
     world.defaultContactMaterial.frictionEquationStiffness = 100; // See: https://github.com/pmndrs/cannon-es/issues/94#issuecomment-890584298
+    groundMaterial = new CANNON.Material({ friction: 1, restitution: 1 });
+    pieceMaterial = new CANNON.Material({ friction: 0.2, restitution: 0.2 });
 
     // initialize three.js's scene, camera and renderer
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setClearColor(0x33334b);
-    parentElement.appendChild(renderer.domElement);
+    document.body.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
+    // Reference view: eye (0, 10, 30) looking at the origin.
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
-    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-    camera.position.set(-2.7, 15.7, 40);
-    camera.lookAt(new THREE.Vector3(-2.7, 2.4, 0));
+    camera.position.set(0, 10, 30);
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
 
     initLights();
     initGround();
 
     createDominos();
-    createShapes();
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(-2.7, 2.4, 0);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();
@@ -155,129 +168,82 @@ function init() {
 
 // initialize lights
 function initLights() {
-    let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-    directionalLight.position.set(0.4, 1, 0.3);
-    scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x101020);
-    scene.add(ambientLight);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dirLight.position.set(0, 1, 0.5);
+    scene.add(dirLight);
 }
 
 // ground
 function initGround() {
-    let groundShape = new CANNON.Plane(new CANNON.Vec3(0, 1, 0));
-    let groundBody = new CANNON.Body({mass: 0});
-    groundBody.addShape(groundShape);
-    groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+    let groundBody = new CANNON.Body({ mass: 0, material: groundMaterial });
+    groundBody.addShape(new CANNON.Box(new CANNON.Vec3(GROUND_SIZE[0] / 2, GROUND_SIZE[1] / 2, GROUND_SIZE[2] / 2)));
+    groundBody.position.set(0, GROUND_Y, 0);
     world.add(groundBody);
 
     // initialize Object3D
-    let plane = createPlane(100, 100);
-    plane.rotation.x = -Math.PI / 2;
-    plane.position.y = 0;
-    scene.add(plane);
-    addColliderWireframe(plane, plane.geometry, true);   // the collider is an infinite plane
+    const grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+    let geometry = new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2]);
+    // Unlit: the reference ground shows the grass picture as it is.
+    let mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: grassTex }));
+    mesh.position.y = GROUND_Y;
+    scene.add(mesh);
+    addColliderWireframe(mesh, geometry, true);
 }
 
-function createPlane(w, h) {
-    let loader = new THREE.TextureLoader();
-    let texture = loader.load('../../../../assets/textures/grass.jpg');
-    texture.wrapS   = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set( 5, 5 );  
-    let material = new THREE.MeshLambertMaterial( { color: 0x777777, map: texture } );
-    let geometry = new THREE.PlaneGeometry( w, h );
-    let mesh = new THREE.Mesh(geometry, material);
+const footballTex = new THREE.TextureLoader().load('../../../../assets/textures/football.png');
+footballTex.colorSpace = THREE.SRGBColorSpace;
 
-    return mesh;
-}
-
-// create a shape
-function createShape(x, y, z, w, h, d, mass, color) {
-    let geometry, material, mesh, shape, body;
-
-    // initialize rigid body
-    //shape = new CANNON.Box(new CANNON.Vec3(w, h, d));
-    shape = new CANNON.Sphere(w);
-    body = new CANNON.Body({mass: mass});
-    body.addShape(shape);
-
-    //body.angularVelocity.set(0, 10, 0);
-    body.position.x = x + Math.random()/10;
-    body.position.y = y + Math.random()/10;
-    body.position.z = z + Math.random()/10;
-    body.quaternion.set(Math.random()/50, Math.random()/50, Math.random()/50, 0.2);
+// Football pusher, as in the reference. Every piece has mass 1.
+function createBall(x, y, z, radius) {
+    let body = new CANNON.Body({ mass: 1, material: pieceMaterial });
+    body.addShape(new CANNON.Sphere(radius));
+    body.position.set(x, y, z);
     world.add(body);
 
     // initialize Object3D
-    let loader = new THREE.TextureLoader();
-    let texture = loader.load('../../../../assets/textures/football.png');
-    geometry = new THREE.SphereGeometry(w, 10, 10);
-    material = new THREE.MeshLambertMaterial({
-        color: Math.round(color),
-        map: texture
-    });
-    mesh = new THREE.Mesh(geometry, material);
+    let geometry = new THREE.SphereGeometry(radius, 16, 16);
+    // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
+    let mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: footballTex }));
     mesh.rigidBody = body;
     scene.add(mesh);
     addColliderWireframe(mesh, geometry, false);
 }
 
-// create a shape
-function createDomino(x, y, z, w, h, d, mass, color) {
-    let geometry, material, mesh, shape, body;
-
+function createDomino(x, y, z, w, h, d, color) {
     // initialize rigid body
-    shape = new CANNON.Box(new CANNON.Vec3(w/2, h/2, d/2));
-    //shape = new CANNON.Sphere(w);
-    body = new CANNON.Body({mass: mass});
-    body.addShape(shape);
-    body.position.x = x;
-    body.position.y = y;
-    body.position.z = z;
+    let body = new CANNON.Body({ mass: 1, material: pieceMaterial });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(w/2, h/2, d/2)));
+    body.position.set(x, y, z);
     world.add(body);
 
     // initialize Object3D
-    geometry = new THREE.BoxGeometry(w, h, d);
-    material = new THREE.MeshLambertMaterial({
+    let geometry = new THREE.BoxGeometry(w, h, d);
+    let material = new THREE.MeshLambertMaterial({
         color: Math.round(color)
     });
-    mesh = new THREE.Mesh(geometry, material);
+    let mesh = new THREE.Mesh(geometry, material);
     mesh.rigidBody = body;
     scene.add(mesh);
     addColliderWireframe(mesh, geometry, false);
 }
 
-
-// sphere
 function createDominos() {
-    let box_size = 2;
-    let w = box_size * 0.15;
-    let h = box_size * 1.5;
-    let d = box_size * 1.0;
-    let mass = 1;
-    for ( let y = 0; y < 16; y++ ) {
-        for ( let x = 0; x < 16; x++ ) {
-            let x1 = -8 * box_size + x * box_size * 1.0;
-            let y1 = box_size;
-            let z1 = -8 * box_size + y * box_size * 1.2;
-            let color = getRgbColor( dataSet[y * 16 + x] );
-            createDomino(x1, y1, z1, w, h, d, mass, color);
+    for ( let row = 0; row < 16; row++ ) {
+        let z1 = -12 + row * 1.8;
+        for ( let col = 0; col < 16; col++ ) {
+            let x1 = -10 + col * 1.5;
+            let y1 = GROUND_TOP + DOMINO_H / 2;
+            let color = getRgbColor( dataSet[row * 16 + col] );
+            createDomino(x1, y1, z1, DOMINO_W, DOMINO_H, DOMINO_D, color);
         }
-    }
-}
-
-function createShapes() {
-    let box_size = 2;
-    let w = box_size / 2;
-    let h = box_size / 2;
-    let d = box_size / 2;
-    let mass = 1;
-    for ( let y = 0; y < 16; y++ ) {
-        let x1 = -8 * box_size - 0.5;
-        let y1 = 8;
-        let z1 = -8 * box_size + (15 - y) * box_size * 1.2;
-        let color = getRgbColor("白");
-        createShape(x1, y1, z1, w, h, d, mass, color);
+        createBall(-10.5, 1.0 + Math.random() * 0.1, z1, BALL_RADIUS);
     }
 }
 

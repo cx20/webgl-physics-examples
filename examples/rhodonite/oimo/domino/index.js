@@ -1,8 +1,6 @@
 import Rn from 'rhodonite';
 
 let entities = [];
-const PHYSICS_SCALE = 1/10;
-const DOT_SIZE = 8;
 let engine;
 let world;
 const dynamicBodies = [];
@@ -179,14 +177,18 @@ const load = async function() {
       iterations: 8,
       gravity: [0, -9.81, 0]
     });
+    // The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+    // y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football (diameter 1.5)
+    // above the first piece of each row. Materials as in the reference: ground friction 1 / restitution 1,
+    // the dominoes and the balls Babylon's defaults (0.2 / 0.2); every piece weighs 1.
     world.add({
       type: 'box',
-      size: [200 * PHYSICS_SCALE, 2 * PHYSICS_SCALE, 200 * PHYSICS_SCALE],
-      pos: [0, 0, 0],
+      size: [40, 0.4, 40],
+      pos: [0, -2, 0],
       move: false,
       density: 1,
-      friction: 0.5,
-      restitution: 0.2
+      friction: 1,
+      restitution: 1
     });
 
     const texture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/grass.jpg');
@@ -204,23 +206,23 @@ const load = async function() {
         tag: "type",
         value: "ground"
     });
-    entity1.scale = Rn.Vector3.fromCopyArray([200 * PHYSICS_SCALE, 2 * PHYSICS_SCALE, 200 * PHYSICS_SCALE]);
+    entity1.scale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
+    entity1.position = Rn.Vector3.fromCopyArray([0, -2, 0]);
     entity1.getMesh().mesh.getPrimitiveAt(0).material.setTextureParameter('diffuseColorTexture', texture, sampler);
     entities.push(entity1);
-    createStaticDebugBox(
-        [200 * PHYSICS_SCALE, 2 * PHYSICS_SCALE, 200 * PHYSICS_SCALE],
-        [0, 0, 0]
-    );
+    createStaticDebugBox([40, 0.4, 40], [0, -2, 0]);
 
     // Pre-build one material per unique color key
     const matByKey = {};
     for (const [key, rgb] of Object.entries(colorHash)) {
         const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
         mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([rgb[0], rgb[1], rgb[2], 1]));
-        mat.setTextureParameter('diffuseColorTexture', texture, sampler);
+        // Not metallic: the PBR default (metallic 1) reflects no diffuse light, which left the pieces dark.
+        mat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
         matByKey[key] = mat;
     }
-    const ballMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
+    // The reference footballs are emissive white: the picture as it is, not lit.
+    const ballMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
     const footballTexture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/football.png');
     ballMat.setTextureParameter('baseColorTexture', footballTexture, sampler);
 
@@ -238,24 +240,36 @@ const load = async function() {
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
-    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([-1.07, 6.39, 14.72]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(10, 30), 0.0, 0.0]);
+    // Reference view: eye (0, 10, 30) looking at the origin.
+    cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 10, 30]);
+    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(10, 30), 0, 0]);
     const cameraComponent = cameraEntity.getCamera();
     cameraComponent.zNear = 0.1;
     cameraComponent.zFar = 300;
     cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-    // Lights
-    const lightEntity1 = Rn.createLightEntity(engine);
-    const lightComponent1 = lightEntity1.getLight();
-    lightComponent1.type = Rn.LightType.Directional;
-    lightEntity1.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 2, -Math.PI / 4, Math.PI / 4]);
-
-    const lightEntity2 = Rn.createLightEntity(engine);
-    const lightComponent2 = lightEntity2.getLight();
-    lightComponent2.type = Rn.LightType.Directional;
-    lightEntity2.localEulerAngles = Rn.Vector3.fromCopyArray([Math.PI / 2, Math.PI / 4, -Math.PI / 4]);
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+    // shows the colour x 1.89, the faces turned to the camera x 0.95 and the sides x 0.5. Rhodonite
+    // lights are physical (intensity PI matches Babylon's 1), it has no hemispheric light and its
+    // ambient light has no effect, so directional lights stand in for the hemispheric one: PI from
+    // straight above, PI * 0.5 from the camera's side and PI * 0.5 from either side (+x, -x).
+    // A light shines along its local -z.
+    const lights = [
+      [Math.PI, [-Math.atan2(2, 1), 0, 0]], // the reference's directional light, along (0, -1, -0.5)
+      [Math.PI, [-Math.PI / 2, 0, 0]],
+      [Math.PI * 0.5, [0, 0, 0]],
+      [Math.PI * 0.5, [0, Math.PI / 2, 0]],
+      [Math.PI * 0.5, [0, -Math.PI / 2, 0]],
+    ];
+    for (const [intensity, euler] of lights) {
+      const lightEntity = Rn.createLightEntity(engine);
+      lightEntity.getLight().type = Rn.LightType.Directional;
+      lightEntity.getLight().intensity = intensity;
+      lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray(euler);
+    }
 
     // renderPass
     const renderPass = new Rn.RenderPass(engine);
@@ -308,15 +322,14 @@ const load = async function() {
 }
 
 function populate(matByKey, ballMat, cubeWireMesh, ballWireMesh) {
-    const w = DOT_SIZE * 0.2;
-    const h = DOT_SIZE * 1.5;
-    const d = DOT_SIZE;
+    const w = 0.2;
+    const h = 1.8;
+    const d = 1.5;
 
-    for (let z = 0; z < 16; z++) {
-        for (let x = 0; x < 16; x++) {
-            const i = x + z * 16;
-            const colorKey = dataSet[i];
-            const y = 1;
+    for (let row = 0; row < 16; row++) {
+        for (let col = 0; col < 16; col++) {
+            const colorKey = dataSet[col + (15 - row) * 16];
+            const pos = [-10 + col * 1.5, -1.8 + h / 2, 15 - row * 1.8];
 
             const entity = Rn.MeshHelper.createCube(engine, {
                 material: matByKey[colorKey]
@@ -325,22 +338,22 @@ function populate(matByKey, ballMat, cubeWireMesh, ballWireMesh) {
                 tag: "type",
                 value: "domino"
             });
-            entity.position = Rn.Vector3.fromCopyArray([(-8 + x) * DOT_SIZE * PHYSICS_SCALE, y * DOT_SIZE * PHYSICS_SCALE, (-8 + z) * DOT_SIZE * 1.2 * PHYSICS_SCALE]);
-            entity.scale = Rn.Vector3.fromCopyArray([w * PHYSICS_SCALE, h * PHYSICS_SCALE, d * PHYSICS_SCALE]);
+            entity.position = Rn.Vector3.fromCopyArray(pos);
+            entity.scale = Rn.Vector3.fromCopyArray([w, h, d]);
             entities.push(entity);
             dynamicBodies.push(world.add({
               type: 'box',
-              size: [w * PHYSICS_SCALE, h * PHYSICS_SCALE, d * PHYSICS_SCALE],
-              pos: [(-8 + x) * DOT_SIZE * PHYSICS_SCALE, y * DOT_SIZE * PHYSICS_SCALE, (-8 + z) * DOT_SIZE * 1.2 * PHYSICS_SCALE],
+              size: [w, h, d],
+              pos: pos,
               move: true,
-              density: 1,
-              friction: 0.5,
+              density: 1 / (w * h * d),
+              friction: 0.2,
               restitution: 0.2
             }));
 
             const debugEntity = Rn.createMeshEntity(engine);
             debugEntity.getMesh().setMesh(cubeWireMesh);
-            debugEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([w * PHYSICS_SCALE, h * PHYSICS_SCALE, d * PHYSICS_SCALE]);
+            debugEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([w, h, d]);
             const p0 = entity.getTransform().localPosition;
             debugEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([p0.x, p0.y, p0.z]);
             debugEntities.push(debugEntity);
@@ -349,11 +362,9 @@ function populate(matByKey, ballMat, cubeWireMesh, ballWireMesh) {
         }
     }
 
-    for (let i = 0; i < 16; i++) {
-        const ballRadius = DOT_SIZE * PHYSICS_SCALE / 2;
-        const x = 0;
-        const y = 2;
-        const z = i;
+    const ballRadius = 0.75;
+    for (let row = 0; row < 16; row++) {
+        const pos = [-10.5, 1.0 + Math.random() * 0.1, 15 - row * 1.8];
 
         // Football pusher, as in the reference.
         const entity = Rn.MeshHelper.createSphere(engine, {
@@ -366,15 +377,15 @@ function populate(matByKey, ballMat, cubeWireMesh, ballWireMesh) {
             tag: "type",
             value: "sphere"
         });
-        entity.position = Rn.Vector3.fromCopyArray([(-8.4 + x) * DOT_SIZE * PHYSICS_SCALE, y * DOT_SIZE * PHYSICS_SCALE, (-8 + z) * DOT_SIZE * 1.2 * PHYSICS_SCALE]);
+        entity.position = Rn.Vector3.fromCopyArray(pos);
         entities.push(entity);
         dynamicBodies.push(world.add({
           type: 'sphere',
           size: [ballRadius],
-          pos: [(-8.4 + x) * DOT_SIZE * PHYSICS_SCALE, y * DOT_SIZE * PHYSICS_SCALE, (-8 + z) * DOT_SIZE * 1.2 * PHYSICS_SCALE],
+          pos: pos,
           move: true,
-          density: 1,
-          friction: 0.5,
+          density: 1 / (4 / 3 * Math.PI * ballRadius * ballRadius * ballRadius),
+          friction: 0.2,
           restitution: 0.2
         }));
 

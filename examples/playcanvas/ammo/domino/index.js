@@ -5,10 +5,6 @@ import { loadWasmModuleAsync } from "https://rawcdn.githack.com/playcanvas/engin
 const _DBG_COLOR_DYNAMIC = new pc.Color(0, 1, 0, 1);
 const _DBG_COLOR_STATIC  = new pc.Color(1, 1, 0, 1);
 
-let DOT_SIZE = 16;
-let X_START_POS = -7;
-let Y_START_POS =  0;
-let Z_START_POS = -7;
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
 // ‥‥‥‥‥〓〓〓〓〓〓〓〓〓□□
@@ -130,7 +126,20 @@ function init() {
         if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     });
 
-    app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame), and
+    // no shadows. Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face
+    // turned up shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the
+    // sides x 0.5. An ambient light of 0.5 and a light of 0.5 from straight above stand in for the
+    // hemispheric one. PlayCanvas takes the ambient colour as sRGB; 0.735 is 0.5 in linear light.
+    app.scene.ambientLight = new pc.Color(0.735, 0.735, 0.735);
+    const lightUp = new pc.Entity('lightUp');
+    lightUp.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 0.5, castShadows: false });
+    app.root.addChild(lightUp); // a directional light shines along the entity's -Y: straight down
+    const light = new pc.Entity('light');
+    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: false });
+    light.setLocalEulerAngles(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0); // shines along (0, -1, -0.5)
+    app.root.addChild(light);
 
     function createMaterial (color) {
         var material = new pc.StandardMaterial();
@@ -139,14 +148,11 @@ function init() {
         return material;
     }
 
-    let floor = new pc.Entity("floor");
-    floor.setLocalScale(20, 1, 20);
-    floor.addComponent("collision", { type: "box", halfExtents: [10, 0.5, 10] });
-    floor.addComponent("rigidbody", { type: "static", restitution: 0.5 });
-    let floorModel = new pc.Entity("floorModel");
-    // Grass ground and football pushers, as in the reference.
+    // Grass ground and football pushers, as in the reference: both show their picture as it is
+    // (the reference ground is not lit, its footballs are emissive white).
     function createTextureMaterial(url, tiling) {
         const material = new pc.StandardMaterial();
+        material.useLighting = false;
         app.assets.loadFromUrl(url, "texture", function (err, asset) {
             if (err) { console.error(err); return; }
             asset.resource.addressU = asset.resource.addressV = pc.ADDRESS_REPEAT;
@@ -157,69 +163,68 @@ function init() {
         material.update();
         return material;
     }
+
+    // The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+    // y = -2 (2 x 2 tiles), 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football
+    // (diameter 1.5) above the first piece of each row. Materials as in the reference: ground friction 1 /
+    // restitution 1, the dominoes and the balls Babylon's defaults (0.2 / 0.2); every piece weighs 1.
+    let floor = new pc.Entity("floor");
+    floor.setLocalPosition(0, -2, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [20, 0.2, 20] });
+    floor.addComponent("rigidbody", { type: "static", friction: 1.0, restitution: 1.0 });
+    let floorModel = new pc.Entity("floorModel");
+    floorModel.setLocalScale(40, 0.4, 40);
     floorModel.addComponent("model", { type: "box", material: createTextureMaterial("../../../../assets/textures/grass.jpg", 2) });
     floor.addChild(floorModel);
     app.root.addChild(floor);
-
-    let light = new pc.Entity("light");
-    light.addComponent("light", {
-        type: "directional",
-        color: new pc.Color(1, 1, 1),
-        castShadows: true,
-        shadowResolution: 2048
-    });
-    //light.setLocalEulerAngles(45, 30, 0);
-    light.setLocalEulerAngles(45, 45, 45);
-    app.root.addChild(light);
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
         clearColor: new pc.Color(0.2, 0.2, 0.3),
         fov: 45.84,
-        farClip: 100
+        farClip: 300
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(-1.67, 1.46, 0.45), new pc.Vec3(-1.67, 6.79, 16.45));
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 10, 30)); // reference view: eye (0, 10, 30) -> origin
 
     let domino = new pc.Entity("domino");
-    domino.setLocalPosition(0, 5, 0);
-    domino.addComponent("collision", { type: "box", halfExtents: [0.1, 0.7, 0.5] });
-    domino.addComponent("rigidbody", { type: "dynamic", restitution: 0.5 });
-    domino.setLocalScale(0.2, 1, 1);
+    domino.addComponent("collision", { type: "box", halfExtents: [0.1, 0.9, 0.75] });
+    domino.addComponent("rigidbody", { type: "dynamic", mass: 1, friction: 0.2, restitution: 0.2 });
     let dominoModel = new pc.Entity("dominoModel");
-    dominoModel.setLocalScale(0.2, 1.4, 1);
+    dominoModel.setLocalScale(0.2, 1.8, 1.5);
     dominoModel.addComponent("model", { type: "box", material: red });
     domino.addChild(dominoModel);
 
     let boxTemplate = new pc.Entity("boxTemplate");
-    boxTemplate.addComponent("rigidbody", { type: "dynamic", mass: 10, restitution: 0.5 });
-    boxTemplate.addComponent("collision", { type: "sphere", radius: 0.5 });
+    boxTemplate.addComponent("rigidbody", { type: "dynamic", mass: 1, friction: 0.2, restitution: 0.2 });
+    boxTemplate.addComponent("collision", { type: "sphere", radius: 0.75 });
     let boxTemplateModel = new pc.Entity("boxTemplateModel");
+    boxTemplateModel.setLocalScale(1.5, 1.5, 1.5);
     boxTemplateModel.addComponent("model", { type: "sphere", material: createTextureMaterial("../../../../assets/textures/football.png") });
     boxTemplate.addChild(boxTemplateModel);
 
     const debugEntities = [floor];
 
-    for (let i = 0; i < dataSet.length; i++) {
-        let x = X_START_POS + (i % 16) * .8;
-        let z = Z_START_POS + Math.floor( i / 16 ) * 1.1;
-
-        let clone = domino.clone();
-        clone.children[0].model.material = getRgbColor(dataSet[i]);
-        clone.setLocalPosition( x, 1, z );
-        app.root.addChild(clone);
-        debugEntities.push(clone);
+    for (let row = 0; row < 16; row++) {
+        for (let col = 0; col < 16; col++) {
+            let clone = domino.clone();
+            clone.children[0].model.material = getRgbColor(dataSet[col + (15 - row) * 16]);
+            clone.setLocalPosition(-10 + col * 1.5, -1.8 + 0.9, 15 - row * 1.8);
+            app.root.addChild(clone);
+            // Never put a piece to sleep (DISABLE_DEACTIVATION), as Babylon's AmmoJSPlugin does.
+            clone.rigidbody.body.setActivationState(4);
+            debugEntities.push(clone);
+        }
     }
 
-    for (let i = 0; i < 16; i++) {
+    for (let row = 0; row < 16; row++) {
         let clone = boxTemplate.clone();
-        let x = X_START_POS + -0.2;
-        let z = Z_START_POS + i * 1.1;
-        clone.setLocalPosition( x, 3, z );
+        clone.setLocalPosition(-10.5, 1.0 + Math.random() * 0.1, 15 - row * 1.8);
         app.root.addChild(clone);
+        clone.rigidbody.body.setActivationState(4);
         debugEntities.push(clone);
     }
 

@@ -1,15 +1,15 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox, environment and ground, while the
-// dominoes are simulated and drawn entirely on the GPU through custom WGSL compute + render
-// passes that share Babylon's WebGPU device. A 16x16 field of dominoes topples in a chain
+// Babylon.js (WebGPUEngine) provides the camera, lights and grass ground (as in the Babylon.js +
+// Havok sample), while the dominoes are simulated and drawn entirely on the GPU through custom
+// WGSL compute + render passes that share Babylon's WebGPU device. A 16x16 field of dominoes topples in a chain
 // reaction: each domino starts falling once the one before it in its row has tipped far
 // enough, then swings about its base edge under gravity until it lies flat.
 //
 // The dominoes are rendered into a RenderTargetTexture and composited over the Babylon scene
 // with a Layer. Press W to toggle the domino collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
+const TEXTURE_GRASS = '../../../../assets/textures/grass.jpg';
 
 const GRID = 16;
 const COUNT = GRID * GRID;
@@ -39,13 +39,14 @@ const sprite = [
     0,3,3,3,4,4,4,4,4,4,4,0,0,0,0,0,
     0,3,0,0,4,4,4,4,0,0,0,0,0,0,0,0,
 ];
+// The reference's picture colours.
 const palette = [
     [0xdc / 255, 0xaa / 255, 0x6b / 255, 1],
     [1.0, 0xcc / 255, 0xcc / 255, 1],
-    [1.0, 0.04, 0.02, 1],
+    [1.0, 0.0, 0.0, 1],
     [0x80 / 255, 0.0, 0.0, 1],
-    [0.04, 0.14, 1.0, 1],
-    [1.0, 0.92, 0.04, 1],
+    [0.0, 0.0, 1.0, 1],
+    [1.0, 1.0, 0.0, 1],
 ];
 
 let engine;
@@ -62,11 +63,6 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
-});
-
 function createInitialStates() {
     const states = new Float32Array(COUNT * STATE_FLOATS);
     for (let i = 0; i < COUNT; i++) {
@@ -76,7 +72,7 @@ function createInitialStates() {
         states[base + 0] = (col - (GRID - 1) * 0.5) * SPACING;
         states[base + 1] = BH;
         states[base + 2] = ((GRID - 1) * 0.5 - row) * SPACING;
-        const starter = row === GRID - 1;
+        const starter = row === 0;
         states[base + 4] = starter ? -0.18 : 0.0;  // angle
         states[base + 5] = starter ? -1.6 : 0.0;   // angular velocity
         states[base + 6] = starter ? 1.0 : 0.0;    // phase (1 = falling)
@@ -87,42 +83,42 @@ function createInitialStates() {
 function createColors() {
     const colors = new Float32Array(COUNT * 4);
     for (let i = 0; i < COUNT; i++) {
-        // Mirror the picture left-to-right (the row axis maps to the horizontal screen axis).
-        const col = Math.floor(i / GRID);
-        const row = i % GRID;
-        const mirrored = col * GRID + (GRID - 1 - row);
-        colors.set(palette[sprite[mirrored]], i * 4);
+        // Column-major: the picture's rows run along x (its top row furthest from the camera) and
+        // its columns along -z (left to right on the screen).
+        colors.set(palette[sprite[i]], i * 4);
     }
     return colors;
 }
 
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
-    const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 55, Math.PI / 180 * 52, 58,
-        BABYLON.Vector3.Zero(), scene);
+    // Right-handed, as the three.js and raw WebGPU versions of this solver, so the same state and
+    // picture layout read the same way on the screen.
+    scene.useRightHandedSystem = true;
+    const camera = new BABYLON.ArcRotateCamera('camera', 0, Math.PI / 3, 60, BABYLON.Vector3.Zero(), scene);
     // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units;
     // the chains run along -z, so the camera sits to the side.
-    camera.setTarget(new BABYLON.Vector3(3, 3.6, 2.5));
-    camera.setPosition(new BABYLON.Vector3(-57, 23.6, 2.5));
+    camera.setTarget(new BABYLON.Vector3(-3, 3.6, 2.5));
+    camera.setPosition(new BABYLON.Vector3(57, 23.6, 2.5));
+    camera.fov = 0.8;
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 300;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
+    // As in the Babylon.js + Havok sample: the default background, a hemispheric light and a
+    // directional light travelling down and away from the camera (which looks along -x here), and
+    // a grass slab (2 x 2 tiles) whose top is the solver's floor y = 0.
+    new BABYLON.HemisphericLight('light1', new BABYLON.Vector3(0, 1, 0), scene);
+    new BABYLON.DirectionalLight('dir01', new BABYLON.Vector3(-0.5, -1, 0), scene);
 
-    await waitForReady(cubeTexture);
-
-    const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 56, height: 56 }, scene);
-    ground.position.y = 0;
-    const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
-    groundMat.metallic = 0;
-    groundMat.roughness = 0.9;
-    groundMat.albedoColor = new BABYLON.Color3(0.36, 0.42, 0.38);
+    const ground = BABYLON.MeshBuilder.CreateBox('ground', { width: 52, height: 0.16, depth: 52 }, scene);
+    ground.position.y = -0.08;
+    const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+    const grassTexture = new BABYLON.Texture(TEXTURE_GRASS, scene);
+    grassTexture.uScale = 2;
+    grassTexture.vScale = 2;
+    groundMat.diffuseTexture = grassTexture;
+    groundMat.specularColor = new BABYLON.Color3(0, 0, 0);
     ground.material = groundMat;
 
     // ============================================================
@@ -215,8 +211,8 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     var phase  = states[i].motion.z;
     let row    = i % GRID;
 
-    if (phase < 0.5 && row < GRID - 1u) {
-        let prev = states[i + 1u].motion;
+    if (phase < 0.5 && row > 0u) {
+        let prev = states[i - 1u].motion;
         if (prev.x < -0.78) {
             phase = 1.0;
             angle = min(angle, -0.04);
@@ -263,20 +259,22 @@ fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @built
     let state = states[instance];
     let angle = state.motion.x;
     let local = position * vec3<f32>(BW * 2.0, BH * 2.0, BD * 2.0);
-    let pivotLocal = vec3<f32>(0.0, -BH, BD);
-    let pivotWorld = vec3<f32>(state.base.x, 0.0, state.base.z + BD);
-    let worldPos = pivotWorld + rotateX(local - pivotLocal, -angle);
-    let worldNormal = normalize(rotateX(normal, -angle));
-    let light = normalize(vec3<f32>(0.45, 0.9, 0.35));
-    let shade = max(dot(worldNormal, light), 0.28);
-    out.color = colors[instance].rgb * shade;
+    let pivotLocal = vec3<f32>(0.0, -BH, -BD);
+    let pivotWorld = vec3<f32>(state.base.x, 0.0, state.base.z - BD);
+    let worldPos = pivotWorld + rotateX(local - pivotLocal, angle);
+    let n = normalize(rotateX(normal, angle));
+    // Lit like the reference's StandardMaterial: the hemispheric light from above (ground colour
+    // black) plus the directional light, which comes from +x here. Babylon multiplies the colour by
+    // their sum and clamps afterwards, so a face turned up shows the colour x 1.89 (clamped to 1).
+    let light = 0.5 + 0.5 * n.y + max(dot(n, normalize(vec3<f32>(0.5, 1.0, 0.0))), 0.0);
+    out.color = min(colors[instance].rgb * light, vec3<f32>(1.0));
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
     out.position = vec4<f32>(clip.x, -clip.y, clip.z, clip.w);
     return out;
 }
 @fragment
 fn fs(@location(0) color : vec3<f32>) -> @location(0) vec4<f32> {
-    return vec4<f32>(pow(color, vec3<f32>(0.82)), 1.0);
+    return vec4<f32>(color, 1.0);
 }
 `;
 
@@ -298,9 +296,9 @@ fn vs(@location(0) position : vec3<f32>, @builtin(instance_index) instance : u32
     let state = states[instance];
     let angle = state.motion.x;
     let local = position * vec3<f32>(BW * 2.0, BH * 2.0, BD * 2.0);
-    let pivotLocal = vec3<f32>(0.0, -BH, BD);
-    let pivotWorld = vec3<f32>(state.base.x, 0.0, state.base.z + BD);
-    let worldPos = pivotWorld + rotateX(local - pivotLocal, -angle);
+    let pivotLocal = vec3<f32>(0.0, -BH, -BD);
+    let pivotWorld = vec3<f32>(state.base.x, 0.0, state.base.z - BD);
+    let worldPos = pivotWorld + rotateX(local - pivotLocal, angle);
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
     return vec4<f32>(clip.x, -clip.y, clip.z, clip.w);
 }

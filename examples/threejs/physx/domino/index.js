@@ -63,8 +63,17 @@ window.addEventListener('keydown', (event) => {
 let PhysX;      // PhysX module instance (set in init)
 let physics;    // PxPhysics
 
-const SCALE = 1 / 10;
-const deltaT = 60;
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, 1.5 apart along x and 1.8 apart
+// along z, and a football (diameter 1.5) at the left end of every row. The picture's top row is the
+// one furthest from the camera. Every piece has mass 1.
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_Y = -2;
+const GROUND_TOP = GROUND_Y + GROUND_SIZE[1] / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
 
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
@@ -118,208 +127,14 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
-class Ball {
-    constructor(x, y, z, r, texture, color) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.r = r;
-        this.texture = texture;
-        this.color = color;
-        this.threeObj = null;
-        this.physxObj = null;
-        this.initThreeObj();
-        this.initPhysxObj();
-    }
-
-    initThreeObj() {
-        let geometry = new THREE.SphereGeometry(this.r, 10, 10);
-        this.materialThree = new THREE.MeshLambertMaterial({
-            color: Math.round(this.color),
-            map: this.texture
-        });
-        let ball = new THREE.Mesh(geometry, this.materialThree);
-        ball.position.x = this.x;
-        ball.position.y = this.y;
-        ball.position.z = this.z;
-
-        this.threeObj = ball;
-        addColliderWireframe(ball, geometry, false);
-    }
-
-    initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
-        // create default simulation shape flags
-        let shapeFlags = new PhysX.PxShapeFlags(
-             PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
-           | PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE);
-
-        // create a few temporary objects used during setup
-        let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
-        let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
-
-        // create a small dynamic box with size 5x5x5, which will fall on the ground
-        let tmpVec = new PhysX.PxVec3(0, 0, 0);
-        tmpVec.set_x(this.x);
-        tmpVec.set_y(this.y);
-        tmpVec.set_z(this.z);
-        tmpPose.set_p(tmpVec);
-        let sphereGeometry = new PhysX.PxSphereGeometry(this.r);   // PxBoxGeometry uses half-sizes
-        let sphereShape = physics.createShape(sphereGeometry, material, true, shapeFlags);
-        let sphere = physics.createRigidDynamic(tmpPose);
-        sphereShape.setSimulationFilterData(tmpFilterData);
-        sphere.attachShape(sphereShape);
-        this.physxObj = sphere;
-
-    }
-
-    move() {
-        this.threeObj.position.x = this.physxObj.getGlobalPose().get_p().get_x();
-        this.threeObj.position.y = this.physxObj.getGlobalPose().get_p().get_y();
-        this.threeObj.position.z = this.physxObj.getGlobalPose().get_p().get_z();
-
-        this.threeObj.quaternion.x = this.physxObj.getGlobalPose().get_q().get_x();
-        this.threeObj.quaternion.y = this.physxObj.getGlobalPose().get_q().get_y();
-        this.threeObj.quaternion.z = this.physxObj.getGlobalPose().get_q().get_z();
-        this.threeObj.quaternion.w = this.physxObj.getGlobalPose().get_q().get_w();
-    }
-
-}
-
-class Box {
-    constructor(x, y, z, w, h, d, texture, color) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.w = w;
-        this.h = h;
-        this.d = d;
-        this.texture = texture;
-        this.color = color;
-        this.threeObj = null;
-        this.physxObj = null;
-        this.initThreeObj();
-        this.initPhysxObj();
-    }
-
-    initThreeObj() {
-        let w = this.w;
-        let h = this.h;
-        let d = this.d;
-        let geometry = new THREE.BoxGeometry(w, h, d);
-        this.materialThree = new THREE.MeshLambertMaterial({
-            color: Math.round(this.color),
-            map: this.texture
-        });
-        let box = new THREE.Mesh(geometry, this.materialThree);
-        box.position.x = this.x;
-        box.position.y = this.y;
-        box.position.z = this.z;
-
-        this.threeObj = box;
-        addColliderWireframe(box, geometry, false);
-    }
-
-    initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
-        // create default simulation shape flags
-        let shapeFlags = new PhysX.PxShapeFlags(
-             PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
-           | PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE);
-
-        // create a few temporary objects used during setup
-        let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
-        let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
-
-        // create a small dynamic box with size 5x5x5, which will fall on the ground
-        let tmpVec = new PhysX.PxVec3(0, 0, 0);
-        tmpVec.set_x(this.x);
-        tmpVec.set_y(this.y);
-        tmpVec.set_z(this.z);
-        tmpPose.set_p(tmpVec);
-        let boxGeometry = new PhysX.PxBoxGeometry(this.w / 2, this.h / 2, this.d / 2);   // PxBoxGeometry uses half-sizes
-        let boxShape = physics.createShape(boxGeometry, material, true, shapeFlags);
-        let box = physics.createRigidDynamic(tmpPose);
-        boxShape.setSimulationFilterData(tmpFilterData);
-        box.attachShape(boxShape);
-        this.physxObj = box;
-
-    }
-
-    move() {
-        this.threeObj.position.x = this.physxObj.getGlobalPose().get_p().get_x();
-        this.threeObj.position.y = this.physxObj.getGlobalPose().get_p().get_y();
-        this.threeObj.position.z = this.physxObj.getGlobalPose().get_p().get_z();
-
-        this.threeObj.quaternion.x = this.physxObj.getGlobalPose().get_q().get_x();
-        this.threeObj.quaternion.y = this.physxObj.getGlobalPose().get_q().get_y();
-        this.threeObj.quaternion.z = this.physxObj.getGlobalPose().get_q().get_z();
-        this.threeObj.quaternion.w = this.physxObj.getGlobalPose().get_q().get_w();
-    }
-
-}
-
-class Ground {
-    constructor(x, y, z, w, h, d, texture, color) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.w = w;
-        this.h = h;
-        this.d = d;
-        this.texture = texture;
-        this.color = color;
-        this.threeObj = null;
-        this.physxObj = null;
-        this.materialThree = null;
-        this.initThreeObj();
-        this.initPhysxObj();
-    }
-
-    initThreeObj() {
-        let geometry = new THREE.BoxGeometry(this.w, this.h, this.d);
-        this.materialThree = new THREE.MeshLambertMaterial({
-            color: this.color,
-            map: this.texture
-        });
-        let ground = new THREE.Mesh(geometry, this.materialThree);
-        ground.position.x = this.x;
-        ground.position.y = this.y;
-        ground.position.z = this.z;
-
-        this.threeObj = ground;
-        addColliderWireframe(ground, geometry, true);
-    }
-
-    initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
-        // create default simulation shape flags
-        let shapeFlags = new PhysX.PxShapeFlags(
-             PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
-           | PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE);
-
-        // create a few temporary objects used during setup
-        let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
-        let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
-
-        // create a small dynamic box with size 5x5x5, which will fall on the ground
-        let tmpVec = new PhysX.PxVec3(0, 0, 0);
-        tmpVec.set_x(this.x);
-        tmpVec.set_y(this.y);
-        tmpVec.set_z(this.z);
-        tmpPose.set_p(tmpVec);
-
-        // create a large static box with size 20x1x20 as ground
-        let groundGeometry = new PhysX.PxBoxGeometry(this.w / 2, this.h / 2, this.d / 2);   // PxBoxGeometry uses half-sizes
-        let groundShape = physics.createShape(groundGeometry, material, true, shapeFlags);
-        let ground = physics.createRigidStatic(tmpPose);
-        groundShape.setSimulationFilterData(tmpFilterData);
-        ground.attachShape(groundShape);
-        this.physxObj = ground;
-    }
+// Materials: PhysX has no Babylon.js plugin, so it takes the reference's effective values: friction
+// combined with MIN and restitution with MAX, as Babylon's HavokPlugin does. PhysX uses the
+// higher-priority mode of the two materials, so every material sets them.
+function createReferenceMaterial(friction, restitution) {
+    const material = physics.createMaterial(friction, friction, restitution);
+    material.setFrictionCombineMode(PhysX.PxCombineModeEnum.eMIN);
+    material.setRestitutionCombineMode(PhysX.PxCombineModeEnum.eMAX);
+    return material;
 }
 
 function init(module) {
@@ -335,7 +150,7 @@ function init(module) {
     let tolerances = new PhysX.PxTolerancesScale();
     physics = PhysX.CreatePhysics(version, foundation, tolerances);
     console.log('Created PxPhysics');
-    
+
     // create scene
     let tmpVec = new PhysX.PxVec3(0, -9.81, 0);
     let sceneDesc = new PhysX.PxSceneDesc(tolerances);
@@ -344,33 +159,100 @@ function init(module) {
     sceneDesc.set_filterShader(PhysX.DefaultFilterShader());
     let scenePhysx = physics.createScene(sceneDesc);
     console.log('Created scene');
-    
+
     // create three.js scene
-    const camera = new THREE.PerspectiveCamera( 45.84, window.innerWidth / window.innerHeight, 0.1, 300 );
-    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-    camera.position.set(0.33, 7.77, 19.05);
+    let camera;
+    // Reference view: eye (0, 10, 30) looking at the origin.
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 10, 30);
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
 
-    const sceneThree = new THREE.Scene();
-    
-    let directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.z = 3;
-    sceneThree.add(directionalLight);
+    const scene = new THREE.Scene();
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dirLight.position.set(0, 1, 0.5);
+    scene.add(dirLight);
 
-    const loader = new THREE.TextureLoader();
-    const texture_grass = loader.load('../../../../assets/textures/grass.jpg');
-    texture_grass.wrapS   = texture_grass.wrapT = THREE.RepeatWrapping;
-    texture_grass.repeat.set( 5, 5 );  
+    const grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+    const footballTex = new THREE.TextureLoader().load('../../../../assets/textures/football.png');
+    footballTex.colorSpace = THREE.SRGBColorSpace;
 
-    const texture_football = loader.load('../../../../assets/textures/football.png');
+    const shapeFlags = new PhysX.PxShapeFlags(
+         PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
+       | PhysX.PxShapeFlagEnum.eSIMULATION_SHAPE);
+    const filterData = new PhysX.PxFilterData(1, 1, 0, 0);
+    const groundMaterial = createReferenceMaterial(1.0, 1.0);
+    // Babylon's default friction 0.2 / restitution 0.2 for a piece.
+    const pieceMaterial = createReferenceMaterial(0.2, 0.2);
 
-    let ground = new Ground(0, -2 * SCALE, 0, 300 * SCALE, 1, 300 * SCALE, texture_grass, 0xdddddd);
-    sceneThree.add(ground.threeObj);
-    scenePhysx.addActor(ground.physxObj);
-    
-    let objs = [];
+    function createActor(geometry, material, position, isStatic) {
+        const pose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
+        const p = new PhysX.PxVec3(position[0], position[1], position[2]);
+        pose.set_p(p);
+        const shape = physics.createShape(geometry, material, true, shapeFlags);
+        shape.setSimulationFilterData(filterData);
+        const actor = isStatic ? physics.createRigidStatic(pose) : physics.createRigidDynamic(pose);
+        actor.attachShape(shape);
+        PhysX.destroy(p);
+        PhysX.destroy(pose);
+        return actor;
+    }
 
-    createDominos();
-    createShapes();
+    // Ground: 40 x 0.4 x 40 at y = -2 (PxBoxGeometry uses half-sizes).
+    scenePhysx.addActor(createActor(
+        new PhysX.PxBoxGeometry(GROUND_SIZE[0] / 2, GROUND_SIZE[1] / 2, GROUND_SIZE[2] / 2),
+        groundMaterial, [0, GROUND_Y, 0], true));
+    const groundGeometry = new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2]);
+    // Unlit: the reference ground shows the grass picture as it is.
+    const groundMesh = new THREE.Mesh(groundGeometry, new THREE.MeshBasicMaterial({ map: grassTex }));
+    groundMesh.position.y = GROUND_Y;
+    scene.add(groundMesh);
+    addColliderWireframe(groundMesh, groundGeometry, true);
+
+    // A piece has mass 1. A dynamic actor's mass properties stay at mass 1 and inertia (1, 1, 1)
+    // unless they are set, so set the inertia of the shape too.
+    const pieces = []; // { actor, mesh }
+    function addPiece(geometry, inertia, position, mesh) {
+        const actor = createActor(geometry, pieceMaterial, position, false);
+        actor.setMass(1);
+        const tensor = new PhysX.PxVec3(inertia[0], inertia[1], inertia[2]);
+        actor.setMassSpaceInertiaTensor(tensor);
+        PhysX.destroy(tensor);
+        scenePhysx.addActor(actor);
+        mesh.position.set(position[0], position[1], position[2]);
+        scene.add(mesh);
+        addColliderWireframe(mesh, mesh.geometry, false);
+        pieces.push({ actor, mesh });
+    }
+
+    const dominoInertia = [
+        (DOMINO_H * DOMINO_H + DOMINO_D * DOMINO_D) / 12,
+        (DOMINO_W * DOMINO_W + DOMINO_D * DOMINO_D) / 12,
+        (DOMINO_W * DOMINO_W + DOMINO_H * DOMINO_H) / 12,
+    ];
+    const ballInertia = Array(3).fill(2 / 5 * BALL_RADIUS * BALL_RADIUS);
+    for ( let row = 0; row < 16; row++ ) {
+        const z1 = -12 + row * 1.8;
+        for ( let col = 0; col < 16; col++ ) {
+            const color = getRgbColor( dataSet[row * 16 + col] );
+            const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(DOMINO_W, DOMINO_H, DOMINO_D),
+                new THREE.MeshLambertMaterial({ color: Math.round(color) })
+            );
+            addPiece(new PhysX.PxBoxGeometry(DOMINO_W / 2, DOMINO_H / 2, DOMINO_D / 2), dominoInertia,
+                [-10 + col * 1.5, GROUND_TOP + DOMINO_H / 2, z1], mesh);
+        }
+        // A football at the left end of the row.
+        // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 16, 16), new THREE.MeshBasicMaterial({ map: footballTex }));
+        addPiece(new PhysX.PxSphereGeometry(BALL_RADIUS), ballInertia, [-10.5, 1.0 + Math.random() * 0.1, z1], ball);
+    }
 
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
     renderer.setSize( window.innerWidth, window.innerHeight );
@@ -378,52 +260,23 @@ function init(module) {
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
     const controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(0.33, 1.44, 0.05);
+    controls.target.set(0, 0, 0);
     controls.update();
-
-    function createDominos() {
-        let BOX_SIZE = 10;
-        for ( let y = 0; y < 16; y++ ) {
-            for ( let x = 0; x < 16; x++ ) {
-                let x1 = (-6 + x) * BOX_SIZE * SCALE * 0.95;
-                let y1 = BOX_SIZE * SCALE * 1;
-                let z1 = (-8 + y) * BOX_SIZE * SCALE * 1.2;
-                let color = getRgbColor( dataSet[y * 16 + x] );
-                let box = new Box(x1, y1, z1, 0.2 * BOX_SIZE * SCALE, 1.2 * BOX_SIZE * SCALE, 1 * BOX_SIZE * SCALE, null, color);
-                sceneThree.add(box.threeObj);
-                scenePhysx.addActor(box.physxObj);
-                objs.push(box);
-            }
-        }
-    }
-
-    function createShapes() {
-        let BALL_SIZE = 5;
-        let BOX_SIZE = 10;
-        for ( let y = 0; y < 16; y++ ) {
-            let x1 = -6 * BOX_SIZE * SCALE;
-            let y1 = 10 * BOX_SIZE * SCALE;
-            let z1 = (-8 + (15 - y)) * BOX_SIZE * SCALE * 1.2;
-            let color = getRgbColor("白");
-            let ball = new Ball(x1, y1, z1, BALL_SIZE * SCALE, texture_football, color);
-            sceneThree.add(ball.threeObj);
-            scenePhysx.addActor(ball.physxObj);
-            objs.push(ball);
-        }
-    }
-
 
     function animation( time ) {
 
         scenePhysx.simulate(1.0/60.0);
         scenePhysx.fetchResults(true);
 
-        for (let i = objs.length; i--;) {
-            let obj = objs[i];
-            obj.move();
+        for (const { actor, mesh } of pieces) {
+            const pose = actor.getGlobalPose();
+            const p = pose.get_p();
+            const q = pose.get_q();
+            mesh.position.set(p.get_x(), p.get_y(), p.get_z());
+            mesh.quaternion.set(q.get_x(), q.get_y(), q.get_z(), q.get_w());
         }
-        
-        renderer.render( sceneThree, camera );
+
+        renderer.render( scene, camera );
     }
 
 }
@@ -434,4 +287,3 @@ window.addEventListener("load", function() {
         init(module);
     });
 }, false);
-

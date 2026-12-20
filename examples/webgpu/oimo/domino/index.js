@@ -318,7 +318,7 @@ function createObject(textureView) {
     return { uniformBuffer, bindGroup };
 }
 
-function writeObject(object, position, rotation, scale, color, uvScale) {
+function writeObject(object, position, rotation, scale, color, uvScale, lit) {
     mat4.fromRotationTranslationScale(modelMatrix, rotation, position, scale);
 
     uniformData.set(viewProjectionMatrix, 0);   // offset 0:  16 floats (64 bytes)
@@ -326,6 +326,7 @@ function writeObject(object, position, rotation, scale, color, uvScale) {
     uniformData[32] = color[0];
     uniformData[33] = color[1];
     uniformData[34] = color[2];
+    uniformData[35] = lit ? 1 : 0;              // offset 35: lit
     uniformData[36] = uvScale;                  // offset 36: uvScale (vec2)
     uniformData[37] = uvScale;
     device.queue.writeBuffer(object.uniformBuffer, 0, uniformData);
@@ -371,7 +372,9 @@ function initPhysics() {
         size: GROUND_SIZE,
         pos: GROUND_POS,
         move: false,
-        density: 1
+        density: 1,
+        friction: 1,     // the reference ground: friction 1 / restitution 1
+        restitution: 1
     });
 
     // Every domino and every football weighs 1, as in the reference.
@@ -385,7 +388,9 @@ function initPhysics() {
                 size: DOMINO_SIZE,
                 pos: dominoPosition(row, col),
                 move: true,
-                density: 1 / dominoVolume
+                density: 1 / dominoVolume,
+                friction: 0.2,    // Babylon's default material
+                restitution: 0.2
             }));
             dominoColors.push(getRgbColor(dataSet[col + (ROWS - 1 - row) * COLS]));
         }
@@ -397,7 +402,9 @@ function initPhysics() {
             size: [BALL_RADIUS],
             pos: ballPosition(row),
             move: true,
-            density: 1 / ballVolume
+            density: 1 / ballVolume,
+            friction: 0.2,
+            restitution: 0.2
         }));
     }
 }
@@ -441,18 +448,18 @@ function render() {
 
     const ballScale = [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS];
 
-    writeObject(groundObject, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1], GROUND_UV_TILES);
+    writeObject(groundObject, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1], GROUND_UV_TILES, false);
     setLineSlot(0, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, 0, 1, 0, 1);
 
     for (let i = 0; i < DOMINO_COUNT; i++) {
         const t = getDominoTransform(i);
-        writeObject(dominoObjects[i], t.position, t.rotation, DOMINO_SIZE, dominoColors[i], 1);
+        writeObject(dominoObjects[i], t.position, t.rotation, DOMINO_SIZE, dominoColors[i], 1, true);
         setLineSlot(1 + i, t.position, t.rotation, DOMINO_SIZE, 1, 1, 0, 1);
     }
 
     for (let i = 0; i < BALL_COUNT; i++) {
         const t = getBallTransform(i);
-        writeObject(ballObjects[i], t.position, t.rotation, ballScale, [1, 1, 1], 1);
+        writeObject(ballObjects[i], t.position, t.rotation, ballScale, [1, 1, 1], 1, false);
         setLineSlot(NUM_LINE_BOXES + i, t.position, t.rotation, ballScale, 1, 1, 0, 1);
     }
     device.queue.writeBuffer(lineUniformBuffer, 0, lineUniformData);
@@ -461,7 +468,7 @@ function render() {
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1 },
+            clearValue: { r: 0x33 / 255, g: 0x33 / 255, b: 0x4b / 255, a: 1 }, // Babylon's default #33334b
             loadOp: 'clear',
             storeOp: 'store'
         }],

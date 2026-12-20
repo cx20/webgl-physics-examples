@@ -16,17 +16,21 @@
       <scene>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
                alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
-          <camera class="camera" near="0.1" far="400.0" aspect="1.0" fovy="45.84d" position="-1.33,3.37,18.5">
+          <camera class="camera" near="0.1" far="400.0" aspect="1.0" fovy="45.84d" position="0,10,30">
               <camera.components>
-                  <MouseCameraControl center="-1.33,-3.3,-1.5"></MouseCameraControl>
+                  <MouseCameraControl center="0,0,0"></MouseCameraControl>
               </camera.components>
           </camera>
-          <mesh geometry="cube" position="0,-5,0" scale="20, 0.5, 20" texture="../../../../assets/textures/grass.jpg">
+          <!-- The reference ground: a 40 x 0.4 x 40 grass slab at y = -2 (the scale is the half extent). -->
+          <mesh geometry="cube" position="0,-2,0" scale="20, 0.2, 20" texture="../../../../assets/textures/grass.jpg">
               <mesh.components>
-                  <Rigid move="false"></Rigid>
+                  <Rigid move="false" friction="1" restitution="1"></Rigid>
               </mesh.components>
           </mesh>
-          <light rotation="x(-30d)" color="white" type="directional" position="0,10,0" intensity="5"/>
+          <!-- The same two lights as the OimoPhysics cell; a single light from above left the faces
+               turned to the camera black. -->
+          <light type="directional" rotation="-30d,30d,0d"  color="white" intensity="4.0"/>
+          <light type="directional" rotation="0d,-150d,0d" color="white" intensity="4.0"/>
       </scene>
   </goml>
 </script>

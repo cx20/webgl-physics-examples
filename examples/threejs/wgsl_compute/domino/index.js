@@ -29,14 +29,14 @@ const sprite = [
     0,3,0,0,4,4,4,4,0,0,0,0,0,0,0,0,
 ];
 
-// Palette index → three.js hex colour (converted from float RGBA)
+// Palette index → three.js hex colour (the reference's picture colours)
 const palette = [
     0xDCAA6B,  // 0 tan
     0xFFCCCC,  // 1 light pink
-    0xFF0A05,  // 2 red
+    0xFF0000,  // 2 red
     0x800000,  // 3 dark red
-    0x0A24FF,  // 4 blue
-    0xFFEB0A,  // 5 yellow
+    0x0000FF,  // 4 blue
+    0xFFFF00,  // 5 yellow
 ];
 
 let showWireframe = true;
@@ -58,15 +58,23 @@ function initScene() {
     // the chains run along -z, so the camera sits to the side.
     camera.position.set(57, 23.6, 2.5);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.45, 0.9, 0.35).normalize();
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera. three.js lights are physical, so
+    // intensity PI matches Babylon's 1. The camera looks along -x here, so the light comes from +x.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const dir = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dir.position.set(0.5, 1, 0);
     scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x606060));
 
+    // Grass ground, 2 x 2 tiles, shown as it is (not lit), as in the reference.
+    const grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace;
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(2, 2);
     const groundGeo = new THREE.BoxGeometry(52, 0.16, 52);
     const groundMesh = new THREE.Mesh(
         groundGeo,
-        new THREE.MeshLambertMaterial({ color: 0x85948A })
+        new THREE.MeshBasicMaterial({ map: grassTex })
     );
     groundMesh.position.set(0, -0.08, 0);
     scene.add(groundMesh);

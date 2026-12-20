@@ -59,18 +59,28 @@ window.addEventListener('keydown', (event) => {
     }
 });
 
-const SCALE = 1 / 20;
-const deltaT = 60;
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, 1.5 apart along x and 1.8 apart
+// along z, and a football (diameter 1.5) at the left end of every row. The picture's top row is the
+// one furthest from the camera. Every piece has mass 1.
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_Y = -2;
+const GROUND_TOP = GROUND_Y + GROUND_SIZE[1] / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
+const TIME_STEP = 1 / 60;
 
 let scene;
+let camera;
 let controls;
-let loader;
-let texture_grass;
-let texture_football;
+let grassTex;
+let footballTex;
 
 let world;
-let objs = [];
-let numObjects = 0;
+const pieces = []; // { body, mesh }
+let transform;
 
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
@@ -124,225 +134,35 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
-class Ball {
-    constructor(x, y, z, r, m, color) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.r = r;
-        this.color = color;
-        this.bulletObj = null;
-        this.threeObj = null;
-        this._trans = new Ammo.btTransform();
-        this.initThreeObj();
-        this.initBulletObj(m);
-    }
-
-    destructor() {
-        Ammo.destroy(this.bulletObj);
-        Ammo.destroy(this._trans);
-    }
-
-    initThreeObj() {
-        let geometry = new THREE.SphereGeometry(this.r, 10, 10);
-        let material = new THREE.MeshLambertMaterial({
-            color: Math.round(this.color),
-            map: texture_football
-        });
-        let ball = new THREE.Mesh(geometry, material);
-        ball.position.x = this.x;
-        ball.position.y = this.y;
-        ball.position.z = this.z;
-
-        this.threeObj = ball;
-        addColliderWireframe(ball, geometry, false);
-    }
-
-    initBulletObj(m) {
-        let startTransform = new Ammo.btTransform();
-        startTransform.setIdentity();
-        let origin = startTransform.getOrigin();
-        origin.setX(this.x);
-        origin.setY(this.y);
-        origin.setZ(this.z);
-
-        let shape = new Ammo.btSphereShape(this.r);
-        let localInertia = new Ammo.btVector3(0, 0, 0);
-        shape.calculateLocalInertia(m, localInertia);
-
-        let motionState = new Ammo.btDefaultMotionState(startTransform);
-        let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        //rbInfo.set_m_restitution(1);
-        rbInfo.set_m_restitution(0.6); // 反発係数（0～1）
-        let body = new Ammo.btRigidBody(rbInfo);
-
-        Ammo.destroy(startTransform);
-        Ammo.destroy(localInertia);
-        Ammo.destroy(rbInfo);
-
-        this.bulletObj = body;
-    }
-
-    move() {
-        let quat = new THREE.Quaternion;
-        let pos = [0, 0, 0];
-
-        this.bulletObj.getMotionState().getWorldTransform(this._trans);
-        let origin = this._trans.getOrigin();
-        pos[0] = origin.x();
-        pos[1] = origin.y();
-        pos[2] = origin.z();
-        let rotation = this._trans.getRotation();
-        quat.x = rotation.x();
-        quat.y = rotation.y();
-        quat.z = rotation.z();
-        quat.w = rotation.w();
-        
-        this.threeObj.position.x = pos[0];
-        this.threeObj.position.y = pos[1];
-        this.threeObj.position.z = pos[2];
-        // クォータニオン（ammo.js） → クォータニオン（three.js）
-        this.threeObj.quaternion.copy(quat);
-    }
+// A rigid body with Babylon's default friction 0.2 / restitution 0.2 (the ground: 1 / 1). Bullet
+// multiplies the two materials of a contact. A dynamic body has mass 1 and never sleeps.
+function createBody(shape, mass, position, friction, restitution) {
+    const startTransform = new Ammo.btTransform();
+    startTransform.setIdentity();
+    const origin = new Ammo.btVector3(position[0], position[1], position[2]);
+    startTransform.setOrigin(origin);
+    const localInertia = new Ammo.btVector3(0, 0, 0);
+    if (mass > 0) shape.calculateLocalInertia(mass, localInertia);
+    const motionState = new Ammo.btDefaultMotionState(startTransform);
+    const rbInfo = new Ammo.btRigidBodyConstructionInfo(mass, motionState, shape, localInertia);
+    rbInfo.set_m_friction(friction);
+    rbInfo.set_m_restitution(restitution);
+    const body = new Ammo.btRigidBody(rbInfo);
+    if (mass > 0) body.setActivationState(4); // DISABLE_DEACTIVATION
+    Ammo.destroy(origin);
+    Ammo.destroy(startTransform);
+    Ammo.destroy(localInertia);
+    Ammo.destroy(rbInfo);
+    world.addRigidBody(body);
+    return body;
 }
 
-class Box {
-    constructor(x, y, z, w, h, d, m, color) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.w = w;
-        this.h = h;
-        this.d = d;
-        this.color = color;
-        this.bulletObj = null;
-        this.threeObj = null;
-        this._trans = new Ammo.btTransform();
-        this.initThreeObj();
-        this.initBulletObj(m);
-    }
-
-    initThreeObj() {
-        let w = this.w;
-        let h = this.h;
-        let d = this.d;
-        let geometry = new THREE.BoxGeometry(w, h, d);
-        let material = new THREE.MeshLambertMaterial({
-            color: Math.round(this.color)
-        });
-        let box = new THREE.Mesh(geometry, material);
-        box.position.x = this.x;
-        box.position.y = this.y;
-        box.position.z = this.z;
-
-        this.threeObj = box;
-        addColliderWireframe(box, geometry, false);
-    }
-
-    initBulletObj(m) {
-        let startTransform = new Ammo.btTransform();
-        startTransform.setIdentity();
-        let origin = startTransform.getOrigin();
-        origin.setX(this.x);
-        origin.setY(this.y);
-        origin.setZ(this.z);
-
-        let w = this.w;
-        let h = this.h;
-        let d = this.d;
-        let tmpVec = new Ammo.btVector3(w / 2, h / 2, d / 2);
-        let shape = new Ammo.btBoxShape(tmpVec);
-        let localInertia = new Ammo.btVector3(0, 0, 0);
-        shape.calculateLocalInertia(m, localInertia);
-
-        let motionState = new Ammo.btDefaultMotionState(startTransform);
-        let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        //rbInfo.set_m_restitution(1);
-        rbInfo.set_m_restitution(0.2); // 反発係数（0～1）
-        let body = new Ammo.btRigidBody(rbInfo);
-
-        Ammo.destroy(startTransform);
-        Ammo.destroy(localInertia);
-        Ammo.destroy(rbInfo);
-
-        this.bulletObj = body;
-    }
-
-    move() {
-        let quat = new THREE.Quaternion;
-        let pos = [0, 0, 0];
-
-        this.bulletObj.getMotionState().getWorldTransform(this._trans);
-        let origin = this._trans.getOrigin();
-        pos[0] = origin.x();
-        pos[1] = origin.y();
-        pos[2] = origin.z();
-        let rotation = this._trans.getRotation();
-        quat.x = rotation.x();
-        quat.y = rotation.y();
-        quat.z = rotation.z();
-        quat.w = rotation.w();
-        
-        this.threeObj.position.x = pos[0];
-        this.threeObj.position.y = pos[1];
-        this.threeObj.position.z = pos[2];
-        // クォータニオン（ammo.js） → クォータニオン（three.js）
-        this.threeObj.quaternion.copy(quat);
-    }
-}
-
-class Plane {
-    constructor(x, y, z, s, m, color) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.s = s; // size (length of one side of cube)
-        this.color = color;
-        this.bulletObj = null;
-        this.threeObj = null;
-        this.initThreeObj();
-        this.initBulletObj(m);
-    }
-
-    initThreeObj() {
-        let s = this.s;
-        let geometry = new THREE.BoxGeometry(s, 1 * SCALE, s);
-        let material = new THREE.MeshLambertMaterial({
-            color: this.color,
-            map: texture_grass
-        });
-        let ground = new THREE.Mesh(geometry, material);
-        ground.position.x = this.x;
-        ground.position.y = this.y;
-        ground.position.z = this.z;
-
-        this.threeObj = ground;
-        addColliderWireframe(ground, geometry, true);
-    }
-
-    initBulletObj(m) {
-        let s = this.s;
-        let tmpVec = new Ammo.btVector3(s / 2, 1 / 2 * SCALE, s / 2);
-        let shape = new Ammo.btBoxShape(tmpVec);
-        Ammo.destroy(tmpVec);
-        let startTransform = new Ammo.btTransform();
-        startTransform.setIdentity();
-        tmpVec = new Ammo.btVector3(this.x, this.y, this.z);
-        startTransform.setOrigin(tmpVec);
-        Ammo.destroy(tmpVec);
-
-        let localInertia = new Ammo.btVector3(0, 0, 0);
-        let motionState = new Ammo.btDefaultMotionState(startTransform);
-        let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        rbInfo.set_m_restitution(1);
-        let body = new Ammo.btRigidBody(rbInfo);
-
-        Ammo.destroy(startTransform);
-        Ammo.destroy(localInertia);
-        Ammo.destroy(rbInfo);
-
-        this.bulletObj = body;
-    }
+function addPiece(shape, position, mesh) {
+    const body = createBody(shape, 1, position, 0.2, 0.2);
+    mesh.position.set(position[0], position[1], position[2]);
+    scene.add(mesh);
+    addColliderWireframe(mesh, mesh.geometry, false);
+    pieces.push({ body, mesh });
 }
 
 function initWorld() {
@@ -359,36 +179,79 @@ function initWorld() {
     return world;
 }
 
+function initGround() {
+    const halfExtents = new Ammo.btVector3(GROUND_SIZE[0] / 2, GROUND_SIZE[1] / 2, GROUND_SIZE[2] / 2);
+    createBody(new Ammo.btBoxShape(halfExtents), 0, [0, GROUND_Y, 0], 1, 1);
+    Ammo.destroy(halfExtents);
+
+    const geometry = new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2]);
+    // Unlit: the reference ground shows the grass picture as it is.
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: grassTex }));
+    mesh.position.y = GROUND_Y;
+    scene.add(mesh);
+    addColliderWireframe(mesh, geometry, true);
+}
+
+function createDominos() {
+    const halfExtents = new Ammo.btVector3(DOMINO_W / 2, DOMINO_H / 2, DOMINO_D / 2);
+    const dominoShape = new Ammo.btBoxShape(halfExtents);
+    Ammo.destroy(halfExtents);
+    const ballShape = new Ammo.btSphereShape(BALL_RADIUS);
+    for ( let row = 0; row < 16; row++ ) {
+        const z1 = -12 + row * 1.8;
+        for ( let col = 0; col < 16; col++ ) {
+            const color = getRgbColor( dataSet[row * 16 + col] );
+            const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(DOMINO_W, DOMINO_H, DOMINO_D),
+                new THREE.MeshLambertMaterial({ color: Math.round(color) })
+            );
+            addPiece(dominoShape, [-10 + col * 1.5, GROUND_TOP + DOMINO_H / 2, z1], mesh);
+        }
+        // A football at the left end of the row.
+        // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 16, 16), new THREE.MeshBasicMaterial({ map: footballTex }));
+        addPiece(ballShape, [-10.5, 1.0 + Math.random() * 0.1, z1], ball);
+    }
+}
+
+function updatePhysics() {
+    world.stepSimulation(TIME_STEP, 0);
+    for (const { body, mesh } of pieces) {
+        body.getMotionState().getWorldTransform(transform);
+        const origin = transform.getOrigin();
+        const rotation = transform.getRotation();
+        mesh.position.set(origin.x(), origin.y(), origin.z());
+        mesh.quaternion.set(rotation.x(), rotation.y(), rotation.z(), rotation.w());
+    }
+}
+
 function init() {
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-
-    let camera = new THREE.PerspectiveCamera(45.84, width / height, 0.1, 300);
-    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-    camera.position.set(0.16, 3.77, 9.53);
-    camera.lookAt(new THREE.Vector3(0.16, 0.6, 0.03));
-
     scene = new THREE.Scene();
+    // Reference view: eye (0, 10, 30) looking at the origin.
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 10, 30);
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
 
-    let directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.z = 3;
-    scene.add(directionalLight);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dirLight.position.set(0, 1, 0.5);
+    scene.add(dirLight);
 
     world = initWorld();
-    let ground = new Plane(0, 0, 0, 300 * SCALE, 0, 0xdddddd);
-    scene.add(ground.threeObj);
-    world.addRigidBody(ground.bulletObj);
-
+    transform = new Ammo.btTransform();
+    initGround();
     createDominos();
-    createShapes();
 
     let renderer = new THREE.WebGLRenderer();
-    renderer.setSize(width, height);
+    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setClearColor(0x33334b);
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(0.16, 0.6, 0.03);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();
@@ -400,62 +263,18 @@ function init() {
         requestAnimationFrame(rendering);
     }
 
-    function updatePhysics() {
-        
-        world.stepSimulation(1/deltaT); // TODO:set actual FPS
-
-        for (let i = numObjects; i--;) {
-            let obj = objs[i];
-            obj.move();
-        }
-
-    }
-
     rendering();
 }
 
-function createDominos() {
-    let BOX_SIZE = 10;
-    for ( let y = 0; y < 16; y++ ) {
-        for ( let x = 0; x < 16; x++ ) {
-            let x1 = (-6 + x) * BOX_SIZE * SCALE * 0.95;
-            let y1 = BOX_SIZE * SCALE * 1;
-            let z1 = (-8 + y) * BOX_SIZE * SCALE * 1.2;
-            let color = getRgbColor( dataSet[y * 16 + x] );
-            let box = new Box(x1, y1, z1, 0.2 * BOX_SIZE * SCALE, 1.2 * BOX_SIZE * SCALE, 1 * BOX_SIZE * SCALE, 10, color);
-            scene.add(box.threeObj);
-            world.addRigidBody(box.bulletObj);
-            objs.push(box);
-            numObjects++;
-        }
-    }
-}
-
-function createShapes() {
-    let BALL_SIZE = 5;
-    let BOX_SIZE = 10;
-    for ( let y = 0; y < 16; y++ ) {
-        let x1 = -6 * BOX_SIZE * SCALE;
-        let y1 = 2 * BOX_SIZE * SCALE;
-        let z1 = (-8 + (15 - y)) * BOX_SIZE * SCALE * 1.2;
-        let color = getRgbColor("白");
-        let ball = new Ball(x1, y1, z1, BALL_SIZE * SCALE, 10, color);
-        scene.add(ball.threeObj);
-        world.addRigidBody(ball.bulletObj);
-        objs.push(ball);
-        numObjects++;
-    }
-}
-
 window.addEventListener("load", function () {
-    loader = new THREE.TextureLoader();
-    texture_grass = loader.load('../../../../assets/textures/grass.jpg');
-    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
-    texture_grass.repeat.set( 5, 5 );
-    texture_football = loader.load('../../../../assets/textures/football.png');
+    grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+    footballTex = new THREE.TextureLoader().load('../../../../assets/textures/football.png');
+    footballTex.colorSpace = THREE.SRGBColorSpace;
 
     Ammo().then(function(Ammo) {
         init();
     });
 }, false);
-

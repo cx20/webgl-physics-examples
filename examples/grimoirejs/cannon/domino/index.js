@@ -1,4 +1,4 @@
-﻿let timeStep = 1 / 30;
+﻿let timeStep = 1 / 60; // real time at 60 fps, as in the reference
 
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
@@ -70,30 +70,26 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(-1.33, 3.37, 18.45);
+    aimCamera(0, 10, 30);
     const scene = gr("#main")("scene").single();
-    for ( let x = 0; x < 16; x++ ) {
-        for ( let z = 0; z < 16; z ++ ) {
-            i = x + (z) * 16;
-            y = -3.5;
-            const n = scene.addChildByName("rigid-cube", {
-                albedo: getRgbColor(dataSet[i]),
-                scale: [0.2 * 0.5, 1.2 * 0.5, 1.0 * 0.5],
-                position: [x-8, y, (z-8)*1.1]
+    // The reference scene (mirrored along z for this right-handed view): 16 rows of 16 dominoes
+    // (0.2 x 1.8 x 1.5) standing on the ground (top at y = -1.8), and a football (diameter 1.5) above
+    // the first piece of each row. The node scale is the half extent / radius.
+    for ( let row = 0; row < 16; row++ ) {
+        for ( let col = 0; col < 16; col++ ) {
+            scene.addChildByName("rigid-cube", {
+                albedo: getRgbColor(dataSet[col + (15 - row) * 16]),
+                scale: [0.1, 0.9, 0.75],
+                position: [-10 + col * 1.5, -1.8 + 0.9, 15 - row * 1.8]
             });
         }
     }
-    for ( i = 0; i < 16; i++ ) {
-        x = -0.4;
-        y = -2;
-        z = i;
-        const n = scene.addChildByName("rigid-cube", {
-            albedo: "#ff0000",
-            scale: [0.5, 0.5, 0.5],
-            position: [x-8-0.1, y, (z-8)*1.1],
+    for ( let row = 0; row < 16; row++ ) {
+        scene.addChildByName("rigid-ball", {
+            scale: 0.75,
+            position: [-10.5, 1.0 + Math.random() * 0.1, 15 - row * 1.8]
         });
     }
-
 });
 
 // Collider wireframe overlay; the W key toggles it.
@@ -216,6 +212,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: the dominoes and the balls Babylon's defaults
+            // (friction 0.2 / restitution 0.2), the ground sets friction 1 / restitution 1 in index.html.
+            friction: {
+                converter: "Number",
+                default: 0.2
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.2
             }
         },
         $mount: function () {
@@ -232,10 +238,13 @@ gr.register(() => {
             else if (this.shape == "sphere") {
                 shape = new CANNON.Sphere(s.X);
             }
-            body = new CANNON.Body({
+            // Every piece weighs 1, as in the reference. Cannon multiplies the two bodies' material
+            // values when no contact material is defined, as Babylon's CannonJSPlugin does.
+            const body = new CANNON.Body({
                 mass: this.move ? 1.0 : 0.0,
                 position: new CANNON.Vec3(p.X, p.Y, p.Z),
-                shape: shape
+                shape: shape,
+                material: new CANNON.Material({ friction: this.friction, restitution: this.restitution })
             });
             this.body = body;
             const cannonScene = this.node.getComponentInAncestor("CannonScene");
@@ -255,10 +264,12 @@ gr.register(() => {
         shape: "box",
         scale: 1.0
     }, "mesh");
+    // The reference footballs are emissive white: the picture as it is.
     gr.registerNode("rigid-ball", ["Rigid"], {
         geometry: "sphere",
         shape: "sphere",
-        scale: 1.0
+        scale: 1.0,
+        texture: "../../../../assets/textures/football.png"
    }, "mesh");
 });
 
