@@ -853,6 +853,7 @@ default `0.8` rad (45.84°).
 | Scene | Bodies | Ground | Start / recycle | Camera (right‑handed eye → target) |
 |-------|--------|--------|-----------------|------------------------------------|
 | `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` | `40 × 0.4 × 40` grass at `y = -1.5`, four `5 × 5 × 0.5` transparent boards | `x,z ∈ ±2.5`, `y ∈ 5..15`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin |
+| `box` | 256 boxes of size 1.5 (mass 1, friction 1, restitution 0), coloured `dataSet[x + (15 - y) * 16]` | `40 × 0.4 × 40` grass slab at `y = -10` (2 × 2 tiles; friction 1, restitution 1) | `x = -13 + x·1.8 + rand·0.1`, `y = 3 + y·1.8`, `z = rand·0.1`; below `-10` → `x,z ∈ ±2.5`, `y ∈ 20..30`, velocity zeroed | `(0, 3, 30)` → origin, background `#33334b` |
 | `cone` | 200 cones, base radius 1, tip radius 0.1, height 4 | `40 × 4 × 40` dark slab at `y = -2`, four `10 × 10 × 1` semi‑transparent walls at `±5` (`y = 5`) | `x,z ∈ ±3.5`, `y ∈ 20..30`; below `-10` → the same region | `(18, 20, 30)` → origin, FOV 60°, background `#3d4047` |
 | `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1) | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
 | `eraser` | 200 erasers `4.0 × 0.8 × 2.0` (half‑extents `2.0 × 0.4 × 1.0`), mass 1 | `20 × 0.1 × 20` grass slab at `y = -10` (4 × 4 tiles), no walls | `x,z ∈ ±6`, `y ∈ 14..28`, random orientation; below `-15` → the same region | `(0, 0, 40)` → origin, FOV 45°, background `(0.5, 0.5, 0.8)` |
@@ -871,6 +872,48 @@ Notes:
   it left every ball nearly black. `box`, `domino`, `football`, `cone`, `coins`, `gltf`,
   `marbles`, `shogi` and `eraser` have a hemispheric light and `minimum` an emissive material,
   so they are not sensitive to this.
+- *Stacked Boxes* collapses because the **ground bounces the bottom row**: Babylon's
+  HavokPlugin combines friction with `MINIMUM` and restitution with `MAXIMUM` (its defaults),
+  so a box meets the ground with restitution 1. The raw Havok cells pass the same modes,
+  `HP_Shape_SetMaterial(shape, [static, dynamic, restitution, MINIMUM, MAXIMUM])`; with Havok's
+  default material the wall lands and stands. Rapier and PhysX have no Babylon.js plugin, so they
+  set Min / Max combine rules too (Rapier uses the higher‑priority rule of the two colliders, so
+  every collider sets them; Rhodonite's Rapier strategy has no API for it, so its cell sets them on
+  the world from `Rn.RapierPhysicsStrategy._getWorld()`). ammo.js, cannon and Oimo keep their own
+  combine (product, product, square root of the product), as Babylon's plugins for them do.
+- *Stacked Boxes* differences that remain: the Rapier cells get the bounce, but the box above
+  stops the bottom box at once and Rapier keeps the 16‑high columns standing. The ammo.js cells,
+  `babylonjs/ammo` included, collapse late or only in part; they disable deactivation
+  (`setActivationState(4)`) as Babylon's AmmoJSPlugin does. The `wgsl_compute` cells keep their
+  own layout (unit boxes, spacing `1.5 × 1.2`, floor at `y = -2`); their stack‑stress solver
+  sways the columns rather than collapsing them. The Rapier and `wgsl_compute` walls stood before
+  the alignment too.
+  In the look, Filament's boxes come out duller (red ≈ 197 on screen against ≈ 245), and
+  `playcanvas/havok` keeps its shadows and a slightly darker ground.
+- Step the boxes in real time (`1/60` per frame at 60 fps). Several cells stepped `1/30` or even
+  `1/10` per frame, which made the fall two to six times too fast.
+- *Stacked Boxes* lighting is the reference's `StandardMaterial` lit by a hemispheric light
+  (`(0, 1, 0)`, ground colour black) and a directional light (`(0, -1, 0.5)`, left‑handed), both
+  intensity 1. Babylon clamps the light sum to 1 before it multiplies the colour, so a top face
+  shows the plain colour, the faces turned to the camera ≈ 0.95 of it, and the ground's top the
+  grass picture as it is. Equivalents:
+  - three.js: `HemisphereLight(0xffffff, 0x000000, Math.PI)` and a `DirectionalLight` of
+    intensity `Math.PI` at `(0, 1, 0.5)` (lights are physical); the ground is a
+    `MeshBasicMaterial`.
+  - Raw WebGL / WebGPU and the `wgsl_compute` shaders:
+    `min(0.5 + 0.5 * n.y + max(dot(n, l), 0), 1)`, with `l = (0, 1, 0.5)` (right‑handed).
+  - GLBoost: no ambient term. `createDirectionalLight(intensity, rotate)` takes the rotation in
+    **degrees**, and `R · (0, 1, 0)` points toward the light; two directional lights stand in for
+    the pair, intensity 1 rotated `26.57°` about `x` and 0.5 rotated `90°`.
+  - Rhodonite: the PBR default `metallic 1` leaves no diffuse, so the boxes set
+    `metallicRoughnessFactor [0, 1]`. Its lights are physical (`π`), and the ambient light has
+    no effect, so a second directional light of `π · 0.5` fills in. The ground is drawn unlit.
+  - PlayCanvas: `scene.ambientLight` is sRGB (`0.735` ≈ 0.5 linear); a directional light
+    shines along the entity's `-Y`.
+  - ClayGL has no hemisphere light: ambient 0.5 plus a directional light; the ground uses the
+    unlit `clay.basic` shader.
+  - Filament: the ground material is `KHR_materials_unlit`.
+  - Grimoire.js keeps its own lights, darker than the reference, and a single grass tile.
 - *Falling Eraser*: every cell uses the `4.0 × 0.8 × 2.0` eraser. Ten cells used to be
   `2.4 × 0.6 × 1.2`, which made the heap visibly lower from the same camera. With the larger
   body the heap overflows the `20 × 20` floor and the spilled erasers are recycled, so the
@@ -888,8 +931,9 @@ Notes:
   explosively** and throws cones across the scene. The Oimo cells therefore spread the *first*
   drop in height (`y = 20 + rand * 10 + i * 0.5`) and use the plain region only for recycling.
 - The `wgsl_compute` cells keep their own body count and world scale; only their camera
-  direction and background follow the reference. *Minimum* is the exception: its
-  `wgsl_compute` cells use the reference sizes (see below).
+  direction and background follow the reference (in *Stacked Boxes* also the grass floor and the
+  lighting). *Minimum* is the exception: its `wgsl_compute` cells use the reference sizes (see
+  below).
 - *Minimum* is mostly drawn at a smaller world scale (a `4 × 0.1 × 4` floor with its top at
   `y = 0` and a unit cube at `y = 2`; PlayCanvas `10 × 0.25 × 10`), which frames the same from
   the scaled camera. The raw Havok, Babylon Lite and `wgsl_compute` cells use the reference's

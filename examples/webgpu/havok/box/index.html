@@ -53,8 +53,13 @@ fn main(
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>
 ) -> @location(0) vec4<f32> {
-    let lightDir = normalize(vec3<f32>(0.6, 0.9, 0.4));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
+    // Lighting as in the Babylon.js reference (StandardMaterial): a hemispheric light from above
+    // with a black ground colour plus a directional light; lightDir points toward the light. The
+    // sum is clamped to 1, so the ground's top face shows the grass picture as it is.
+    let lightDir = normalize(vec3<f32>(0.0, 1.0, 0.5));
+    let n = normalize(normal);
+    let hemi = 0.5 + 0.5 * n.y;
+    let diffuse = min(hemi + max(dot(n, lightDir), 0.0), 1.0);
     let base = textureSample(tex, samp, uv).rgb;
     return vec4<f32>(base * uniforms.tint.rgb * diffuse, uniforms.tint.a);
 }

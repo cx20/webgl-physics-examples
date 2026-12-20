@@ -174,9 +174,13 @@ class Box {
 
         let motionState = new Ammo.btDefaultMotionState(startTransform);
         let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        //rbInfo.set_m_restitution(1);
-        rbInfo.set_m_restitution(0.2); // 反発係数（0～1）
+        // Materials as in the reference: boxes friction 1 / restitution 0.
+        rbInfo.set_m_friction(1.0);
+        rbInfo.set_m_restitution(0.0);
         let body = new Ammo.btRigidBody(rbInfo);
+        // Never put a box to sleep (DISABLE_DEACTIVATION), as Babylon's AmmoJSPlugin does. A wall
+        // whose boxes fall asleep after landing would stand for good instead of collapsing.
+        body.setActivationState(4);
 
         Ammo.destroy(startTransform);
         Ammo.destroy(localInertia);
@@ -235,8 +239,9 @@ class Plane {
 
     initThreeObj() {
         let s = this.s;
-        let geometry = new THREE.BoxGeometry(s, 1 * SCALE, s);
-        let material = new THREE.MeshLambertMaterial({
+        let geometry = new THREE.BoxGeometry(s, 4 * SCALE, s);
+        // The reference ground shows the grass picture as it is, so it is not lit.
+        let material = new THREE.MeshBasicMaterial({
             color: this.color,
             map: texture_grass
         });
@@ -251,7 +256,7 @@ class Plane {
 
     initBulletObj(m) {
         let s = this.s;
-        let tmpVec = new Ammo.btVector3(s / 2, 1 / 2 * SCALE, s / 2);
+        let tmpVec = new Ammo.btVector3(s / 2, 4 / 2 * SCALE, s / 2);
         let shape = new Ammo.btBoxShape(tmpVec);
         Ammo.destroy(tmpVec);
         let startTransform = new Ammo.btTransform();
@@ -263,7 +268,9 @@ class Plane {
         let localInertia = new Ammo.btVector3(0, 0, 0);
         let motionState = new Ammo.btDefaultMotionState(startTransform);
         let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        rbInfo.set_m_restitution(0.2);
+        // Materials as in the reference: the ground friction 1 / restitution 1.
+        rbInfo.set_m_friction(1.0);
+        rbInfo.set_m_restitution(1.0);
         let body = new Ammo.btRigidBody(rbInfo);
 
         Ammo.destroy(startTransform);
@@ -300,12 +307,16 @@ function init() {
 
     scene = new THREE.Scene();
 
-    let directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.z = 3;
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    let directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
 
     world = initWorld();
-    let ground = new Plane(0, -100 * SCALE, 0, 400 * SCALE, 0, 0xdddddd);
+    let ground = new Plane(0, -100 * SCALE, 0, 400 * SCALE, 0, 0xffffff);
     scene.add(ground.threeObj);
     world.addRigidBody(ground.bulletObj);
 
@@ -355,7 +366,7 @@ function createBoxes() {
             let w = BOX_SIZE * SCALE;
             let h = BOX_SIZE * SCALE;
             let d = BOX_SIZE * SCALE;
-            let box = new Box(x1, y1, z1, w, h, d, 10, color);
+            let box = new Box(x1, y1, z1, w, h, d, 1, color);
             scene.add(box.threeObj);
             world.addRigidBody(box.bulletObj);
             objs.push(box);
@@ -367,8 +378,9 @@ function createBoxes() {
 window.addEventListener("load", function () {
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
-    texture_grass.wrapS   = texture_grass.wrapT = THREE.RepeatWrapping;
-    texture_grass.repeat.set( 5, 5 );  
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
 
     Ammo().then(function(Ammo) {
         init();

@@ -241,10 +241,22 @@ const load = async function() {
     for (const [key, rgb] of Object.entries(colorHash)) {
         const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
         mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([rgb[0], rgb[1], rgb[2], 1]));
+        // Not metallic: the PBR default (metallic 1) reflects no diffuse light, which left the boxes dark.
+        mat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
         matByKey[key] = mat;
     }
 
     populate(matByKey);
+
+    // Rhodonite's Rapier strategy sets friction and restitution but leaves Rapier's Average
+    // combine rule. Rapier has no Babylon.js plugin, so take the reference's effective values:
+    // friction combined with Min and restitution with Max, as Babylon's HavokPlugin does. A box then
+    // bounces off the ground (restitution 1) but not off another box, which makes the wall collapse.
+    const rapierWorld = Rn.RapierPhysicsStrategy._getWorld();
+    rapierWorld.forEachCollider((collider) => {
+        collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+        collider.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+    });
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
@@ -256,18 +268,19 @@ const load = async function() {
     cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-    // Lights
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // Rhodonite lights are physical (intensity PI matches Babylon's 1) and have no hemispheric light,
+    // so a second directional light of 0.5 from the camera's side stands in for it: the faces turned
+    // to the camera then get 0.5 + 0.45, as in the reference. A light shines along its local -z.
     const lightEntity1 = Rn.createLightEntity(engine);
     const lightComponent1 = lightEntity1.getLight();
     lightComponent1.type = Rn.LightType.Directional;
-    lightComponent1.intensity = 1.5;
-    lightEntity1.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 4, Math.PI / 6, 0]);
-
-    const lightEntity2 = Rn.createLightEntity(engine);
-    const lightComponent2 = lightEntity2.getLight();
-    lightComponent2.type = Rn.LightType.Directional;
-    lightComponent2.intensity = 0.8;
-    lightEntity2.localEulerAngles = Rn.Vector3.fromCopyArray([Math.PI / 4, -Math.PI / 6, 0]);
+    lightComponent1.intensity = Math.PI;
+    lightEntity1.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(2, 1), 0, 0]);
+    const fillLightEntity = Rn.createLightEntity(engine);
+    fillLightEntity.getLight().type = Rn.LightType.Directional;
+    fillLightEntity.getLight().intensity = Math.PI * 0.5;
 
     // renderPass
     const renderPass = new Rn.RenderPass(engine);
@@ -281,6 +294,14 @@ const load = async function() {
     expression.addRenderPasses([renderPass, createDebugRenderPass(cameraComponent)]);
 
     const draw = function(time) {
+        // A box that fell off the ground drops again over the centre, as in the reference.
+        rapierWorld.forEachRigidBody((body) => {
+            if (body.isDynamic() && body.translation().y < -10) {
+                body.setTranslation({ x: -2.5 + Math.random() * 5, y: 20 + Math.random() * 10, z: -2.5 + Math.random() * 5 }, true);
+                body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+                body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+            }
+        });
         syncColliderWireframes();
         engine.process([expression]);
         requestAnimationFrame(draw);

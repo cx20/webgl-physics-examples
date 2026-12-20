@@ -184,7 +184,7 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
-let TIME_STEP = 1 / 30;
+let TIME_STEP = 1 / 60;
 let SCREEN_WIDTH = 465;
 let SCREEN_HEIGHT = 465;
 let VIEW_ANGLE = 60;
@@ -230,13 +230,13 @@ function init() {
 
 // initialize Camera
 function initCamera() {
-    // Reference view in this cell's units: eye (0, 11.9, 28) looking at (0, 9.1, 0).
+    // Reference view: eye (0, 3, 30) looking at the origin.
     // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
     // offset given here is pre-divided by that.
     const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 9.1 + 2.8 * eyeScale, 28 * eyeScale),
-        center: new GLBoost.Vector3(0.0, 9.1, 0.0),
+        eye: new GLBoost.Vector3(0.0, 3 * eyeScale, 30 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
@@ -255,36 +255,48 @@ function initLights() {
     pointLight.translate = new GLBoost.Vector3(10, 10, 10);
     scene.addChild(pointLight);
 */
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(30, 30, 30));
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // GLBoost's shaders take no hemispheric or ambient light, so a second directional light of 0.5
+    // from the camera's side stands in for it: the faces turned to the camera then get 0.5 + 0.45,
+    // as in the reference. A GLBoost directional light points toward the light along (0, 1, 0)
+    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 gives (0, 0, 1).
+    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0));
     scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(-30, -30, -30));
+    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(0.5, 0.5, 0.5), new GLBoost.Vector3(90, 0, 0));
     scene.addChild( directionalLight2 );
 }
 
 // ground
+// The reference ground: a 40 x 0.4 x 40 grass slab at y = -10, friction 1 / restitution 1.
+// Cannon multiplies the two bodies' material values when no contact material is defined, as
+// Babylon's CannonJSPlugin does.
 function initGround() {
-    let groundShape = new CANNON.Plane(new CANNON.Vec3(0, 1, 0));
-    let groundBody = new CANNON.Body({mass: 0});
+    let groundShape = new CANNON.Box(new CANNON.Vec3(40 / 2, 0.4 / 2, 40 / 2));
+    let groundBody = new CANNON.Body({mass: 0, material: new CANNON.Material({friction: 1.0, restitution: 1.0})});
     groundBody.addShape(groundShape);
-    groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+    groundBody.position.set(0, -10, 0);
     world.add(groundBody);
 
     // initialize Object3D
-    let plane = createPlane(100, 100);
-    plane.rotate.x = -Math.PI / 2;
-    plane.translate.y = 0;
-    scene.addChild(plane);
-    addColliderWireframe('box', [100, 0, 100], null, true, [groundBody.position.x, groundBody.position.y, groundBody.position.z]);   // the collider is an infinite plane
-}
-
-function createPlane(w, h) {
     let material = glBoostContext.createClassicMaterial();
     let texture = glBoostContext.createTexture("../../../../assets/textures/grass.jpg"); // grass.jpg
     material.setTexture(texture);
-    let planeGeometry = glBoostContext.createPlane(w, h, 10, 10, null);
-    let plane = glBoostContext.createMesh(planeGeometry, material);
+    let geometry = glBoostContext.createCube(new GLBoost.Vector3(40, 0.4, 40), new GLBoost.Vector4(1, 1, 1, 1));
+    tileTexcoords(geometry, 2);
+    let ground = glBoostContext.createMesh(geometry, material);
+    ground.translate = new GLBoost.Vector3(0, -10, 0);
+    scene.addChild(ground);
+    addColliderWireframe('box', [40, 0.4, 40], null, true, [0, -10, 0]);
+}
 
-    return plane;
+// The reference tiles the grass 2 x 2 on each face of the ground. createCube maps the whole picture
+// on each face; the texcoords stay in geometry._vertices until the first draw uploads them.
+function tileTexcoords(geometry, n) {
+    const uv = geometry._vertices.texcoord;
+    for (let i = 0; i < uv.length; i++) {
+        uv[i] *= n;
+    }
 }
 
 // create a shape
@@ -293,13 +305,9 @@ function createShape(x, y, z, w, h, d, mass, color) {
 
     // initialize rigid body
     shape = new CANNON.Box(new CANNON.Vec3(w, h, d));
-    body = new CANNON.Body({mass: mass});
+    body = new CANNON.Body({mass: mass, material: boxPhysicsMaterial});
     body.addShape(shape);
-    
-    body.position.x = x + Math.random()/10;
-    body.position.y = y + Math.random()/10;
-    body.position.z = z + Math.random()/10;
-    body.quaternion.set(Math.random()/50, Math.random()/50, Math.random()/50, 0.2);
+    body.position.set(x, y, z);
     world.add(body);
 
     // initialize Object3D
@@ -314,14 +322,17 @@ function createShape(x, y, z, w, h, d, mass, color) {
     addColliderWireframe('box', [w*2, h*2, d*2], mesh, false);
 }
 
-// sphere
+// As in the reference: 1.5-unit boxes (friction 1 / restitution 0) on a 1.8 grid from x = -13
+// and y = 3, with 0..0.1 jitter in x and z.
+const boxPhysicsMaterial = new CANNON.Material({friction: 1.0, restitution: 0.0});
+
 function createShapes() {
-    let box_size = 0.7;
+    let box_size = 1.5 / 2;
     for ( let y = 0; y < 16; y++ ) {
         for ( let x = 0; x < 16; x++ ) {
-            let x1 = -15 + x * box_size * 2.5;
-            let y1 = (15 - y) * box_size * 3.0;
-            let z1 = 0;
+            let x1 = -13 + x * box_size * 2 * 1.2 + Math.random() * 0.1;
+            let y1 = 3 + (15 - y) * box_size * 2 * 1.2;
+            let z1 = Math.random() * 0.1;
             let color = getRgbColor( dataSet[y * 16 + x] );
             createShape(x1, y1, z1, box_size, box_size, box_size, 1, color);
         }
@@ -342,6 +353,12 @@ function animate() {
         if (mesh.rigidBody) {
             let body = mesh.rigidBody;
             let p = body.position;
+            if (p.y < -10) {
+                // A box that fell off the ground drops again over the centre, as in the reference.
+                p.set(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+                body.velocity.set(0, 0, 0);
+                body.angularVelocity.set(0, 0, 0);
+            }
             mesh.translate = new GLBoost.Vector3(p.x, p.y, p.z);
             let q = body.quaternion;
             mesh.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);

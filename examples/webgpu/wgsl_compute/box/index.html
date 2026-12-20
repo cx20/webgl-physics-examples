@@ -152,9 +152,12 @@ struct BoxState {
 struct VSOut {
     @builtin(position) position : vec4<f32>,
     @location(0) color : vec3<f32>,
+    @location(1) uv : vec2<f32>,
+    @location(2) textured : f32,
 }
 
 const COUNT : u32 = 256u;
+const GROUND_UV_REPEAT : f32 = 2.0;
 
 @group(0) @binding(0) var<uniform> camera : Camera;
 @group(0) @binding(1) var<storage, read> states : array<BoxState>;
@@ -173,23 +176,38 @@ fn main(
     if (instance < COUNT) {
         let p = states[instance].position.xyz;
         worldPos = position + p;
+        // Lit like the reference's StandardMaterial: a hemispheric light from above (ground colour
+        // black) plus a directional light travelling down and away from the camera, the sum clamped
+        // to 1 before it multiplies the colour.
+        let n = normalize(worldNormal);
+        let hemi = 0.5 + 0.5 * n.y;
+        let diffuse = min(hemi + max(dot(n, normalize(vec3<f32>(0.0, 1.0, 0.5))), 0.0), 1.0);
+        out.color = colors[instance].rgb * diffuse;
+        out.textured = 0.0;
     } else {
         worldPos = position * vec3<f32>(32.0, 0.4, 32.0) + vec3<f32>(0.0, -2.2, 0.0);
+        // The ground is the grass picture, unlit, 2 x 2 tiles over the top face as in the reference.
+        out.color = vec3<f32>(1.0);
+        out.textured = 1.0;
     }
-
-    let light = normalize(vec3<f32>(0.5, 0.9, 0.35));
-    let shade = max(dot(normalize(worldNormal), light), 0.26);
-    out.color = colors[instance].rgb * shade;
+    out.uv = (position.xz + vec2<f32>(0.5)) * GROUND_UV_REPEAT;
     out.position = camera.viewProjection * vec4<f32>(worldPos, 1.0);
     return out;
 }
 </script>
 
 <script id="fs" type="x-shader/x-fragment">
+@group(0) @binding(3) var grassSampler : sampler;
+@group(0) @binding(4) var grassTexture : texture_2d<f32>;
+
 @fragment
-fn main(@location(0) color : vec3<f32>) -> @location(0) vec4<f32> {
-    let gamma = pow(color, vec3<f32>(0.82));
-    return vec4<f32>(gamma, 1.0);
+fn main(
+    @location(0) color : vec3<f32>,
+    @location(1) uv : vec2<f32>,
+    @location(2) textured : f32,
+) -> @location(0) vec4<f32> {
+    let grass = textureSample(grassTexture, grassSampler, uv).rgb;
+    return vec4<f32>(color * mix(vec3<f32>(1.0), grass, textured), 1.0);
 }
 </script>
 

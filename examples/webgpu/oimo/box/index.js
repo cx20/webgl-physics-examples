@@ -22,7 +22,7 @@ const DOT_ROWS = [
 ];
 const BOX_SIZE = 1.5;
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
-const GROUND_UV_REPEAT = 6;
+const GROUND_UV_REPEAT = 2; // 2 x 2 grass tiles, as in the reference
 
 let canvas;
 let device;
@@ -246,8 +246,10 @@ function initPhysics() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.6,
-        restitution: 0.2
+        // Materials as in the reference: the ground friction 1 / restitution 1, boxes friction 1 /
+        // restitution 0.
+        friction: 1.0,
+        restitution: 1.0
     });
 
     boxes = [];
@@ -266,8 +268,8 @@ function initPhysics() {
                 rot: [0, 0, 0],
                 move: true,
                 density: 1,
-                friction: 0.4,
-                restitution: 0.2
+                friction: 1.0,
+                restitution: 0.0
             });
 
             boxes.push({

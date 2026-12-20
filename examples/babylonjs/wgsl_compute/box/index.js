@@ -1,15 +1,15 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox, environment and ground, while the
-// boxes are simulated and drawn entirely on the GPU through custom WGSL compute + render
-// passes that share Babylon's WebGPU device. The boxes start arranged as a coloured picture
+// Babylon.js (WebGPUEngine) provides the camera, lights and grass ground (as in the Babylon.js +
+// Havok sample), while the boxes are simulated and drawn entirely on the GPU through custom WGSL
+// compute + render passes that share Babylon's WebGPU device. The boxes start arranged as a coloured picture
 // and topple into a pile; the physics is axis-aligned box stacking with a "stack stress"
 // model that makes tall, poorly-supported stacks sway and collapse.
 //
 // The boxes are rendered into a RenderTargetTexture and composited over the Babylon scene
 // with a Layer. Press W to toggle the box collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
+const TEXTURE_GRASS = '../../../../assets/textures/grass.jpg';
 
 // 16x16 colour picture; each cell becomes one falling box.
 const ROWS = [
@@ -59,11 +59,6 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
-});
-
 function createInitialStates() {
     const states = new Float32Array(COUNT * STATE_FLOATS);
     let i = 0;
@@ -108,20 +103,19 @@ const createScene = async function () {
     camera.minZ = 0.1;
     camera.maxZ = 200;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
+    // As in the Babylon.js + Havok sample: the default background, a hemispheric light and a
+    // directional light, and a grass slab (2 x 2 tiles) whose top is the solver's floor GROUND_Y.
+    new BABYLON.HemisphericLight('light1', new BABYLON.Vector3(0, 1, 0), scene);
+    new BABYLON.DirectionalLight('dir01', new BABYLON.Vector3(0, -1, 0.5), scene);
 
-    await waitForReady(cubeTexture);
-
-    const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 32, height: 32 }, scene);
-    ground.position.y = GROUND_Y;
-    const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
-    groundMat.metallic = 0;
-    groundMat.roughness = 0.9;
-    groundMat.albedoColor = new BABYLON.Color3(0.34, 0.52, 0.33);
+    const ground = BABYLON.MeshBuilder.CreateBox('ground', { width: 32, height: 0.4, depth: 32 }, scene);
+    ground.position.y = GROUND_Y - 0.2;
+    const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+    const grassTexture = new BABYLON.Texture(TEXTURE_GRASS, scene);
+    grassTexture.uScale = 2;
+    grassTexture.vScale = 2;
+    groundMat.diffuseTexture = grassTexture;
+    groundMat.specularColor = new BABYLON.Color3(0, 0, 0);
     ground.material = groundMat;
 
     // ============================================================
@@ -321,16 +315,20 @@ struct VSOut {
 fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @builtin(instance_index) instance : u32) -> VSOut {
     var out : VSOut;
     let worldPos = position + states[instance].position.xyz;
-    let light = normalize(vec3<f32>(0.5, 0.9, 0.35));
-    let shade = max(dot(normalize(normal), light), 0.26);
-    out.color = colors[instance].rgb * shade;
+    // Lit like the reference's StandardMaterial: the hemispheric light from above (ground colour
+    // black) plus the directional light (0, -1, 0.5), the sum clamped to 1. The scene is
+    // left-handed, so the direction toward the light is (0, 1, -0.5).
+    let n = normalize(normal);
+    let hemi = 0.5 + 0.5 * n.y;
+    let diffuse = min(hemi + max(dot(n, normalize(vec3<f32>(0.0, 1.0, -0.5))), 0.0), 1.0);
+    out.color = colors[instance].rgb * diffuse;
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
     out.position = vec4<f32>(clip.x, -clip.y, clip.z, clip.w);
     return out;
 }
 @fragment
 fn fs(@location(0) color : vec3<f32>) -> @location(0) vec4<f32> {
-    return vec4<f32>(pow(color, vec3<f32>(0.82)), 1.0);
+    return vec4<f32>(color, 1.0);
 }
 `;
 

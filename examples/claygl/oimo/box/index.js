@@ -183,32 +183,40 @@ let app = clay.application.create('#main', {
         geometryCube .generateTangents();
         geometryGround .generateTangents();
         
-        let shader = clay.shader.library.get('clay.standard', 'diffuseMap');
+        // The reference ground shows the grass picture as it is, so it is not lit.
+        let shader = clay.shader.library.get('clay.basic', 'diffuseMap');
         let materialGround = new clay.Material({
             shader: shader
         })
-        let diffuse = new clay.Texture2D;
-        diffuse.load("white.png"); // white.png
+        let diffuse = new clay.Texture2D();
+        diffuse.load("../../../../assets/textures/grass.jpg"); // grass.jpg
                 
+        // The reference scene: a 40 x 0.4 x 40 grass slab at y = -10 (2 x 2 tiles), 1.5-unit boxes
+        // on a 1.8 grid from x = -13 and y = 3, with 0..0.1 jitter in x and z. Oimo sizes are full
+        // extents; clay.geometry.Cube spans -1..1, so its scale is the half extent.
+        // Materials as in the reference: ground friction 1 / restitution 1, boxes friction 1 /
+        // restitution 0.
         this._oimoGround = this._world.add({
            type: "box",
-            size: [40*2, 0.4*2, 40*2],
-            pos: [0, -8, 0],
+            size: [40, 0.4, 40],
+            pos: [0, -10, 0],
             rot: [0, 0, 0],
             move: false,
-            density: 1
+            density: 1,
+            friction: 1.0,
+            restitution: 1.0
         });
-        addColliderWireframe(app, 'box', [40*2, 0.4*2, 40*2], this._oimoGround, true);
+        addColliderWireframe(app, 'box', [40, 0.4, 40], this._oimoGround, true);
         
-        let box_size = 0.8;
+        let box_size = 0.75;
         let i = 0;
         for (let y = 0; y < 16; y++) {
             for (let x = 0; x < 16; x++) {
                 //i = (15 - x) + (15 - y) * 16;
                 i = x + (15 - y) * 16;
-                let x1 = -13 + x * (box_size+0.1)*2;
-                let y1 = 3 + y * (box_size+0.1)*2;
-                let z1 = 0;
+                let x1 = -13 + x * box_size * 2 * 1.2 + Math.random() * 0.1;
+                let y1 = 3 + y * box_size * 2 * 1.2;
+                let z1 = Math.random() * 0.1;
                 let rgbColor = getRgbColor(dataSet[i]);
                 let meshCube = app.createCube({color:rgbColor});
                 meshCube.scale.set(box_size, box_size, box_size);
@@ -220,7 +228,9 @@ let app = clay.application.create('#main', {
                     pos: [x1, y1, z1],
                     rot: [0, 0, 0],
                     move: true,
-                    density: 1
+                    density: 1,
+                    friction: 1.0,
+                    restitution: 0.0
                 });
                 addColliderWireframe(app, 'box', [box_size*2, box_size*2, box_size*2], oimoCube, false);
                 oimoCubes.push(oimoCube);
@@ -229,12 +239,17 @@ let app = clay.application.create('#main', {
         this._rad = 0;
          
         this._meshGround = app.createMesh(geometryGround, materialGround);
-        this._meshGround.scale.set(40, 0.4, 40);
-        this._meshGround.position.set(0, -8, 0);
+        this._meshGround.scale.set(20, 0.2, 20);
+        this._meshGround.position.set(0, -10, 0);
         materialGround.set('diffuseMap', diffuse);
+        materialGround.set('uvRepeat', [2, 2]);
         
-        app.createAmbientLight("#fff", 0.2);
-        this._mainLight = app.createDirectionalLight([-1, -1, -1]);
+        // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+        // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+        // With no hemispheric light here, an ambient light of 0.5 stands in for it: the faces turned to
+        // the camera then get 0.5 + 0.45, as in the reference.
+        app.createAmbientLight("#fff", 0.5);
+        this._mainLight = app.createDirectionalLight([0, -1, -0.5], "#fff", 1.0);
 
         this._control = new clay.plugin.OrbitControl({
             target: this._camera,
@@ -256,6 +271,11 @@ let app = clay.application.create('#main', {
             let oimoCube = oimoCubes[i];
             let meshCube = meshCubes[i];
             let pos = oimoCube.getPosition();
+            if (pos.y < -10) {
+                // A box that fell off the ground drops again over the centre, as in the reference.
+                oimoCube.resetPosition(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+                pos = oimoCube.getPosition();
+            }
             meshCube.position.set(pos.x, pos.y, pos.z);
             let rot = oimoCube.getQuaternion();
             meshCube.rotation.set(rot.x, rot.y, rot.z, rot.w);

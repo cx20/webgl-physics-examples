@@ -249,6 +249,9 @@ function init() {
           halfExtents: [0.5*DOT_SIZE, 0.5*DOT_SIZE, 0.5*DOT_SIZE]
         });
         app.root.addChild(body);
+        // Never put a box to sleep (DISABLE_DEACTIVATION), as Babylon's AmmoJSPlugin does. A wall
+        // whose boxes fall asleep after landing would stand for good instead of collapsing.
+        body.rigidbody.body.setActivationState(4);
         body.model.material = getRgbColor(dataSet[i]);
         body.setLocalScale(1*DOT_SIZE, 1*DOT_SIZE, 1*DOT_SIZE);
 

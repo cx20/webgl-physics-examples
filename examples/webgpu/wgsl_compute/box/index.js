@@ -29,6 +29,7 @@ const STATE_FLOATS = 8;
 const SUBSTEPS = 5;
 const BOX_HALF = 0.5;
 const GROUND_Y = -2.0;
+const TEXTURE_GRASS = '../../../../assets/textures/grass.jpg';
 
 let showWireframe = true;
 let device, context, format, depthTexture;
@@ -204,7 +205,7 @@ function frame(timeMs) {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: colorView,
-            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
+            clearValue: { r: 0x33 / 255, g: 0x33 / 255, b: 0x4b / 255, a: 1.0 }, // Babylon's default #33334b
             loadOp: 'clear',
             storeOp: 'store',
         }],
@@ -280,6 +281,15 @@ async function init() {
     new Float32Array(colorBuffer.getMappedRange()).set(createColors());
     colorBuffer.unmap();
 
+    const grassTexture = await loadTexture(TEXTURE_GRASS);
+    const grassSampler = device.createSampler({
+        magFilter: 'linear',
+        minFilter: 'linear',
+        mipmapFilter: 'linear',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat',
+    });
+
     cameraBuffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     simParamsBuffer = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
@@ -333,6 +343,8 @@ async function init() {
                 { binding: 0, resource: { buffer: cameraBuffer } },
                 { binding: 1, resource: { buffer: stateBuffers[i] } },
                 { binding: 2, resource: { buffer: colorBuffer } },
+                { binding: 3, resource: grassSampler },
+                { binding: 4, resource: grassTexture.createView() },
             ],
         }));
 
@@ -358,6 +370,18 @@ async function init() {
     window.addEventListener('resize', resize);
 
     requestAnimationFrame(frame);
+}
+
+async function loadTexture(url) {
+    const response = await fetch(url);
+    const bitmap = await createImageBitmap(await response.blob());
+    const texture = device.createTexture({
+        size: [bitmap.width, bitmap.height],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
+    return texture;
 }
 
 function mat4Perspective(out, fovy, aspect, near, far) {
