@@ -552,6 +552,15 @@ function drawPhysicsDebug(app, entities) {
 
 let showWireframe = true;
 
+// Registered at start-up rather than in init(), so a W press while Ammo is still loading is not lost.
+window.addEventListener('keydown', event => {
+    const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
+    if (!isWKey || event.repeat) return;
+    showWireframe = !showWireframe;
+    const hint = document.getElementById('hint');
+    if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
+});
+
 function init() {
     const canvas = document.getElementById('c');
     const app = new pc.Application(canvas, {
@@ -566,13 +575,6 @@ function init() {
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
     window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
-    window.addEventListener('keydown', event => {
-        const isWKey = event.code === 'KeyW' || event.key === 'w' || event.key === 'W';
-        if (!isWKey || event.repeat) return;
-        showWireframe = !showWireframe;
-        const hint = document.getElementById('hint');
-        if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
-    });
 
     app.scene.toneMapping   = pc.TONEMAP_ACES;
     app.scene.exposure      = 0.8;

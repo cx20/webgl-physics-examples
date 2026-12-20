@@ -433,11 +433,14 @@ function capsuleOutlineGeometry(radius, shaftLength, segments = 32) {
 
 function setWireframeVisible(visible) {
   showWireframe = visible;
-  scene.traverse((object) => {
-    if (object.isLineSegments) {
-      object.visible = visible;
-    }
-  });
+  // W can be pressed while Havok is still loading; main() applies the state once the scene exists.
+  if (scene) {
+    scene.traverse((object) => {
+      if (object.isLineSegments) {
+        object.visible = visible;
+      }
+    });
+  }
   const hint = document.getElementById('hint');
   if (hint) {
     hint.textContent = 'W: wireframe ' + (visible ? 'ON' : 'OFF');
