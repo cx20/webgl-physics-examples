@@ -867,7 +867,7 @@ default `0.8` rad (45.84°).
 | `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` | `40 × 0.4 × 40` grass at `y = -1.5`, four `5 × 5 × 0.5` transparent boards | `x,z ∈ ±2.5`, `y ∈ 5..15`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin |
 | `box` | 256 boxes of size 1.5 (mass 1, friction 1, restitution 0), coloured `dataSet[x + (15 - y) * 16]` | `40 × 0.4 × 40` grass slab at `y = -10` (2 × 2 tiles; friction 1, restitution 1) | `x = -13 + x·1.8 + rand·0.1`, `y = 3 + y·1.8`, `z = rand·0.1`; below `-10` → `x,z ∈ ±2.5`, `y ∈ 20..30`, velocity zeroed | `(0, 3, 30)` → origin, background `#33334b` |
 | `cone` | 200 cones, base radius 1, tip radius 0.1, height 4 | `40 × 4 × 40` dark slab at `y = -2`, four `10 × 10 × 1` semi‑transparent walls at `±5` (`y = 5`) | `x,z ∈ ±3.5`, `y ∈ 20..30`; below `-10` → the same region | `(18, 20, 30)` → origin, FOV 60°, background `#3d4047` |
-| `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1) | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
+| `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1, friction 0.2, restitution 0.2), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1, friction 0.2, restitution 0.2), unlit | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles; friction 1, restitution 1) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
 | `eraser` | 200 erasers `4.0 × 0.8 × 2.0` (half‑extents `2.0 × 0.4 × 1.0`), mass 1 | `20 × 0.1 × 20` grass slab at `y = -10` (4 × 4 tiles), no walls | `x,z ∈ ±6`, `y ∈ 14..28`, random orientation; below `-15` → the same region | `(0, 0, 40)` → origin, FOV 45°, background `(0.5, 0.5, 0.8)` |
 | `coins` | one coin per Duck triangle (≈ 4212) | `20 × 20` at `y = -10` | model positions `× 0.1` | `(20.17, -2.19, 11.64)` → `(0, -8, 0)` |
 | `gltf` | unscaled Duck, box collider `1.5 × 1.5 × 1.0` | `20 × 20` light grey, top at `y = 0` | `y = 10`, tilt quaternion `(0.0695, -0.0061, 0.0869, 0.9938)`, angular velocity `(0, 0, 4.5)` | `(0, 14, 15.59)` → `(0, 5, 0)`, background `#33334b` |
@@ -926,6 +926,56 @@ Notes:
     unlit `clay.basic` shader.
   - Filament: the ground material is `KHR_materials_unlit`.
   - Grimoire.js keeps its own lights, darker than the reference, and a single grass tile.
+- *Domino* materials: the reference's `PhysicsAggregate`s pass no friction or restitution for the
+  pieces, so they get Babylon's defaults, 0.2 and 0.2; the ground has 1 and 1. Combined by the
+  HavokPlugin (friction `MINIMUM`, restitution `MAXIMUM`), a piece meets the ground with friction
+  0.2 and restitution 1, and another piece with 0.2 and 0.2. The other cells set the same values
+  and the same combine rules as in *Stacked Boxes*; every piece weighs 1 (density = 1 / volume, or
+  `mass: 1`; PhysX also sets the inertia, which otherwise stays `(1, 1, 1)`). Step `1/60` per
+  frame: several cells stepped `1/30`, and `glboost/cannon` had the dominoes down within 3 s.
+- *Domino* placement: the reference places the dominoes at `y = -1`, 0.1 into the ground, and
+  Havok lifts them out gently. The other engines throw them (cannon) or stall (Oimo), so every
+  other cell stands them on the ground (`y = -1.8 + 0.9`). The `wgsl_compute` cells keep their
+  own scripted chain (`2 × 4 × 0.6` dominoes, spacing 3, no footballs, the first row starts
+  tipped) seen from the side, `(57, 23.6, 2.5) → (-3, 3.6, 2.5)`; their picture and toppling
+  direction match the reference on screen (`babylonjs/wgsl_compute` uses a right‑handed scene so
+  that it reads the shared state the same way).
+- *Domino* lighting. The reference's `StandardMaterial` computes
+  `clamp(diffuseBase · diffuseColor + emissive + ambient, 0, 1) · baseColor`: the **colour** is
+  multiplied by the light sum and clamped per channel afterwards, and a **texture** multiplies
+  after the clamp. With the hemispheric light (`(0, 1, 0)`, ground colour black) and the
+  directional light (`(0, -1, 0.5)`), a face turned up shows `min(c · 1.89, 1)` (cardboard
+  `#DCAA6B` reads `(255, 255, 201)`), a face turned to the camera `c · 0.95` and a side
+  `c · 0.5`; the grass shows as it is, and the footballs, emissive white, show the picture unlit.
+  (The *Stacked Boxes* note above clamps the light sum to 1 before it multiplies the colour; that
+  leaves the top faces at the plain colour, darker than the reference.) Equivalents:
+  - Raw WebGL / WebGPU and `wgsl_compute` shaders: `min(c · (0.5 + 0.5 · n.y + max(dot(n, l), 0)), 1)`
+    with `l = normalize(0, 1, 0.5)` (right‑handed); the side‑view `wgsl_compute` cells use
+    `l = normalize(0.5, 1, 0)`, so the light still travels away from the camera.
+  - ClayGL and Hilo3d (gamma space, so the result matches): ambient 0.5, a directional light of
+    0.5 straight down for the rest of the hemispheric term, and the main directional light.
+  - GLBoost: its ambient term is not multiplied by the colour, so five directional lights stand
+    in: 1 along the reference's light, 1 from above, 0.5 from the camera's side and 0.5 from
+    either side (`±x`).
+  - Rhodonite: the same five directional lights (`π` = Babylon's 1), `metallicRoughnessFactor
+    [0, 1]`.
+  - Filament: two bands of spherical harmonics give the hemispheric term exactly
+    (`irradianceSh(2, [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, …])`, Filament evaluates
+    `sh[0] + sh[1] · n.y + …`), a directional light of `π` lux, and the exposure at 1
+    (`setExposure(1, 1.2, 100)`).
+  - three.js, PlayCanvas, Rhodonite and Filament light in linear space, so a face turned up shows
+    `sRGB(linear(c) · 1.89)`: the cardboard comes out tan rather than pale and the brown
+    (`#800000`) stays dark red where the reference shows it bright red. In Filament, a colour
+    pushed past 1 also shifts in hue (the saturated blue turns a little violet), and the dominoes
+    set `KHR_materials_specular` `specularFactor 0`, or the white indirect light greys them. PlayCanvas with
+    `GAMMA_NONE` was darker still (the colours stay linearised), so the cells keep the linear
+    pipeline.
+  - Grimoire.js keeps its own lights: the OimoPhysics cell's two directional lights in all four
+    cells (the other three had one light from above, which left the faces turned to the camera
+    black).
+- *Domino* differences that remain: the chain runs at each engine's pace (the reference finishes
+  in about 8 s; the last dominoes bounce off the ground with restitution 1 in the Havok, Rapier
+  and PhysX cells), and the footballs roll back at different speeds.
 - *Falling Eraser*: every cell uses the `4.0 × 0.8 × 2.0` eraser. Ten cells used to be
   `2.4 × 0.6 × 1.2`, which made the heap visibly lower from the same camera. With the larger
   body the heap overflows the `20 × 20` floor and the spilled erasers are recycled, so the

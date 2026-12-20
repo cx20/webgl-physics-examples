@@ -174,99 +174,115 @@ let app = clay.application.create('#main', {
         
         // Create a orthographic camera
         this._camera = app.createCamera(null, null, 'perspective');
-        this._camera.position.set(-0.33, 4.99, 32.8);
+        this._camera.position.set(0, 10, 30);
         this._camera.fov = 45.84;
         app.resize(window.innerWidth, window.innerHeight);
         // Create geometry
-        let geometryCube  = new clay.geometry.Cube();
         let geometryGround  = new clay.geometry.Cube();
-        geometryCube .generateTangents();
         geometryGround .generateTangents();
-        
-        let shader = clay.shader.library.get('clay.standard', 'diffuseMap');
+
+        // The reference ground shows the grass picture as it is, so it is not lit.
+        let shader = clay.shader.library.get('clay.basic', 'diffuseMap');
         let materialGround = new clay.Material({
             shader: shader
         })
-        let diffuse = new clay.Texture2D;
-        diffuse.load("white.png"); // white.png
-        
+        let diffuse = new clay.Texture2D();
+        diffuse.load("../../../../assets/textures/grass.jpg"); // grass.jpg
+        // The reference footballs are emissive white: the picture as it is, not lit.
+        let materialBall = new clay.Material({
+            shader: clay.shader.library.get('clay.basic', 'diffuseMap')
+        });
+        let diffuseFootball = new clay.Texture2D();
+        diffuseFootball.load("../../../../assets/textures/football.png"); // football.png
+        materialBall.set('diffuseMap', diffuseFootball);
+
+        // The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass
+        // slab at y = -2 (2 x 2 tiles), 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a
+        // football (diameter 1.5) above the first piece of each row. Oimo sizes are full extents;
+        // clay.geometry.Cube and Sphere span -1..1, so their scale is the half extent / radius.
+        // Materials as in the reference: ground friction 1 / restitution 1, the dominoes and the balls
+        // Babylon's defaults (0.2 / 0.2); every piece weighs 1.
         this._oimoGround = this._world.add({
            type: "box",
-            size: [20*2, 0.4*2, 20*2],
-            pos: [0, -8, 0],
+            size: [40, 0.4, 40],
+            pos: [0, -2, 0],
             rot: [0, 0, 0],
             move: false,
-            density: 1
+            density: 1,
+            friction: 1.0,
+            restitution: 1.0
         });
-        addColliderWireframe(app, 'box', [20*2, 0.4*2, 20*2], this._oimoGround, true);
-        
-        let box_size = 0.8;
-        let DOT_SIZE = 0.8;
-        let w = DOT_SIZE*0.2;
-        let h = DOT_SIZE*1.5;
-        let d = DOT_SIZE;
-        let y = -2;
+        addColliderWireframe(app, 'box', [40, 0.4, 40], this._oimoGround, true);
+
+        let w = 0.2;
+        let h = 1.8;
+        let d = 1.5;
+        let groundTop = -2 + 0.2;
         let i = 0;
-        for (let x = 0; x < 16; x++) {
-            for (let z = 0; z < 16; z++) {
-                i = x + z * 16;
-                let x1 = -13.75 * DOT_SIZE + x * (DOT_SIZE * 2);
-                let y1 = y*(DOT_SIZE*2);
-                let z1 = -15 * DOT_SIZE + z * (DOT_SIZE * 2) * 1.2;
+        for (let row = 0; row < 16; row++) {
+            for (let col = 0; col < 16; col++) {
+                i = col + (15 - row) * 16;
+                let x1 = -10 + col * 1.5;
+                let y1 = groundTop + h / 2;
+                let z1 = 15 - row * 1.8;
                 let rgbColor = getRgbColor(dataSet[i]);
                 let meshCube = app.createCube({color:rgbColor});
-                //meshCube.scale.set(box_size, box_size, box_size);
-                meshCube.scale.set(w, h, d);
-                meshCube.position.set(x1*2, y1*2, z1*2);
+                meshCube.scale.set(w / 2, h / 2, d / 2);
+                meshCube.position.set(x1, y1, z1);
                 meshCubes.push(meshCube);
                 let oimoCube = this._world.add({
                     type: "box",
-                    //size: [box_size*2, box_size*2, box_size*2],
-                    size: [w*2, h*2, d*2],
+                    size: [w, h, d],
                     pos: [x1, y1, z1],
                     rot: [0, 0, 0],
                     move: true,
-                    density: 1
+                    density: 1 / (w * h * d),
+                    friction: 0.2,
+                    restitution: 0.2
                 });
-                addColliderWireframe(app, 'box', [w*2, h*2, d*2], oimoCube, false);
+                addColliderWireframe(app, 'box', [w, h, d], oimoCube, false);
                 oimoCubes.push(oimoCube);
             }
         }
-        for ( i = 0; i < 16; i++ ) 
-        {
-            w = DOT_SIZE;
-            h = DOT_SIZE;
-            d = DOT_SIZE;
-            x = 0;
-            y = 1;
-            z = i;
-            let x1 = -14.375 * DOT_SIZE + x * (DOT_SIZE * 2);
-            let y1 = y*(DOT_SIZE*2);
-            let z1 = -15 * DOT_SIZE + z * (DOT_SIZE * 2) * 1.2;
-            let meshCube = app.createCube({color:getRgbColor("赤")});
-            meshCube.scale.set(w, h, d);
-            meshCube.position.set(x1*2, y1*2, z1*2);
-            meshCubes.push(meshCube);
-            let oimoCube = this._world.add({
-                type: "box",
-                size: [w*2, h*2, d*2],
+        let r = 0.75;
+        for (let row = 0; row < 16; row++) {
+            let x1 = -10.5;
+            let y1 = 1.0 + Math.random() * 0.1;
+            let z1 = 15 - row * 1.8;
+            let meshBall = app.createSphere(materialBall);
+            meshBall.scale.set(r, r, r);
+            meshBall.position.set(x1, y1, z1);
+            meshCubes.push(meshBall);
+            let oimoBall = this._world.add({
+                type: "sphere",
+                size: [r, r, r],
                 pos: [x1, y1, z1],
                 rot: [0, 0, 0],
                 move: true,
-                density: 1
+                density: 1 / (4 / 3 * Math.PI * r * r * r),
+                friction: 0.2,
+                restitution: 0.2
             });
-            addColliderWireframe(app, 'box', [w*2, h*2, d*2], oimoCube, false);
-            oimoCubes.push(oimoCube);
+            addColliderWireframe(app, 'sphere', [r], oimoBall, false);
+            oimoCubes.push(oimoBall);
         }
         this._rad = 0;
-         
+
         this._meshGround = app.createMesh(geometryGround, materialGround);
-        this._meshGround.scale.set(20, 0.4, 20);
-        this._meshGround.position.set(0, -8, 0);
+        this._meshGround.scale.set(20, 0.2, 20);
+        this._meshGround.position.set(0, -2, 0);
         materialGround.set('diffuseMap', diffuse);
-        
-        app.createAmbientLight("#fff", 0.2);
-        this._mainLight = app.createDirectionalLight([-1, -1, -1]);
+        materialGround.set('uvRepeat', [2, 2]);
+
+        // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+        // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+        // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+        // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+        // With no hemispheric light here, an ambient light of 0.5 and a light of 0.5 from straight above
+        // stand in for it (0.5 + 0.5 n.y for the faces that do not point down).
+        app.createAmbientLight("#fff", 0.5);
+        app.createDirectionalLight([0, -1, 0], "#fff", 0.5);
+        this._mainLight = app.createDirectionalLight([0, -1, -0.5], "#fff", 1.0);
 
         this._control = new clay.plugin.OrbitControl({
             target: this._camera,
@@ -274,9 +290,9 @@ let app = clay.application.create('#main', {
             autoRotateSpeed: 10,
             autoRotate :false
         });
-        // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units.
-        // OrbitControl derives the camera from centre / distance / elevation, so the view is set through it.
-        this._control.setOption({ center: [-0.33, -5.68, 0.8], distance: Math.hypot(10.67, 32), alpha: Math.atan2(10, 30) * 180 / Math.PI, beta: 0 });
+        // Reference view: eye (0, 10, 30) looking at the origin. OrbitControl derives the camera
+        // from centre / distance / elevation, so the view is set through it.
+        this._control.setOption({ center: [0, 0, 0], distance: Math.hypot(10, 30), alpha: Math.atan2(10, 30) * 180 / Math.PI, beta: 0 });
     },
     loop: function () {
         this._control.update(app.deltaTime);

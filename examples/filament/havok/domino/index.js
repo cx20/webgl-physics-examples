@@ -7,8 +7,9 @@
 // mesh per picture colour (the colour is the material's baseColorFactor) referenced by 256 nodes,
 // a football-textured sphere for the 16 balls, and a grass-textured ground quad. gltfio's own PBR
 // materials are used, so the sample loads no precompiled .filamat (a .filamat only works with the
-// Filament version that compiled it). The papermill IBL and a directional sun light the scene.
-// Each node is matched to a Havok body and synced every frame.
+// Filament version that compiled it). Lights as in the Babylon.js reference: a hemispheric light
+// (as spherical harmonics) and one directional light. Each node is matched to a Havok body and
+// synced every frame.
 //
 // Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
 // (orange = dominoes + balls, green = ground), so they render in the same Filament pass — no
@@ -17,7 +18,6 @@
 // Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
 // (vec3 / quat / mat4).
 
-const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const FOOTBALL_URL = '../../../../assets/textures/football.png';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
@@ -54,17 +54,19 @@ const colorHash = {
 };
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const BOX_SIZE = 2;
-const DOMINO_W = BOX_SIZE * 0.15;
-const DOMINO_H = BOX_SIZE * 1.5;
-const DOMINO_D = BOX_SIZE * 1.0;
-const DOMINO_ROUGHNESS = 0.6;
-const BALL_RADIUS = BOX_SIZE / 2;
-const BALL_ROUGHNESS = 0.8;
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football (diameter 1.5)
+// at the left end of every row. Every piece has mass 1.
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const DOMINO_ROUGHNESS = 1.0;
+const BALL_RADIUS = 0.75;
 const SPHERE_SEGMENTS = 20;
 const SPHERE_RINGS = 14;
-const GROUND = { size: [100, 0.2, 100], pos: [0, 0, 0] };
-const GROUND_TILES = 20;
+const GROUND = { size: [40, 0.4, 40], pos: [0, -2, 0] };
+const GROUND_TILES = 2; // 2 x 2 grass tiles, as in the reference
+const GROUND_TOP = GROUND.pos[1] + GROUND.size[1] / 2;
 const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the surfaces
 
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = domino + ball colliders
@@ -282,6 +284,8 @@ function buildSceneGlb(dominoSpecs, ballSpecs, footballImage, grassImage) {
         baseColorFactor: [srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]), 1.0],
         metallicFactor: 0.0, roughnessFactor: DOMINO_ROUGHNESS,
       },
+      // No specular reflection of the (white) indirect light, which would grey the colours.
+      extensions: { KHR_materials_specular: { specularFactor: 0.0 } },
     });
     meshes.push({ primitives: [{ attributes: { POSITION: dominoAccs.POSITION, NORMAL: dominoAccs.NORMAL }, indices: dominoAccs.indices, material: materials.length - 1 }] });
     dominoMeshIndexByKey[key] = meshes.length - 1;
@@ -289,17 +293,21 @@ function buildSceneGlb(dominoSpecs, ballSpecs, footballImage, grassImage) {
 
   // ---- PBR ball mesh (football texture) ----
   const ballAccs = addTriMesh(buildSphereGeometry(BALL_RADIUS, SPHERE_SEGMENTS, SPHERE_RINGS));
+  // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
   materials.push({
     name: 'ball',
-    pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: BALL_ROUGHNESS },
+    extensions: { KHR_materials_unlit: {} },
+    pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 1.0 },
   });
   meshes.push({ primitives: [{ attributes: { POSITION: ballAccs.POSITION, NORMAL: ballAccs.NORMAL, TEXCOORD_0: ballAccs.TEXCOORD_0 }, indices: ballAccs.indices, material: materials.length - 1 }] });
   const ballMeshIndex = meshes.length - 1;
 
   // ---- Ground PBR (grass quad on the top face of the ground collider) ----
   const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
+  // Unlit: the reference ground shows the grass picture as it is.
   materials.push({
     name: 'ground',
+    extensions: { KHR_materials_unlit: {} },
     pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
   });
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
@@ -344,7 +352,7 @@ function buildSceneGlb(dominoSpecs, ballSpecs, footballImage, grassImage) {
 
   const gltf = {
     asset: { version: '2.0', generator: 'filament-havok-domino' },
-    extensionsUsed: ['KHR_materials_unlit'],
+    extensionsUsed: ['KHR_materials_unlit', 'KHR_materials_specular'],
     scene: 0,
     scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes, meshes, materials, accessors, bufferViews,
@@ -385,6 +393,10 @@ function buildSceneGlb(dominoSpecs, ballSpecs, footballImage, grassImage) {
 // ---- Scene setup ----
 function createStaticBox(size, pos) {
   const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+  // Babylon's default friction 0.2 / restitution 0.2 for a piece, combined like Babylon's
+  // HavokPlugin (friction MINIMUM, restitution MAXIMUM).
+  HK.HP_Shape_SetMaterial(s[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const b = HK.HP_Body_Create();
   HK.HP_Body_SetShape(b[1], s[1]);
   HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
@@ -461,7 +473,7 @@ async function fetchBytes(url) {
 }
 
 // ---- Filament app ----
-Filament.init([IBL_URL], () => {
+Filament.init([], () => {
   window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
   window.LightType = Filament.LightManager$Type;
@@ -478,24 +490,33 @@ async function main() {
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
-  const ibl = engine.createIblFromKtx1(IBL_URL);
-  ibl.setIntensity(50000);
+  // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+  // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+  // left-handed frame, (0, -1, -0.5) here). The hemispheric light lights a face by
+  // 0.5 + 0.5 * n.y, which two bands of spherical harmonics give exactly (Filament evaluates
+  // sh[0] + sh[1] * n.y + sh[2] * n.z + sh[3] * n.x). With the exposure at 1 (see the camera), a
+  // directional light of PI lux matches Babylon's intensity 1 (Lambert divides by PI).
+  const ibl = Filament.IndirectLight.Builder()
+    .irradianceSh(2, [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0, 0, 0, 0])
+    .intensity(1.0)
+    .build(engine);
   scene.setIndirectLight(ibl);
 
-  const sun = Filament.EntityManager.get().create();
-  Filament.LightManager.Builder(LightType.SUN)
-    .color([0.98, 0.92, 0.89])
-    .intensity(50000.0)
-    .direction([0.5, -1.0, -0.6])
-    .castShadows(true)
-    .build(engine, sun);
-  scene.addEntity(sun);
+  const light = Filament.EntityManager.get().create();
+  Filament.LightManager.Builder(LightType.DIRECTIONAL)
+    .color([1, 1, 1])
+    .intensity(Math.PI)
+    .direction([0, -1, -0.5])
+    .castShadows(false)
+    .build(engine, light);
+  scene.addEntity(light);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
-  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
+  // Exposure 1: EV100 = log2(aperture^2 / shutter * 100 / ISO) = log2(1 / 1.2) and the exposure is
+  // 1 / (1.2 * 2^EV100), so light values reach the screen unscaled.
+  camera.setExposure(1.0, 1.2, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);
@@ -513,24 +534,31 @@ async function main() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
   createStaticBox(GROUND.size, GROUND.pos);
 
-  // 16x16 dominoes (a bitmap picture).
+  // 16 rows of 16 dominoes (a bitmap picture, its top row furthest from the camera) standing on the
+  // ground, 1.5 apart along x and 1.8 apart along z.
   const dominoSpecs = [];
   for (let row = 0; row < 16; row++) {
     for (let col = 0; col < 16; col++) {
       const key = dataSet[row * 16 + col];
       dominoSpecs.push({
         colorKey: colorHash[key] ? key : '無',
-        position: [-8 * BOX_SIZE + col * BOX_SIZE, BOX_SIZE, -8 * BOX_SIZE + row * BOX_SIZE * 1.2],
+        position: [-10 + col * 1.5, GROUND_TOP + DOMINO_H / 2, -12 + row * 1.8],
       });
     }
   }
-  // 16 balls dropped along the near edge.
+  // A football at the left end of every row, dropped onto the ground to push the first domino.
   const ballSpecs = [];
-  for (let i = 0; i < 16; i++) {
-    ballSpecs.push({ position: [-8 * BOX_SIZE - 0.5, 8, -8 * BOX_SIZE + (15 - i) * BOX_SIZE * 1.2] });
+  for (let row = 0; row < 16; row++) {
+    ballSpecs.push({ position: [-10.5, 1.0 + Math.random() * 0.1, -12 + row * 1.8] });
   }
+  // Every piece has mass 1 (density = 1 / volume) and Babylon's default material.
+  const pieceMaterial = [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM];
   const dominoShape = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W, DOMINO_H, DOMINO_D])[1];
+  HK.HP_Shape_SetMaterial(dominoShape, pieceMaterial);
+  HK.HP_Shape_SetDensity(dominoShape, 1 / (DOMINO_W * DOMINO_H * DOMINO_D));
   const ballShape = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS)[1];
+  HK.HP_Shape_SetMaterial(ballShape, pieceMaterial);
+  HK.HP_Shape_SetDensity(ballShape, 1 / (4 / 3 * Math.PI * BALL_RADIUS ** 3));
 
   const footballImage = { bytes: await fetchBytes(FOOTBALL_URL), mimeType: 'image/png' };
   const grassImage = { bytes: await fetchBytes(GRASS_URL), mimeType: 'image/jpeg' };
@@ -547,8 +575,8 @@ async function main() {
       for (const ent of asset.getEntities()) {
         const inst = rm.getInstance(ent);
         if (inst) {
-          rm.setCastShadows(inst, true);
-          rm.setReceiveShadows(inst, true);
+          rm.setCastShadows(inst, false);
+          rm.setReceiveShadows(inst, false);
           rm.setCulling(inst, false);
           inst.delete();
         }
@@ -575,10 +603,11 @@ async function main() {
   }
   console.log('[Filament+Havok] bodies ready:', bodies.length, 'static wires:', staticWireframeEntities.length);
 
-  const camTarget = [-2.7, 2.4, 0];
+  // Reference view: eye (0, 10, 30) looking at the origin.
+  const camTarget = [0, 0, 0];
   let camTheta  = 0;   // azimuth (rad)
   let camPhi    = Math.atan2(10, 30);   // elevation (rad)
-  let camRadius = Math.hypot(13.3, 40);
+  let camRadius = Math.hypot(10, 30);
 
   let aspect = 1;
   function resize() {

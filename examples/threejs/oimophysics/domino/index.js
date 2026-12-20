@@ -67,8 +67,6 @@ let world;
 let body;
 let controls;
 
-let SCALE = 1;
-
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
 // ‥‥‥‥‥〓〓〓〓〓〓〓〓〓□□
@@ -121,15 +119,30 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, 1.5 apart along x and 1.8 apart
+// along z, and a football (diameter 1.5) at the left end of every row. The picture's top row is the
+// one furthest from the camera. Every piece has mass 1.
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_Y = -2;
+const GROUND_TOP = GROUND_Y + GROUND_SIZE[1] / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
+
 function initOimo() {
     world = new OIMO.World();
     world.gravity = new OIMO.Vec3(0, -9.81, 0);
-    
+
+    // Friction 1 / restitution 1, as the reference's ground.
     let groundShapec = new OIMO.ShapeConfig();
-    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(10*SCALE, 0.1*SCALE, 10*SCALE));
+    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(GROUND_SIZE[0] / 2, GROUND_SIZE[1] / 2, GROUND_SIZE[2] / 2));
+    groundShapec.friction = 1;
+    groundShapec.restitution = 1;
     let groundBodyc = new OIMO.RigidBodyConfig();
     groundBodyc.type = OIMO.RigidBodyType.STATIC;
-    groundBodyc.position = new OIMO.Vec3(0, 0, 0);
+    groundBodyc.position = new OIMO.Vec3(0, GROUND_Y, 0);
     let groundBody = new OIMO.RigidBody(groundBodyc);
     groundBody.addShape(new OIMO.Shape(groundShapec));
     world.addRigidBody(groundBody);
@@ -137,21 +150,22 @@ function initOimo() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
-    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-    camera.position.set(1.33*SCALE, 7.47*SCALE, 22.05*SCALE);
+    // Reference view: eye (0, 10, 30) looking at the origin.
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 10, 30);
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
     scene = new THREE.Scene();
 
-    let loader = new THREE.TextureLoader();
-    let texture = loader.load('../../../../assets/textures/grass.jpg');
-
-    let material = new THREE.MeshBasicMaterial({map: texture});
-    let geometryGround = new THREE.PlaneGeometry(20*SCALE, 20*SCALE);
-    meshGround = new THREE.Mesh(geometryGround, material);
-    meshGround.rotation.x = -Math.PI * 90 / 180;
-    meshGround.position.y = 0; // -20;
+    const grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+    let geometryGround = new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2]);
+    // Unlit: the reference ground shows the grass picture as it is.
+    meshGround = new THREE.Mesh(geometryGround, new THREE.MeshBasicMaterial({ map: grassTex }));
+    meshGround.position.y = GROUND_Y;
     scene.add(meshGround);
-    addColliderWireframe(scene, new THREE.BoxGeometry(20*SCALE, 0.2*SCALE, 20*SCALE), true);
+    addColliderWireframe(meshGround, geometryGround, true);
 
     renderer = new THREE.WebGLRenderer();
     renderer.setClearColor(0x33334b);
@@ -159,7 +173,7 @@ function initThree() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(1.33*SCALE, 1.14*SCALE, 3.05*SCALE);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();
@@ -168,43 +182,54 @@ function initThree() {
 
 // initialize lights
 function initLights() {
-    let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-    directionalLight.position.set(0.2, 0.5, 0.3);
-    scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x101020);
-    scene.add(ambientLight);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dirLight.position.set(0, 1, 0.5);
+    scene.add(dirLight);
 }
 
-function createDomino(x, y, z, w, h, d, mass, color) {
-    let geometry, material, mesh, shape;
-    // initialize rigid body
+// Every piece has mass 1 (density = 1 / volume) and Babylon's default friction 0.2 / restitution 0.2.
+function pieceShapeConfig(geometry, volume) {
     let shapec = new OIMO.ShapeConfig();
-    shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(w/2, h/2, d/2));
+    shapec.geometry = geometry;
+    shapec.density = 1 / volume;
+    shapec.friction = 0.2;
+    shapec.restitution = 0.2;
+    return shapec;
+}
+
+function createDomino(x, y, z, w, h, d, color) {
+    // initialize rigid body
+    let shapec = pieceShapeConfig(new OIMO.BoxGeometry(new OIMO.Vec3(w/2, h/2, d/2)), w * h * d);
     let bodyc = new OIMO.RigidBodyConfig();
     bodyc.type = OIMO.RigidBodyType.DYNAMIC;
-    bodyc.position.x = x; // + Math.random()/10;
-    bodyc.position.y = y; // + Math.random()/10;
-    bodyc.position.z = z; // + Math.random()/10;
+    bodyc.position.x = x;
+    bodyc.position.y = y;
+    bodyc.position.z = z;
     let body = new OIMO.RigidBody(bodyc);
     body.addShape(new OIMO.Shape(shapec));
     world.addRigidBody(body);
 
     // initialize Object3D
-    geometry = new THREE.BoxGeometry(w, h, d);
-    material = new THREE.MeshLambertMaterial({
+    let geometry = new THREE.BoxGeometry(w, h, d);
+    let material = new THREE.MeshLambertMaterial({
         color: Math.round(color)
     });
-    mesh = new THREE.Mesh(geometry, material);
+    let mesh = new THREE.Mesh(geometry, material);
     mesh.rigidBody = body;
     scene.add(mesh);
     addColliderWireframe(mesh, geometry, false);
 }
 
+const footballTex = new THREE.TextureLoader().load('../../../../assets/textures/football.png');
+footballTex.colorSpace = THREE.SRGBColorSpace;
+
 function createBall(x, y, z, radius) {
     // Football pusher, as in the reference.
-    let shapec = new OIMO.ShapeConfig();
-    shapec.geometry = new OIMO.SphereGeometry(radius);
+    let shapec = pieceShapeConfig(new OIMO.SphereGeometry(radius), 4 / 3 * Math.PI * radius * radius * radius);
     let bodyc = new OIMO.RigidBodyConfig();
     bodyc.type = OIMO.RigidBodyType.DYNAMIC;
     bodyc.position.x = x;
@@ -215,32 +240,23 @@ function createBall(x, y, z, radius) {
     world.addRigidBody(body);
 
     let geometry = new THREE.SphereGeometry(radius, 16, 16);
-    let material = new THREE.MeshLambertMaterial({
-        map: new THREE.TextureLoader().load('../../../../assets/textures/football.png')
-    });
-    let mesh = new THREE.Mesh(geometry, material);
+    // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
+    let mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: footballTex }));
     mesh.rigidBody = body;
     scene.add(mesh);
     addColliderWireframe(mesh, geometry, false);
 }
 
 function createDominos() {
-    let box_size = 1*SCALE;
-    for ( let y = 0; y < 16; y++ ) {
-        for ( let x = 0; x < 16; x++ ) {
-            let x1 = -5*SCALE + x * box_size * 0.95;
-            let y1 = box_size * 0.5;
-            let z1 = -5*SCALE + y * box_size * 1.2;
-            let color = getRgbColor( dataSet[y * 16 + x] );
-            createDomino(x1, y1, z1, box_size*0.2, box_size*1, box_size*1, 1, color);
+    for ( let row = 0; row < 16; row++ ) {
+        let z1 = -12 + row * 1.8;
+        for ( let col = 0; col < 16; col++ ) {
+            let x1 = -10 + col * 1.5;
+            let y1 = GROUND_TOP + DOMINO_H / 2;
+            let color = getRgbColor( dataSet[row * 16 + col] );
+            createDomino(x1, y1, z1, DOMINO_W, DOMINO_H, DOMINO_D, color);
         }
-    }
-
-    for ( let i = 0; i < 16; i++ ) {
-        let x1 = -5*SCALE - 0.35*SCALE; // a third of the spacing off the first row, like the reference
-        let y1 = box_size * 3;
-        let z1 = -5*SCALE + i * box_size * 1.2;
-        createBall(x1, y1, z1, box_size / 2);
+        createBall(-10.5, 1.0 + Math.random() * 0.1, z1, BALL_RADIUS);
     }
 }
 

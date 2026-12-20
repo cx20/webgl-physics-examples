@@ -8,6 +8,7 @@ const GRID = 16;
 const COUNT = GRID * GRID;
 const INSTANCE_COUNT = COUNT + 1;
 const STATE_FLOATS = 8;
+const TEXTURE_GRASS = '../../../../assets/textures/grass.jpg';
 const SUBSTEPS = 4;
 const BW = 1.0;
 const BH = 2.0;
@@ -45,13 +46,14 @@ const sprite = [
     0,3,0,0,4,4,4,4,0,0,0,0,0,0,0,0,
 ];
 
+// The reference's picture colours.
 const palette = [
     [0xdc / 255, 0xaa / 255, 0x6b / 255, 1],
     [1.0, 0xcc / 255, 0xcc / 255, 1],
-    [1.0, 0.04, 0.02, 1],
+    [1.0, 0.0, 0.0, 1],
     [0x80 / 255, 0.0, 0.0, 1],
-    [0.04, 0.14, 1.0, 1],
-    [1.0, 0.92, 0.04, 1],
+    [0.0, 0.0, 1.0, 1],
+    [1.0, 1.0, 0.0, 1],
 ];
 
 function resize() {
@@ -139,7 +141,7 @@ function createColors() {
     for (let i = 0; i < COUNT; i++) {
         colors.set(palette[sprite[i]], i * 4);
     }
-    colors.set([0.52, 0.58, 0.54, 1.0], COUNT * 4);
+    colors.set([1.0, 1.0, 1.0, 1.0], COUNT * 4); // the ground: the grass picture as it is
     return colors;
 }
 
@@ -175,7 +177,7 @@ function frame(timeMs) {
     const renderPass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1.0 },
+            clearValue: { r: 0x33 / 255, g: 0x33 / 255, b: 0x4b / 255, a: 1.0 }, // Babylon's default #33334b
             loadOp: 'clear',
             storeOp: 'store',
         }],
@@ -237,6 +239,15 @@ async function init() {
     cameraBuffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     simParamsBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
+    const grassTexture = await loadTexture(TEXTURE_GRASS);
+    const grassSampler = device.createSampler({
+        magFilter: 'linear',
+        minFilter: 'linear',
+        mipmapFilter: 'linear',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat',
+    });
+
     renderPipeline = device.createRenderPipeline({
         layout: 'auto',
         vertex: {
@@ -286,6 +297,8 @@ async function init() {
             { binding: 0, resource: { buffer: cameraBuffer } },
             { binding: 1, resource: { buffer: stateBuffer } },
             { binding: 2, resource: { buffer: colorBuffer } },
+            { binding: 3, resource: grassSampler },
+            { binding: 4, resource: grassTexture.createView() },
         ],
     });
 
@@ -309,6 +322,18 @@ async function init() {
     window.addEventListener('resize', resize);
 
     requestAnimationFrame(frame);
+}
+
+async function loadTexture(url) {
+    const response = await fetch(url);
+    const bitmap = await createImageBitmap(await response.blob());
+    const texture = device.createTexture({
+        size: [bitmap.width, bitmap.height],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
+    return texture;
 }
 
 function mat4Perspective(out, fovy, aspect, near, far) {

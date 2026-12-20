@@ -316,7 +316,7 @@ function createObject(textureView) {
     return { uniformBuffer, bindGroup };
 }
 
-function writeObject(object, position, rotation, scale, color, uvScale) {
+function writeObject(object, position, rotation, scale, color, uvScale, lit) {
     mat4.fromRotationTranslationScale(modelMatrix, rotation, position, scale);
 
     uniformData.set(viewProjectionMatrix, 0);   // offset 0:  16 floats (64 bytes)
@@ -324,6 +324,7 @@ function writeObject(object, position, rotation, scale, color, uvScale) {
     uniformData[32] = color[0];
     uniformData[33] = color[1];
     uniformData[34] = color[2];
+    uniformData[35] = lit ? 1 : 0;              // offset 35: lit
     uniformData[36] = uvScale;                  // offset 36: uvScale (vec2)
     uniformData[37] = uvScale;
     device.queue.writeBuffer(object.uniformBuffer, 0, uniformData);
@@ -452,6 +453,11 @@ function initPhysics() {
     // Havok box shapes take full extents.
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, GROUND_SIZE);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
+    // Materials as in the reference: friction 1 / restitution 1 for the ground and Babylon's default
+    // friction 0.2 / restitution 0.2 for a piece, combined like Babylon's HavokPlugin (friction
+    // MINIMUM, restitution MAXIMUM).
+    checkResult(HK.HP_Shape_SetMaterial(groundShapeResult[1], [1, 1, 1, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]), 'HP_Shape_SetMaterial (ground)');
+    const pieceMaterial = [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM];
     createBody(groundShapeResult[1], HK.MotionType.STATIC, GROUND_POS, IDENTITY_QUATERNION, false);
 
     // Every domino and every football weighs 1, as in the reference.
@@ -460,12 +466,14 @@ function initPhysics() {
     const dominoShapeId = dominoShapeResult[1];
     const dominoVolume = DOMINO_SIZE[0] * DOMINO_SIZE[1] * DOMINO_SIZE[2];
     checkResult(HK.HP_Shape_SetDensity(dominoShapeId, 1 / dominoVolume), 'HP_Shape_SetDensity (domino)');
+    checkResult(HK.HP_Shape_SetMaterial(dominoShapeId, pieceMaterial), 'HP_Shape_SetMaterial (domino)');
 
     const ballShapeResult = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS);
     checkResult(ballShapeResult[0], 'HP_Shape_CreateSphere (ball)');
     const ballShapeId = ballShapeResult[1];
     const ballVolume = 4 / 3 * Math.PI * BALL_RADIUS * BALL_RADIUS * BALL_RADIUS;
     checkResult(HK.HP_Shape_SetDensity(ballShapeId, 1 / ballVolume), 'HP_Shape_SetDensity (ball)');
+    checkResult(HK.HP_Shape_SetMaterial(ballShapeId, pieceMaterial), 'HP_Shape_SetMaterial (ball)');
 
     for (let row = 0; row < ROWS; row++) {
         for (let col = 0; col < COLS; col++) {
@@ -520,18 +528,18 @@ function render() {
 
     const ballScale = [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS];
 
-    writeObject(groundObject, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1], GROUND_UV_TILES);
+    writeObject(groundObject, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1], GROUND_UV_TILES, false);
     setLineSlot(0, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, 0, 1, 0, 1);
 
     for (let i = 0; i < DOMINO_COUNT; i++) {
         const t = getDominoTransform(i);
-        writeObject(dominoObjects[i], t.position, t.rotation, DOMINO_SIZE, dominoColors[i], 1);
+        writeObject(dominoObjects[i], t.position, t.rotation, DOMINO_SIZE, dominoColors[i], 1, true);
         setLineSlot(1 + i, t.position, t.rotation, DOMINO_SIZE, 1, 1, 0, 1);
     }
 
     for (let i = 0; i < BALL_COUNT; i++) {
         const t = getBallTransform(i);
-        writeObject(ballObjects[i], t.position, t.rotation, ballScale, [1, 1, 1], 1);
+        writeObject(ballObjects[i], t.position, t.rotation, ballScale, [1, 1, 1], 1, false);
         setLineSlot(NUM_LINE_BOXES + i, t.position, t.rotation, ballScale, 1, 1, 0, 1);
     }
     device.queue.writeBuffer(lineUniformBuffer, 0, lineUniformData);
@@ -540,7 +548,7 @@ function render() {
     const pass = encoder.beginRenderPass({
         colorAttachments: [{
             view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0.2, g: 0.2, b: 0.3, a: 1 },
+            clearValue: { r: 0x33 / 255, g: 0x33 / 255, b: 0x4b / 255, a: 1 }, // Babylon's default #33334b
             loadOp: 'clear',
             storeOp: 'store'
         }],

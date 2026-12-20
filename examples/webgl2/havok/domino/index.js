@@ -74,6 +74,8 @@ const GROUND_UV_TILES = 2;
 const CAMERA_EYE = [0, 10, 30];
 const CAMERA_TARGET = [0, 0, 0];
 const CAMERA_FOV = 0.8;
+// Toward the reference's directional light: its (0, -1, 0.5) reversed and mirrored in z, normalized.
+const LIGHT_DIR = [0, 1 / Math.sqrt(1.25), 0.5 / Math.sqrt(1.25)];
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const TEXTURE_DIR = '../../../../assets/textures/';
 
@@ -435,6 +437,11 @@ function initPhysics() {
     // Havok box shapes take full extents.
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, GROUND_SIZE);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
+    // Materials as in the reference: friction 1 / restitution 1 for the ground and Babylon's default
+    // friction 0.2 / restitution 0.2 for a piece, combined like Babylon's HavokPlugin (friction
+    // MINIMUM, restitution MAXIMUM).
+    checkResult(HK.HP_Shape_SetMaterial(groundShapeResult[1], [1, 1, 1, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]), 'HP_Shape_SetMaterial (ground)');
+    const pieceMaterial = [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM];
     createBody(groundShapeResult[1], HK.MotionType.STATIC, GROUND_POS, IDENTITY_QUATERNION, false);
 
     // Every domino and every football weighs 1, as in the reference.
@@ -443,12 +450,14 @@ function initPhysics() {
     const dominoShapeId = dominoShapeResult[1];
     const dominoVolume = DOMINO_SIZE[0] * DOMINO_SIZE[1] * DOMINO_SIZE[2];
     checkResult(HK.HP_Shape_SetDensity(dominoShapeId, 1 / dominoVolume), 'HP_Shape_SetDensity (domino)');
+    checkResult(HK.HP_Shape_SetMaterial(dominoShapeId, pieceMaterial), 'HP_Shape_SetMaterial (domino)');
 
     const ballShapeResult = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS);
     checkResult(ballShapeResult[0], 'HP_Shape_CreateSphere (ball)');
     const ballShapeId = ballShapeResult[1];
     const ballVolume = 4 / 3 * Math.PI * BALL_RADIUS * BALL_RADIUS * BALL_RADIUS;
     checkResult(HK.HP_Shape_SetDensity(ballShapeId, 1 / ballVolume), 'HP_Shape_SetDensity (ball)');
+    checkResult(HK.HP_Shape_SetMaterial(ballShapeId, pieceMaterial), 'HP_Shape_SetMaterial (ball)');
 
     for (let row = 0; row < ROWS; row++) {
         for (let col = 0; col < COLS; col++) {
@@ -482,7 +491,7 @@ function getBallTransform(i) {
     return getBodyTransform(ballBodyIds[i]);
 }
 
-function drawMesh(mesh, texture, uvScale, position, rotation, scale, color) {
+function drawMesh(mesh, texture, uvScale, position, rotation, scale, color, lit) {
     mat4.fromRotationTranslationScale(modelMatrix, rotation, position, scale);
     mat4.multiply(modelViewMatrix, viewMatrix, modelMatrix);
 
@@ -491,7 +500,18 @@ function drawMesh(mesh, texture, uvScale, position, rotation, scale, color) {
     gl.uniformMatrix4fv(uniforms.modelView, false, modelViewMatrix);
     gl.uniform2f(uniforms.uvScale, uvScale, uvScale);
     gl.uniform3fv(uniforms.color, color);
+    gl.uniform1f(uniforms.lit, lit ? 1 : 0);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+}
+
+// A world-space direction turned into view space (the rotation part of the view matrix).
+function toViewDirection(v) {
+    const m = viewMatrix;
+    return [
+        m[0] * v[0] + m[4] * v[1] + m[8] * v[2],
+        m[1] * v[0] + m[5] * v[1] + m[9] * v[2],
+        m[2] * v[0] + m[6] * v[1] + m[10] * v[2]
+    ];
 }
 
 function drawLineMesh(mesh, position, rotation, scale) {
@@ -506,25 +526,27 @@ function render() {
     mat4.perspective(projectionMatrix, CAMERA_FOV, canvas.width / canvas.height, 0.1, 300.0);
     mat4.lookAt(viewMatrix, CAMERA_EYE, CAMERA_TARGET, [0, 1, 0]);
 
-    gl.clearColor(0.2, 0.2, 0.3, 1.0);
+    gl.clearColor(0x33 / 255, 0x33 / 255, 0x4b / 255, 1.0); // Babylon's default #33334b
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniforms.projection, false, projectionMatrix);
+    gl.uniform3fv(uniforms.up, toViewDirection([0, 1, 0]));
+    gl.uniform3fv(uniforms.lightDir, toViewDirection(LIGHT_DIR));
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(uniforms.texture, 0);
 
-    drawMesh(boxMesh, grassTexture, GROUND_UV_TILES, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1]);
+    drawMesh(boxMesh, grassTexture, GROUND_UV_TILES, GROUND_POS, IDENTITY_QUATERNION, GROUND_SIZE, [1, 1, 1], false);
 
     for (let i = 0; i < DOMINO_COUNT; i++) {
         const t = getDominoTransform(i);
-        drawMesh(boxMesh, whiteTexture, 1, t.position, t.rotation, DOMINO_SIZE, dominoColors[i]);
+        drawMesh(boxMesh, whiteTexture, 1, t.position, t.rotation, DOMINO_SIZE, dominoColors[i], true);
     }
 
     const ballScale = [BALL_RADIUS, BALL_RADIUS, BALL_RADIUS];
     for (let i = 0; i < BALL_COUNT; i++) {
         const t = getBallTransform(i);
-        drawMesh(sphereMesh, footballTexture, 1, t.position, t.rotation, ballScale, [1, 1, 1]);
+        drawMesh(sphereMesh, footballTexture, 1, t.position, t.rotation, ballScale, [1, 1, 1], false);
     }
 
     if (showWireframe) {
@@ -582,6 +604,9 @@ async function init() {
         modelView: gl.getUniformLocation(program, 'mvMatrix'),
         uvScale: gl.getUniformLocation(program, 'uUvScale'),
         color: gl.getUniformLocation(program, 'uColor'),
+        up: gl.getUniformLocation(program, 'uUp'),
+        lightDir: gl.getUniformLocation(program, 'uLightDir'),
+        lit: gl.getUniformLocation(program, 'uLit'),
         texture: gl.getUniformLocation(program, 'uTexture')
     };
 

@@ -119,42 +119,57 @@ function getRgbColor( c )
     return colorHash[ c ];
 }
 
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, 1.5 apart along x and 1.8 apart
+// along z, and a football (diameter 1.5) at the left end of every row. The picture's top row is the
+// one furthest from the camera. Every piece has mass 1.
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_Y = -2;
+const GROUND_TOP = GROUND_Y + GROUND_SIZE[1] / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
+
 function initOimo() {
-    world = new OIMO.World({ 
-        timestep: 1/60, 
-        iterations: 8, 
+    world = new OIMO.World({
+        timestep: 1/60,
+        iterations: 8,
         broadphase: 2, // 1 brute force, 2 sweep and prune, 3 volume tree
-        worldscale: 1, // scale full world 
+        worldscale: 1, // scale full world
         random: true,  // randomize sample
         info: false,   // calculate statistic or not
-        gravity: [0,-9.81,0] 
+        gravity: [0,-9.81,0]
     });
+    // Friction 1 / restitution 1, as the reference's ground.
     let groundBody = world.add({
         type: "box",
-        size: [20, 0.2, 20],
-        pos: [0, 0, 0],
+        size: GROUND_SIZE,
+        pos: [0, GROUND_Y, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        friction: 1,
+        restitution: 1,
     });
 }
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
-    // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-    camera.position.set(1.33, 7.47, 22.05);
+    // Reference view: eye (0, 10, 30) looking at the origin.
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 10, 30);
+    camera.lookAt(new THREE.Vector3(0, 0, 0));
     scene = new THREE.Scene();
 
-    let loader = new THREE.TextureLoader();
-    let texture = loader.load('../../../../assets/textures/grass.jpg');
-
-    let material = new THREE.MeshBasicMaterial({map: texture});
-    let geometryGround = new THREE.BoxGeometry(20, 0.2, 20);
-    meshGround = new THREE.Mesh(geometryGround, material);
-    meshGround.position.y = 0;
+    const grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+    let geometryGround = new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2]);
+    // Unlit: the reference ground shows the grass picture as it is.
+    meshGround = new THREE.Mesh(geometryGround, new THREE.MeshBasicMaterial({ map: grassTex }));
+    meshGround.position.y = GROUND_Y;
     scene.add(meshGround);
     addColliderWireframe(meshGround, geometryGround, true);
 
@@ -164,7 +179,7 @@ function initThree() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(1.33, 1.14, 3.05);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();
@@ -173,24 +188,26 @@ function initThree() {
 
 // initialize lights
 function initLights() {
-    let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-    directionalLight.position.set(0.2, 0.5, 0.3);
-    scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x101020);
-    scene.add(ambientLight);
+    // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+    // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+    // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    dirLight.position.set(0, 1, 0.5);
+    scene.add(dirLight);
 }
 
-function createDomino(x, y, z, w, h, d, mass, color) {
+// Every piece has mass 1 (density = 1 / volume) and Babylon's default friction 0.2 / restitution 0.2.
+function createDomino(x, y, z, w, h, d, color) {
     let body = world.add({
         type: "box",
         size: [w, h, d],
         pos: [x, y, z],
         rot: [0, 0.0, 0],
         move: true,
-        density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        density: 1 / (w * h * d),
+        friction: 0.2,
+        restitution: 0.2,
     });
     // initialize Object3D
     let geometry = new THREE.BoxGeometry(w, h, d);
@@ -203,6 +220,9 @@ function createDomino(x, y, z, w, h, d, mass, color) {
     addColliderWireframe(mesh, geometry, false);
 }
 
+const footballTex = new THREE.TextureLoader().load('../../../../assets/textures/football.png');
+footballTex.colorSpace = THREE.SRGBColorSpace;
+
 function createBall(x, y, z, radius) {
     // Football pusher, as in the reference.
     let body = world.add({
@@ -211,37 +231,28 @@ function createBall(x, y, z, radius) {
         pos: [x, y, z],
         rot: [0, 0.0, 0],
         move: true,
-        density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        density: 1 / (4 / 3 * Math.PI * radius * radius * radius),
+        friction: 0.2,
+        restitution: 0.2,
     });
     let geometry = new THREE.SphereGeometry(radius, 16, 16);
-    let material = new THREE.MeshLambertMaterial({
-        map: new THREE.TextureLoader().load('../../../../assets/textures/football.png')
-    });
-    let mesh = new THREE.Mesh(geometry, material);
+    // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
+    let mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: footballTex }));
     mesh.rigidBody = body;
     scene.add(mesh);
     addColliderWireframe(mesh, geometry, false);
 }
 
 function createDominos() {
-    const BOX_SIZE = 1;
-    for ( let y = 0; y < 16; y++ ) {
-        for ( let x = 0; x < 16; x++ ) {
-            let x1 = -5 + x * BOX_SIZE * 0.95;
-            let y1 = BOX_SIZE * 0.5;
-            let z1 = -5 + y * BOX_SIZE * 1.2;
-            let color = getRgbColor( dataSet[y * 16 + x] );
-            createDomino(x1, y1, z1, BOX_SIZE*0.2, BOX_SIZE*1, BOX_SIZE*1, 1, color);
+    for ( let row = 0; row < 16; row++ ) {
+        let z1 = -12 + row * 1.8;
+        for ( let col = 0; col < 16; col++ ) {
+            let x1 = -10 + col * 1.5;
+            let y1 = GROUND_TOP + DOMINO_H / 2;
+            let color = getRgbColor( dataSet[row * 16 + col] );
+            createDomino(x1, y1, z1, DOMINO_W, DOMINO_H, DOMINO_D, color);
         }
-    }
-
-    for ( let i = 0; i < 16; i++ ) {
-        let x1 = -5 - 0.35; // a third of the spacing off the first row, like the reference
-        let y1 = BOX_SIZE * 3;
-        let z1 = -5 + i * BOX_SIZE * 1.2;
-        createBall(x1, y1, z1, BOX_SIZE / 2);
+        createBall(-10.5, 1.0 + Math.random() * 0.1, z1, BALL_RADIUS);
     }
 }
 

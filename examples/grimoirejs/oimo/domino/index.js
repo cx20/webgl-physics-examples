@@ -68,30 +68,26 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(-1.33, 8.07, 18.5);
+    aimCamera(0, 10, 30);
     const scene = gr("#main")("scene").single();
-    for ( let x = 0; x < 16; x++ ) {
-        for ( let z = 0; z < 16; z ++ ) {
-            i = x + (z) * 16;
-            y = 0.8;
-            const n = scene.addChildByName("rigid-cube", {
-                albedo: getRgbColor(dataSet[i]),
-                scale: [0.2 * 0.5, 1.2 * 0.5, 1.0 * 0.5],
-                position: [x-8, y, z-8]
+    // The reference scene (mirrored along z for this right-handed view): 16 rows of 16 dominoes
+    // (0.2 x 1.8 x 1.5) standing on the ground (top at y = -1.8), and a football (diameter 1.5) above
+    // the first piece of each row. The node scale is the half extent / radius.
+    for ( let row = 0; row < 16; row++ ) {
+        for ( let col = 0; col < 16; col++ ) {
+            scene.addChildByName("rigid-cube", {
+                albedo: getRgbColor(dataSet[col + (15 - row) * 16]),
+                scale: [0.1, 0.9, 0.75],
+                position: [-10 + col * 1.5, -1.8 + 0.9, 15 - row * 1.8]
             });
         }
     }
-    for ( i = 0; i < 16; i++ ) {
-        x = -0.4;
-        y = 1.6;
-        z = i;
-        const n = scene.addChildByName("rigid-cube", {
-            albedo: "#ff0000",
-            scale: [0.5, 0.5, 0.5],
-            position: [x-8, y, z-8]
+    for ( let row = 0; row < 16; row++ ) {
+        scene.addChildByName("rigid-ball", {
+            scale: 0.75,
+            position: [-10.5, 1.0 + Math.random() * 0.1, 15 - row * 1.8]
         });
     }
-
 });
 // Collider wireframe overlay; the W key toggles it.
 let debugNodes = [];
@@ -209,6 +205,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: the dominoes and the balls Babylon's defaults
+            // (friction 0.2 / restitution 0.2), the ground sets friction 1 / restitution 1 in index.html.
+            friction: {
+                converter: "Number",
+                default: 0.2
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.2
             }
         },
         $mount: function() {
@@ -218,13 +224,17 @@ gr.register(() => {
             const r = this.transform.rotation;
             const s = this.transform.scale;
             const oimoScene = this.node.getComponentInAncestor("OimoScene");
+            // Every piece weighs 1, as in the reference (the node scale is the half extent / radius).
+            const volume = this.shape === "sphere" ? 4 / 3 * Math.PI * s.X * s.X * s.X : 8 * s.X * s.Y * s.Z;
             this.body = oimoScene.world.add({
                 type: this.shape,
                 size: this.shape == "box" || this.shape == "domino" ? [s.X*2, s.Y*2, s.Z*2] : [s.X, s.Y, s.Z],
                 pos: [p.X, p.Y, p.Z],
                 rot: [r.X, r.Y, r.Z],
                 move: this.move,
-                density: 1
+                density: 1 / volume,
+                friction: this.friction,
+                restitution: this.restitution
             });
             addColliderWireframe(this.node, this.shape, !this.move);
         },
@@ -241,9 +251,11 @@ gr.register(() => {
         shape: "box",
         scale: 1.0
     }, "mesh");
+    // The reference footballs are emissive white: the picture as it is.
     gr.registerNode("rigid-ball", ["Rigid"], {
         geometry: "sphere",
         shape: "sphere",
-        scale: 1.0
+        scale: 1.0,
+        texture: "../../../../assets/textures/football.png"
    }, "mesh");
 });

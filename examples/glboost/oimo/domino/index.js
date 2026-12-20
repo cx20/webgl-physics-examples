@@ -1,5 +1,4 @@
-﻿let DOT_SIZE = 0.8;
-// ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
+﻿// ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
 // ‥‥‥‥‥〓〓〓〓〓〓〓〓〓□□
 // ‥‥‥‥‥■■■□□■□‥■■■
@@ -202,6 +201,15 @@ let bodys = [];
 
 init();
 
+// The reference tiles the grass 2 x 2 on each face of the ground. createCube maps the whole picture
+// on each face; the texcoords stay in geometry._vertices until the first draw uploads them.
+function tileTexcoords(geometry, n) {
+    const uv = geometry._vertices.texcoord;
+    for (let i = 0; i < uv.length; i++) {
+        uv[i] *= n;
+    }
+}
+
 function init() {
     canvas = document.getElementById("world");
     let width = window.innerWidth;
@@ -211,38 +219,54 @@ function init() {
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
-    // Reference view (eye 10 up / 30 back from a target just off the layout centre) in this cell's units.
+    // Reference view: eye (0, 10, 30) looking at the origin.
     // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
     // offset given here is pre-divided by that.
     const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(-1.07, 1.06 + 5.33 * eyeScale, -1.28 + 16.0 * eyeScale),
-        center: new GLBoost.Vector3(-1.07, 1.06, -1.28),
+        eye: new GLBoost.Vector3(0.0, 10 * eyeScale, 30 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
         aspect: width/height,
-        zNear: 0.001,
-        zFar: 120.0
+        zNear: 0.01,
+        zFar: 300.0
     });
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);
 
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(30, 30, 30));
-    scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(-30, -30, -30));
-    scene.addChild( directionalLight2 );
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+    // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+    // GLBoost's shaders take no hemispheric light, and its ambient term is not multiplied by the colour,
+    // so directional lights stand in for it: 1 from straight above, 0.5 from the camera's side and 0.5
+    // from either side (+x, -x). A GLBoost directional light points toward the light along (0, 1, 0)
+    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 about x gives
+    // (0, 0, 1), -90 / 90 about z give (1, 0, 0) / (-1, 0, 0).
+    const lights = [
+        [1.0, [Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0]], // the reference's directional light
+        [1.0, [0, 0, 0]],
+        [0.5, [90, 0, 0]],
+        [0.5, [0, 0, -90]],
+        [0.5, [0, 0, 90]]
+    ];
+    for (const [intensity, rotate] of lights) {
+        scene.addChild(glBoostContext.createDirectionalLight(new GLBoost.Vector3(intensity, intensity, intensity), new GLBoost.Vector3(rotate[0], rotate[1], rotate[2])));
+    }
 
     let texture = glBoostContext.createTexture('../../../../assets/textures/grass.jpg');
     let material = glBoostContext.createClassicMaterial();
     material.setTexture(texture);
     material.baseColor = new GLBoost.Vector4(1, 1, 1, 1);
 
-    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(20, 0.2, 20), new GLBoost.Vector4(1, 1, 1, 1));
+    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(40, 0.4, 40), new GLBoost.Vector4(1, 1, 1, 1));
+    tileTexcoords(geo1, 2);
     mground1 = glBoostContext.createMesh(geo1, material);
     mground1.dirty = true;
     scene.addChild(mground1);
-    addColliderWireframe('box', [20, 0.2, 20], mground1, true);
+    addColliderWireframe('box', [40, 0.4, 40], mground1, true);
 
     // oimo init
     world = new OIMO.World({ 
@@ -264,21 +288,23 @@ function init() {
     animate();
 }
 
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2 (2 x 2 tiles), 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football
+// (diameter 1.5) above the first piece of each row. Materials as in the reference: ground friction 1 /
+// restitution 1, the dominoes and the balls Babylon's defaults (0.2 / 0.2); every piece weighs 1.
 function populate() {
-    let max = 256;
-
     // reset old
     world.clear();
 
     groundBody = world.add({
         type: "box",
-        size: [20, 0.2, 20],
-        pos: [0, 0, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        friction: 1.0,
+        restitution: 1.0,
     });
 
     let p = groundBody.getPosition();
@@ -286,68 +312,61 @@ function populate() {
     mground1.translate = new GLBoost.Vector3(p.x, p.y, p.z);
     mground1.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
 
-    let w = DOT_SIZE*0.2;
-    let h = DOT_SIZE*1.5;
-    let d = DOT_SIZE;
+    let w = 0.2;
+    let h = 1.8;
+    let d = 1.5;
+    let groundTop = -2 + 0.2;
 
     let i;
-    let y;
-    for ( let x = 0; x < 16; x++ ) {
-        for ( let z = 0; z < 16; z ++ ) {
-            i = x + (z) * 16;
+    for ( let row = 0; row < 16; row++ ) {
+        for ( let col = 0; col < 16; col++ ) {
+            i = col + (15 - row) * 16;
             let c = getRgbColor(dataSet[i]);
-            y = 1;
-            bodys[i] = world.add({
+            bodys.push(world.add({
                 type: "box",
                 size: [w, h, d],
-                pos: [(-8+x)*DOT_SIZE, y*DOT_SIZE, (-8+z)*DOT_SIZE*1.2],
+                pos: [-10 + col * 1.5, groundTop + h / 2, 15 - row * 1.8],
                 rot: [0, 0, 0],
                 move: true,
-                density: 1,
-                friction: 0.5,
-                restitution: 0.1,
-            });
+                density: 1 / (w * h * d),
+                friction: 0.2,
+                restitution: 0.2,
+            }));
 
             let material = glBoostContext.createClassicMaterial();
             material.shaderClass = GLBoost.PhongShader;
             let color = new GLBoost.Vector4(c.r / 0xff, c.g / 0xff, c.b / 0xff, 1.0);
             let geoBox = glBoostContext.createCube(new GLBoost.Vector3(w, h, d), color);
 
-            meshs[i] = glBoostContext.createMesh(geoBox, material);
-            meshs[i].translate = new GLBoost.Vector3(w, h, d);
-            scene.addChild(meshs[i]);
-            addColliderWireframe('box', [w, h, d], meshs[i], false);
+            let mesh = glBoostContext.createMesh(geoBox, material);
+            meshs.push(mesh);
+            scene.addChild(mesh);
+            addColliderWireframe('box', [w, h, d], mesh, false);
         }
     }
 
-    let size = bodys.length;
-    for ( i = 0; i < 16; i++ ) 
-    {
-        w = DOT_SIZE;
-        h = DOT_SIZE;
-        d = DOT_SIZE;
-        x = 0;
-        y = 3;
-        z = i;
-        bodys[size+i] = world.add({
-            type: "box",
-            size: [w, h, d],
-            pos: [(-8.4+x)*DOT_SIZE, y*DOT_SIZE, (-8+z)*DOT_SIZE*1.2],
+    // The reference footballs are emissive white: the picture as it is, not lit.
+    let r = 0.75;
+    let texture = glBoostContext.createTexture("../../../../assets/textures/football.png");  // football.png
+    for ( let row = 0; row < 16; row++ ) {
+        bodys.push(world.add({
+            type: "sphere",
+            size: [r, r, r],
+            pos: [-10.5, 1.0 + Math.random() * 0.1, 15 - row * 1.8],
             rot: [0, 0, 0],
             move: true,
-            density: 1,
-            friction: 0.5,
-            restitution: 0.1,
-        });
+            density: 1 / (4 / 3 * Math.PI * r * r * r),
+            friction: 0.2,
+            restitution: 0.2,
+        }));
 
         let material = glBoostContext.createClassicMaterial();
-        material.shaderClass = GLBoost.PhongShader;
-        let color = new GLBoost.Vector4(1, 0, 0, 1);
-        let geoBox = glBoostContext.createCube(new GLBoost.Vector3(w, h, d), color);
-        meshs[size+i] = glBoostContext.createMesh(geoBox, material);
-        meshs[size+i].translate = new GLBoost.Vector3(w, h, d);
-        scene.addChild( meshs[size+i] );
-        addColliderWireframe('box', [w, h, d], meshs[size+i], false);
+        material.setTexture(texture);
+        let geoBall = glBoostContext.createSphere(r, 16, 16, new GLBoost.Vector4(1, 1, 1, 1));
+        let mesh = glBoostContext.createMesh(geoBall, material);
+        meshs.push(mesh);
+        scene.addChild(mesh);
+        addColliderWireframe('sphere', [r], mesh, false);
     }
 }
 

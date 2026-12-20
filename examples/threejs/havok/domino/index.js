@@ -71,9 +71,25 @@ function checkResult(result, label) {
   console.warn('[Havok] ' + label + ' returned:', result);
 }
 
+// The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+// y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, 1.5 apart along x and 1.8 apart
+// along z, and a football (diameter 1.5) at the left end of every row. The picture's top row is the
+// one furthest from the camera. Every piece has mass 1.
+const GROUND_SIZE = [40, 0.4, 40];
+const GROUND_Y = -2;
+const GROUND_TOP = GROUND_Y + GROUND_SIZE[1] / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
+
 function createStaticBox(shapeSize, position) {
   const sRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, shapeSize);
   checkResult(sRes[0], 'HP_Shape_CreateBox static');
+  // Materials as in the Babylon.js reference: friction 1 / restitution 1 for the ground and
+  // Babylon's default friction 0.2 / restitution 0.2 for a piece, combined like Babylon's
+  // HavokPlugin (friction MINIMUM, restitution MAXIMUM).
+  HK.HP_Shape_SetMaterial(sRes[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bRes = HK.HP_Body_Create();
   checkResult(bRes[0], 'HP_Body_Create static');
   const bodyId = bRes[1];
@@ -83,6 +99,17 @@ function createStaticBox(shapeSize, position) {
   HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, bodyId, false);
   return bodyId;
+}
+
+// A dynamic piece shape with mass 1 (density = 1 / volume) and Babylon's default material.
+function createPieceShape(shapeRes, volume, label) {
+  checkResult(shapeRes[0], 'HP_Shape_Create ' + label);
+  const shapeId = shapeRes[1];
+  HK.HP_Shape_SetMaterial(shapeId, [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+  HK.HP_Shape_SetDensity(shapeId, 1 / volume);
+  const mRes = HK.HP_Shape_BuildMassProperties(shapeId);
+  checkResult(mRes[0], 'HP_Shape_BuildMassProperties ' + label);
+  return { shapeId, massProps: mRes[1] };
 }
 
 function createDynamic(shapeId, massProps, position) {
@@ -101,23 +128,26 @@ function createDynamic(shapeId, massProps, position) {
 function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
+  // Reference view: eye (0, 10, 30) looking at the origin.
   camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 300);
-  // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-  camera.position.set(-2.7, 15.7, 40);
-  camera.lookAt(new THREE.Vector3(-2.7, 2.4, 0));
+  camera.position.set(0, 10, 30);
+  camera.lookAt(new THREE.Vector3(0, 0, 0));
 
   renderer = new THREE.WebGLRenderer();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setClearColor(0x33334b);
   container.appendChild(renderer.domElement);
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 1);
-  dirLight.position.set(0.4, 1, 0.3);
+  // Lights as in the reference: a hemispheric light from above (black ground colour) and a
+  // directional light travelling down and away from the camera ((0, -1, 0.5) in Babylon's
+  // left-handed frame). three.js lights are physical, so intensity PI matches Babylon's 1.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+  const dirLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+  dirLight.position.set(0, 1, 0.5);
   scene.add(dirLight);
-  scene.add(new THREE.AmbientLight(0x101020));
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(-2.7, 2.4, 0);
+  controls.target.set(0, 0, 0);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -133,61 +163,44 @@ function initPhysics() {
   checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
-  const loader = new THREE.TextureLoader();
-  const grassTex = loader.load('../../../../assets/textures/grass.jpg');
-  grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-  grassTex.repeat.set(5, 5);
-
   // Ground
-  createStaticBox([100, 0.2, 100], [0, 0, 0]);
+  createStaticBox(GROUND_SIZE, [0, GROUND_Y, 0]);
+  const grassTex = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+  grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
+  grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+  grassTex.repeat.set(2, 2); // 2 x 2 tiles on each face, as in the reference
+  // Unlit: the reference ground shows the grass picture as it is.
   const groundMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(100, 100),
-    new THREE.MeshLambertMaterial({ color: 0x777777, map: grassTex })
+    new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2]),
+    new THREE.MeshBasicMaterial({ map: grassTex })
   );
-  groundMesh.rotation.x = -Math.PI / 2;
+  groundMesh.position.y = GROUND_Y;
   scene.add(groundMesh);
   if (SHOW_DEBUG_COLLIDERS) {
     const dbg = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(100, 0.2, 100)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(GROUND_SIZE[0], GROUND_SIZE[1], GROUND_SIZE[2])),
       new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    dbg.position.y = GROUND_Y;
     scene.add(dbg);
   }
 
-  const box_size = 2;
-  const DOMINO_W = box_size * 0.15;
-  const DOMINO_H = box_size * 1.5;
-  const DOMINO_D = box_size * 1.0;
+  // Shared shapes
+  const domino = createPieceShape(
+    HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W, DOMINO_H, DOMINO_D]),
+    DOMINO_W * DOMINO_H * DOMINO_D, 'domino');
+  const ball = createPieceShape(
+    HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS),
+    4 / 3 * Math.PI * BALL_RADIUS ** 3, 'ball');
 
-  // Shared domino shape
-  const dsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W, DOMINO_H, DOMINO_D]);
-  checkResult(dsRes[0], 'HP_Shape_CreateBox domino');
-  const dominoShapeId = dsRes[1];
-  const dmRes = HK.HP_Shape_BuildMassProperties(dominoShapeId);
-  checkResult(dmRes[0], 'HP_Shape_BuildMassProperties domino');
-  const dominoMassProps = dmRes[1];
+  const footballTex = new THREE.TextureLoader().load('../../../../assets/textures/football.png');
+  footballTex.colorSpace = THREE.SRGBColorSpace;
 
-  // Shared ball shape
-  const ballRadius = box_size / 2;
-  const bsRes = HK.HP_Shape_CreateSphere([0, 0, 0], ballRadius);
-  checkResult(bsRes[0], 'HP_Shape_CreateSphere ball');
-  const ballShapeId = bsRes[1];
-  const bmRes = HK.HP_Shape_BuildMassProperties(ballShapeId);
-  checkResult(bmRes[0], 'HP_Shape_BuildMassProperties ball');
-  const ballMassProps = bmRes[1];
-
-  const footballTex = loader.load('../../../../assets/textures/football.png');
-
-  // Create 16x16 dominos
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const x1 = -8 * box_size + x * box_size;
-      const y1 = box_size;
-      const z1 = -8 * box_size + y * box_size * 1.2;
-      const color = colorHash[dataSet[y * 16 + x]];
-
-      const bodyId = createDynamic(dominoShapeId, dominoMassProps, [x1, y1, z1]);
-      bodyIds.push(bodyId);
+  for (let row = 0; row < 16; row++) {
+    const z1 = -12 + row * 1.8;
+    for (let col = 0; col < 16; col++) {
+      const color = colorHash[dataSet[row * 16 + col]];
+      bodyIds.push(createDynamic(domino.shapeId, domino.massProps, [-10 + col * 1.5, GROUND_TOP + DOMINO_H / 2, z1]));
 
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(DOMINO_W, DOMINO_H, DOMINO_D),
@@ -204,26 +217,16 @@ function initPhysics() {
         debugMeshes.push(dbg);
       }
     }
-  }
 
-  // Create 16 balls
-  for (let y = 0; y < 16; y++) {
-    const x1 = -8 * box_size - 0.5;
-    const y1 = 8;
-    const z1 = -8 * box_size + (15 - y) * box_size * 1.2;
-
-    const bodyId = createDynamic(ballShapeId, ballMassProps, [x1, y1, z1]);
-    bodyIds.push(bodyId);
-
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(ballRadius, 10, 10),
-      new THREE.MeshLambertMaterial({ color: 0xffffff, map: footballTex })
-    );
+    // A football at the left end of the row.
+    bodyIds.push(createDynamic(ball.shapeId, ball.massProps, [-10.5, 1.0 + Math.random() * 0.1, z1]));
+    // Unlit: the reference ball's material is emissive white, so it shows the picture as it is.
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 16, 16), new THREE.MeshBasicMaterial({ map: footballTex }));
     scene.add(mesh);
     meshes.push(mesh);
     if (SHOW_DEBUG_COLLIDERS) {
       const dbg = new THREE.LineSegments(
-        sphereOutlineGeometry(ballRadius),
+        sphereOutlineGeometry(BALL_RADIUS),
         new THREE.LineBasicMaterial({ color: 0xff8844 })
       );
       scene.add(dbg);

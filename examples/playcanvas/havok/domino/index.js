@@ -108,12 +108,12 @@ function drawDebug() {
     }
 }
 
-function getTexture(file, w, h) {
+function getTexture(file, w, h, address = pc.ADDRESS_CLAMP_TO_EDGE) {
     const tex = new pc.Texture(app.graphicsDevice, { width: w, height: h });
     const img = new Image();
     img.onload = () => {
         tex.minFilter = pc.FILTER_LINEAR; tex.magFilter = pc.FILTER_LINEAR;
-        tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE; tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+        tex.addressU = address; tex.addressV = address;
         tex.setSource(img);
     };
     img.crossOrigin = 'anonymous';
@@ -128,9 +128,13 @@ function createColorMaterial(r, g, b) {
     return mat;
 }
 
-function createTextureMaterial(tex) {
+// The grass ground and the footballs show their picture as it is: the reference ground is not lit
+// and its footballs are emissive white.
+function createTextureMaterial(tex, tiling = 1) {
     const mat = new pc.StandardMaterial();
     mat.diffuseMap = tex;
+    mat.diffuseMapTiling = new pc.Vec2(tiling, tiling);
+    mat.useLighting = false;
     mat.update();
     return mat;
 }
@@ -140,47 +144,58 @@ function initPhysics() {
     HK.HP_World_SetGravity(worldId, [0, -9.81, 0]);
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
-    const grassTex = getTexture('grass.jpg', 512, 512);
+    const grassTex = getTexture('grass.jpg', 512, 512, pc.ADDRESS_REPEAT);
     const ballTex  = getTexture('football.png', 1024, 512);
 
+    // The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+    // y = -2 (2 x 2 tiles), 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football
+    // (diameter 1.5) above the first piece of each row. Materials as in the reference: ground friction 1 /
+    // restitution 1, the dominoes and the balls Babylon's defaults (0.2 / 0.2); every piece weighs 1.
+    // Babylon's HavokPlugin combines friction with MINIMUM and restitution with MAXIMUM, so a piece
+    // meets the ground with friction 0.2 / restitution 1 and another piece with 0.2 / 0.2.
+    const groundMaterial = [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM];
+    const pieceMaterial = [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM];
+
     // Ground (static)
-    const BOX_SIZE = 2;
-    // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
-    const groundId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [100 * 2, 0.2 * 2, 100 * 2])[1];
+    // HP_Shape_CreateBox takes full side lengths.
+    const groundId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40])[1];
+    HK.HP_Shape_SetMaterial(groundId, groundMaterial);
     const groundBodyId = HK.HP_Body_Create()[1];
     HK.HP_Body_SetShape(groundBodyId, groundId);
     HK.HP_Body_SetMotionType(groundBodyId, HK.MotionType.STATIC);
-    HK.HP_Body_SetPosition(groundBodyId, [0, 0, 0]);
+    HK.HP_Body_SetPosition(groundBodyId, [0, -2, 0]);
     HK.HP_Body_SetOrientation(groundBodyId, IDENTITY_QUATERNION);
     HK.HP_World_AddBody(worldId, groundBodyId, false);
 
     const groundEntity = new pc.Entity();
-    groundEntity.addComponent('model', { type: 'box', material: createTextureMaterial(grassTex) });
-    groundEntity.setLocalScale(200, 0.4, 200);
-    groundEntity.setPosition(0, 0, 0);
+    groundEntity.addComponent('model', { type: 'box', material: createTextureMaterial(grassTex, 2) });
+    groundEntity.setLocalScale(40, 0.4, 40);
+    groundEntity.setPosition(0, -2, 0);
     app.root.addChild(groundEntity);
-    staticDebugShapes.push({ pos: [0, 0, 0], hw: [100, 0.2, 100] });
+    staticDebugShapes.push({ pos: [0, -2, 0], hw: [20, 0.2, 20] });
 
-    // Domino shape (shared)
-    // Half-extents; full size = 2x. Depth is kept under the z spacing (BOX_SIZE*1.2)
-    // so neighbouring dominoes don't overlap and explode at spawn.
-    const DOMINO_W = BOX_SIZE * 0.075, DOMINO_H = BOX_SIZE * 0.75, DOMINO_D = BOX_SIZE * 0.5;
+    // Domino shape (shared), half extents. Every piece weighs 1, as in the reference.
+    const DOMINO_W = 0.1, DOMINO_H = 0.9, DOMINO_D = 0.75;
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
     const dominoShapeId  = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W * 2, DOMINO_H * 2, DOMINO_D * 2])[1];
+    HK.HP_Shape_SetMaterial(dominoShapeId, pieceMaterial);
+    HK.HP_Shape_SetDensity(dominoShapeId, 1 / (DOMINO_W * DOMINO_H * DOMINO_D * 8));
     const dominoMassProps = HK.HP_Shape_BuildMassProperties(dominoShapeId)[1];
 
     // Ball shape (shared)
-    const ballRadius = BOX_SIZE / 2;
+    const ballRadius = 0.75;
     const ballShapeId  = HK.HP_Shape_CreateSphere([0, 0, 0], ballRadius)[1];
+    HK.HP_Shape_SetMaterial(ballShapeId, pieceMaterial);
+    HK.HP_Shape_SetDensity(ballShapeId, 1 / (4 / 3 * Math.PI * ballRadius * ballRadius * ballRadius));
     const ballMassProps = HK.HP_Shape_BuildMassProperties(ballShapeId)[1];
 
     // 16x16 dominos
-    for (let y = 0; y < 16; y++) {
-        for (let x = 0; x < 16; x++) {
-            const x1 = -8 * BOX_SIZE + x * BOX_SIZE;
-            const y1 = DOMINO_H;
-            const z1 = -8 * BOX_SIZE + y * BOX_SIZE * 1.2;
-            const [r, g, b] = colorHash[dataSet[y * 16 + x]];
+    for (let row = 0; row < 16; row++) {
+        for (let col = 0; col < 16; col++) {
+            const x1 = -10 + col * 1.5;
+            const y1 = -1.8 + DOMINO_H;
+            const z1 = 15 - row * 1.8;
+            const [r, g, b] = colorHash[dataSet[col + (15 - row) * 16]];
 
             const bodyId = HK.HP_Body_Create()[1];
             HK.HP_Body_SetShape(bodyId, dominoShapeId);
@@ -200,10 +215,10 @@ function initPhysics() {
 
     // 16 balls
     const ballMat = createTextureMaterial(ballTex);
-    for (let y = 0; y < 16; y++) {
-        const x1 = -8 * BOX_SIZE - 0.5;
-        const y1 = 8;
-        const z1 = -8 * BOX_SIZE + (15 - y) * BOX_SIZE * 1.2;
+    for (let row = 0; row < 16; row++) {
+        const x1 = -10.5;
+        const y1 = 1.0 + Math.random() * 0.1;
+        const z1 = 15 - row * 1.8;
 
         const bodyId = HK.HP_Body_Create()[1];
         HK.HP_Body_SetShape(bodyId, ballShapeId);
@@ -241,11 +256,19 @@ async function main() {
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
     window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
-    app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);
-
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame), and
+    // no shadows. Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face
+    // turned up shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the
+    // sides x 0.5. An ambient light of 0.5 and a light of 0.5 from straight above stand in for the
+    // hemispheric one. PlayCanvas takes the ambient colour as sRGB; 0.735 is 0.5 in linear light.
+    app.scene.ambientLight = new pc.Color(0.735, 0.735, 0.735);
+    const lightUp = new pc.Entity('lightUp');
+    lightUp.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 0.5, castShadows: false });
+    app.root.addChild(lightUp); // a directional light shines along the entity's -Y: straight down
     const light = new pc.Entity('light');
-    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: true, shadowResolution: 2048 });
-    light.setLocalEulerAngles(45, 45, 45);
+    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: false });
+    light.setLocalEulerAngles(Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0); // shines along (0, -1, -0.5)
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
@@ -254,7 +277,7 @@ async function main() {
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    cc.reset(new pc.Vec3(-2.7, 2.4, 0), new pc.Vec3(-2.7, 15.7, 40));
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 10, 30)); // reference view: eye (0, 10, 30) -> origin
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

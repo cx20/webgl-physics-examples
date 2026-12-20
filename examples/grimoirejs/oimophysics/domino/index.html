@@ -16,12 +16,13 @@
       <scene>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
                alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
-          <camera class="camera" near="0.1" far="400.0" aspect="1.0" fovy="45.84d" position="-0.67,8.85,21.15">
+          <camera class="camera" near="0.1" far="400.0" aspect="1.0" fovy="45.84d" position="0,10,30">
               <camera.components>
-                  <MouseCameraControl center="-0.67,1.52,-0.85"></MouseCameraControl>
+                  <MouseCameraControl center="0,0,0"></MouseCameraControl>
               </camera.components>
           </camera>
-          <rigid-cube geometry="cube" position="0,0,0" scale="12, 0.2, 12" texture="../../../../assets/textures/grass.jpg" move="false">
+          <!-- The reference ground: a 40 x 0.4 x 40 grass slab at y = -2 (the scale is the half extent). -->
+          <rigid-cube geometry="cube" position="0,-2,0" scale="20, 0.2, 20" texture="../../../../assets/textures/grass.jpg" move="false" friction="1" restitution="1">
           </rigid-cube>
           <light type="directional" rotation="-30d,30d,0d"  color="white" intensity="4.0"/>
           <light type="directional" rotation="0d,-150d,0d" color="white" intensity="4.0"/>

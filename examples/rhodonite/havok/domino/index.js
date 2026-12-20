@@ -35,11 +35,10 @@ const colorHash = {
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const BOX_SIZE = 2;
-const DOMINO_W = BOX_SIZE * 0.15;
-const DOMINO_H = BOX_SIZE * 1.5;
-const DOMINO_D = BOX_SIZE * 1.0;
-const BALL_RADIUS = BOX_SIZE / 2;
+const DOMINO_W = 0.2;
+const DOMINO_H = 1.8;
+const DOMINO_D = 1.5;
+const BALL_RADIUS = 0.75;
 
 let HK, worldId, engine;
 const entities = [];
@@ -147,6 +146,8 @@ function checkResult(result, label) {
 function createStaticBody(shapeSize, position) {
   const sRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, shapeSize);
   checkResult(sRes[0], 'HP_Shape_CreateBox static');
+  // The reference ground: friction 1 / restitution 1, combined like Babylon's HavokPlugin.
+  HK.HP_Shape_SetMaterial(sRes[1], [1.0, 1.0, 1.0, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bRes = HK.HP_Body_Create();
   checkResult(bRes[0], 'HP_Body_Create static');
   const bodyId = bRes[1];
@@ -186,20 +187,31 @@ const load = async function() {
     wrapT: Rn.TextureParameter.Repeat,
   });
 
+  // The reference scene (mirrored along z for this right-handed view): a 40 x 0.4 x 40 grass slab at
+  // y = -2, 16 rows of 16 dominoes (0.2 x 1.8 x 1.5) standing on it, and a football (diameter 1.5)
+  // above the first piece of each row. Materials as in the reference: ground friction 1 / restitution 1,
+  // the dominoes and the balls Babylon's defaults (0.2 / 0.2); every piece weighs 1.
+  // Babylon's HavokPlugin combines friction with MINIMUM and restitution with MAXIMUM, so a piece
+  // meets the ground with friction 0.2 / restitution 1 and another piece with 0.2 / 0.2.
+  const pieceMaterial = [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM];
+
   // Ground
-  createStaticBody([100, 0.2, 100], [0, 0, 0]);
-  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
+  createStaticBody([40, 0.4, 40], [0, -2, 0]);
+  // The reference ground shows the grass picture as it is, so it is not lit.
+  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
   groundMat.setTextureParameter('baseColorTexture', grassTex, sampler);
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
-  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, 0, 0]);
-  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([100, 0.2, 100]);
+  groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -2, 0]);
+  groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
   entities.push(groundEntity);
-  createDebugBox([100, 0.2, 100], [0, 0, 0], DEBUG_COLOR_STATIC);
+  createDebugBox([40, 0.4, 40], [0, -2, 0], DEBUG_COLOR_STATIC);
 
-  // Shared domino physics shape
+  // Shared domino physics shape (HP_Shape_CreateBox takes full side lengths)
   const dsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [DOMINO_W, DOMINO_H, DOMINO_D]);
   checkResult(dsRes[0], 'HP_Shape_CreateBox domino');
   const dominoShapeId = dsRes[1];
+  HK.HP_Shape_SetMaterial(dominoShapeId, pieceMaterial);
+  HK.HP_Shape_SetDensity(dominoShapeId, 1 / (DOMINO_W * DOMINO_H * DOMINO_D));
   const dmRes = HK.HP_Shape_BuildMassProperties(dominoShapeId);
   checkResult(dmRes[0], 'HP_Shape_BuildMassProperties domino');
   const dominoMassProps = dmRes[1];
@@ -208,6 +220,8 @@ const load = async function() {
   const bsRes = HK.HP_Shape_CreateSphere([0, 0, 0], BALL_RADIUS);
   checkResult(bsRes[0], 'HP_Shape_CreateSphere ball');
   const ballShapeId = bsRes[1];
+  HK.HP_Shape_SetMaterial(ballShapeId, pieceMaterial);
+  HK.HP_Shape_SetDensity(ballShapeId, 1 / (4 / 3 * Math.PI * BALL_RADIUS * BALL_RADIUS * BALL_RADIUS));
   const bmRes = HK.HP_Shape_BuildMassProperties(ballShapeId);
   checkResult(bmRes[0], 'HP_Shape_BuildMassProperties ball');
   const ballMassProps = bmRes[1];
@@ -219,13 +233,16 @@ const load = async function() {
   for (const [key, color] of Object.entries(colorHash)) {
     const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
     mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([color[0], color[1], color[2], 1]));
+    // Not metallic: the PBR default (metallic 1) reflects no diffuse light, which left the pieces dark.
+    mat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
     const helper = Rn.MeshHelper.createCube(engine, { material: mat });
     try { helper.getSceneGraph().isVisible = false; } catch (e) {} // hide the origin helper entity
     cubeMeshByKey[key] = helper.getMesh().mesh;
   }
 
-  // Pre-build shared sphere mesh for balls
-  const ballMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
+  // Pre-build shared sphere mesh for balls. The reference footballs are emissive white: the picture
+  // as it is, not lit.
+  const ballMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
   ballMat.setTextureParameter('baseColorTexture', footballTex, sampler);
   const ballHelper = Rn.MeshHelper.createSphere(engine, {
     radius: BALL_RADIUS,
@@ -243,10 +260,10 @@ const load = async function() {
   // 16x16 dominos
   for (let row = 0; row < 16; row++) {
     for (let col = 0; col < 16; col++) {
-      const colorKey = dataSet[row * 16 + col];
-      const x1 = -8 * BOX_SIZE + col * BOX_SIZE;
-      const y1 = BOX_SIZE;
-      const z1 = -8 * BOX_SIZE + row * BOX_SIZE * 1.2;
+      const colorKey = dataSet[col + (15 - row) * 16];
+      const x1 = -10 + col * 1.5;
+      const y1 = -1.8 + DOMINO_H / 2;
+      const z1 = 15 - row * 1.8;
 
       const bRes = HK.HP_Body_Create();
       checkResult(bRes[0], 'HP_Body_Create domino');
@@ -274,9 +291,9 @@ const load = async function() {
 
   // 16 balls
   for (let i = 0; i < 16; i++) {
-    const x1 = -8 * BOX_SIZE - 0.5;
-    const y1 = 8;
-    const z1 = -8 * BOX_SIZE + (15 - i) * BOX_SIZE * 1.2;
+    const x1 = -10.5;
+    const y1 = 1.0 + Math.random() * 0.1;
+    const z1 = 15 - i * 1.8;
 
     const bRes = HK.HP_Body_Create();
     checkResult(bRes[0], 'HP_Body_Create ball');
@@ -301,8 +318,8 @@ const load = async function() {
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  // Reference view (eye 10 up / 30 back from a target just off the layout centre), in this cell's units.
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([-2.7, 15.7, 40]);
+  // Reference view: eye (0, 10, 30) looking at the origin.
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 10, 30]);
   cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(10, 30), 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
@@ -310,12 +327,27 @@ const load = async function() {
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-  // Light
-  const lightEntity = Rn.createLightEntity(engine);
-  const lightComponent = lightEntity.getLight();
-  lightComponent.type = Rn.LightType.Directional;
-  lightComponent.intensity = 1.5;
-  lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 4, Math.PI / 6, 0]);
+  // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+  // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+  // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+  // shows the colour x 1.89, the faces turned to the camera x 0.95 and the sides x 0.5. Rhodonite
+  // lights are physical (intensity PI matches Babylon's 1), it has no hemispheric light and its
+  // ambient light has no effect, so directional lights stand in for the hemispheric one: PI from
+  // straight above, PI * 0.5 from the camera's side and PI * 0.5 from either side (+x, -x).
+  // A light shines along its local -z.
+  const lights = [
+    [Math.PI, [-Math.atan2(2, 1), 0, 0]], // the reference's directional light, along (0, -1, -0.5)
+    [Math.PI, [-Math.PI / 2, 0, 0]],
+    [Math.PI * 0.5, [0, 0, 0]],
+    [Math.PI * 0.5, [0, Math.PI / 2, 0]],
+    [Math.PI * 0.5, [0, -Math.PI / 2, 0]],
+  ];
+  for (const [intensity, euler] of lights) {
+    const lightEntity = Rn.createLightEntity(engine);
+    lightEntity.getLight().type = Rn.LightType.Directional;
+    lightEntity.getLight().intensity = intensity;
+    lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray(euler);
+  }
 
   // RenderPass
   const renderPass = new Rn.RenderPass(engine);
