@@ -23,7 +23,7 @@ const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 // Ground top surface sits at Y=0; body centre is half-height below.
 // Height 0.5 prevents fast-falling cube from tunnelling through a thin slab.
-const GROUND = { size: [4, 0.17, 4], pos: [0, -0.085, 0] };
+const GROUND = { size: [4, 0.1, 4], pos: [0, -0.05, 0] };
 const CUBE_SIZE = [1, 1, 1];
 const CUBE_ROUGHNESS = 0.7;
 
@@ -44,8 +44,11 @@ const CUBE_NORMALS = new Float32Array([
   1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0,        // Right
   -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0,    // Left
 ]);
+// glTF puts v = 0 at the top of the picture: the front face maps it upright; the top face (as on
+// the ground below) has the frog lying head to the left as seen from the camera, as in the
+// Babylon.js reference.
 const CUBE_UVS = new Float32Array([
-  0, 0, 1, 0, 1, 1, 0, 1,   // Front
+  0, 1, 1, 1, 1, 0, 0, 0,   // Front
   1, 0, 1, 1, 0, 1, 0, 0,   // Back
   0, 1, 0, 0, 1, 0, 1, 1,   // Top
   1, 1, 0, 1, 0, 0, 1, 0,   // Bottom
@@ -373,7 +376,9 @@ async function main() {
   // at feature level 1.
   const colorGrading = Filament.ColorGrading.Builder().toneMapping(ToneMapping.LINEAR).build(engine);
   view.setColorGrading(colorGrading);
-  renderer.setClearOptions({ clearColor: [1.0, 1.0, 1.0, 1.0], clear: true });
+  // White background. The colour grading compresses values near white (1.0 comes out as 249, 247,
+  // 248), so the clear colour is set above 1 to reach pure white.
+  renderer.setClearOptions({ clearColor: [1.5, 1.5, 1.5, 1.0], clear: true });
 
   HK = await HavokPhysics();
   initPhysics();

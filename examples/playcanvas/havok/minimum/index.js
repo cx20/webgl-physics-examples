@@ -75,9 +75,30 @@ function createBoxBody(x, y, z, hw, hh, hd, isDynamic) {
     return bodyId;
 }
 
-function createBoxEntity(x, y, z, w, h, d, material) {
+// The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
+// camera. PlayCanvas' box maps the picture upright on the top face (top edge away from the camera),
+// so the ground gets a box mesh of its own with the UVs of the top face (normal +y) turned a
+// quarter turn.
+function createFrogGroundMesh(device) {
+    const geometry = new pc.BoxGeometry();
+    const normals = geometry.normals;
+    const uvs = geometry.uvs;
+    for (let i = 0; i < normals.length / 3; i++) {
+        if (normals[i * 3 + 1] < 0.5) continue;
+        const u = uvs[i * 2];
+        uvs[i * 2] = 1 - uvs[i * 2 + 1];
+        uvs[i * 2 + 1] = u;
+    }
+    return pc.Mesh.fromGeometry(device, geometry);
+}
+
+function createBoxEntity(x, y, z, w, h, d, material, mesh) {
     const entity = new pc.Entity();
-    entity.addComponent('model', { type: 'box', material });
+    if (mesh) {
+        entity.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)] });
+    } else {
+        entity.addComponent('model', { type: 'box', material });
+    }
     entity.setLocalScale(w, h, d);
     entity.setPosition(x, y, z);
     app.root.addChild(entity);
@@ -93,10 +114,11 @@ function initPhysics() {
     frogMat.diffuseMap = getTexture('frog.jpg', 256, 256);
     frogMat.update();
 
-    // Floor (static)
-    createBoxBody(0, -0.5, 0, 5, 0.5, 5, false);
-    createBoxEntity(0, -0.5, 0, 10, 1, 10, frogMat);
-    staticDebugShapes.push({ pos: [0, -0.5, 0], hw: [5, 0.5, 5] });
+    // Floor (static): a 10 x 0.25 x 10 slab with its top at y = 0 (the reference's thin slab, at
+    // this sample's scale).
+    createBoxBody(0, -0.125, 0, 5, 0.125, 5, false);
+    createBoxEntity(0, -0.125, 0, 10, 0.25, 10, frogMat, createFrogGroundMesh(app.graphicsDevice));
+    staticDebugShapes.push({ pos: [0, -0.125, 0], hw: [5, 0.125, 5] });
 
     // Cube (dynamic)
     const bodyId = createBoxBody(0, 6, 0, 1.25, 1.25, 1.25, true);

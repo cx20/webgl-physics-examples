@@ -99,6 +99,8 @@ async function init() {
         -0.5, -0.5, -0.5
     ];
 
+    // Top face (vertices 8-11): the frog on the ground lies head to the left as seen from the camera,
+    // as in the Babylon.js reference.
     const textureCoords = [
         // Front face
         0.0, 0.0,
@@ -111,10 +113,10 @@ async function init() {
         0.0, 1.0,
         0.0, 0.0,
         // Top face
-        0.0, 1.0,
         0.0, 0.0,
-        1.0, 0.0,
+        0.0, 1.0,
         1.0, 1.0,
+        1.0, 0.0,
         // Bottom face
         1.0, 1.0,
         0.0, 1.0,
@@ -356,8 +358,10 @@ async function createTextureFromImage(src) {
             GPUTextureUsage.COPY_DST |
             GPUTextureUsage.RENDER_ATTACHMENT
     });
+    // Upload the image bottom row first, so v = 1 is the top of the picture and the frog stands
+    // upright on the cube's side faces.
     device.queue.copyExternalImageToTexture(
-        { source: imageBitmap },
+        { source: imageBitmap, flipY: true },
         { texture: texture },
         [imageBitmap.width, imageBitmap.height, 1]
     );

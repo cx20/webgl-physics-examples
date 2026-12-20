@@ -101,6 +101,18 @@ function initPhysics() {
   HK.HP_World_AddBody(worldId, cubeBodyId, false);
 }
 
+// Rn.MeshHelper.createCube maps the picture with v = 0 at its top row: the frog stands upside down
+// on the side faces, and on the top face its top edge points away from the camera. Set the UVs of
+// the two faces that are seen so that the frog stands upright on the cube (front face, vertices
+// 8-11) and lies head to the left on the ground (top face, vertices 0-3), as in the Babylon.js
+// reference. Call it before the first frame, while the vertex data has not been uploaded yet.
+function setFrogUVs(entity) {
+  const primitive = entity.tryToGetMesh().mesh.primitives[0];
+  const uv = primitive.getAttribute(Rn.VertexAttribute.Texcoord0.XY).getTypedArray();
+  uv.set([1, 0, 1, 1, 0, 1, 0, 0], 0);  // top face
+  uv.set([0, 1, 1, 1, 1, 0, 0, 0], 16); // front face
+}
+
 const load = async function() {
   HK = await HavokPhysics();
 
@@ -132,11 +144,13 @@ const load = async function() {
 
   // Ground
   entityGround = Rn.MeshHelper.createCube(engine, { material });
+  setFrogUVs(entityGround);
   entityGround.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, 0, 0]);
   entityGround.getTransform().localScale = Rn.Vector3.fromCopyArray([4, 0.1, 4]);
 
   // Cube
   entityCube = Rn.MeshHelper.createCube(engine, { material });
+  setFrogUVs(entityCube);
   entityCube.getTransform().localScale = Rn.Vector3.fromCopyArray([1, 1, 1]);
 
   initPhysics();

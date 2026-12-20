@@ -140,6 +140,17 @@ let expression;
 let meshGround;
 let meshCube;
 
+// glBoostContext.createCube maps the picture with v = 0 at its top row: the frog stands upside down
+// on the side faces, and on the top face its top edge points away from the camera. Set the UVs of
+// the two faces that are seen so that the frog stands upright on the cube (front face, vertices
+// 8-11) and lies head to the left on the ground (top face, vertices 0-3), as in the Babylon.js
+// reference. The texcoords stay in geometry._vertices until the first draw uploads them.
+function setFrogUVs(geometry) {
+    const uv = geometry._vertices.texcoord;
+    uv.set([1, 0, 1, 1, 0, 1, 0, 0], 0);  // top face
+    uv.set([0, 1, 1, 1, 1, 0, 0, 0], 16); // front face
+}
+
 let world;
 let groundBody;
 let body;
@@ -193,6 +204,7 @@ function initBoost() {
     material.baseColor = new GLBoost.Vector4(1, 1, 1, 1);
     
     let geometryGround = glBoostContext.createCube(new GLBoost.Vector3(4, 0.1, 4), new GLBoost.Vector4(1, 1, 1, 1));
+    setFrogUVs(geometryGround);
     meshGround = glBoostContext.createMesh(geometryGround, material);
     scene.addChild(meshGround);
     addColliderWireframe('box', [4, 0.1, 4], meshGround, true);
@@ -203,6 +215,7 @@ function initBoost() {
     meshGround.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
 
     let geometryCube = glBoostContext.createCube(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector4(1, 1, 1, 1));
+    setFrogUVs(geometryCube);
     meshCube = glBoostContext.createMesh(geometryCube, material);
     scene.addChild(meshCube);
     addColliderWireframe('box', [1, 1, 1], meshCube, false);

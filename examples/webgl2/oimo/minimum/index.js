@@ -148,6 +148,8 @@ function initBuffers() {
 
     coordBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, coordBuffer);
+    // Top face (vertices 8-11): the frog on the ground lies head to the left as seen from the camera,
+    // as in the Babylon.js reference.
     const textureCoords = [
         0.0, 0.0,
         1.0, 0.0,
@@ -157,10 +159,10 @@ function initBuffers() {
         1.0, 1.0,
         0.0, 1.0,
         0.0, 0.0,
-        0.0, 1.0,
         0.0, 0.0,
-        1.0, 0.0,
+        0.0, 1.0,
         1.0, 1.0,
+        1.0, 0.0,
         1.0, 1.0,
         0.0, 1.0,
         0.0, 0.0,
@@ -194,6 +196,9 @@ function initBuffers() {
     image.onload = function () {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
+        // Upload the image bottom row first, so v = 1 is the top of the picture and the frog stands
+        // upright on the cube's side faces.
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
         gl.generateMipmap(gl.TEXTURE_2D);
         gl.uniform1i(uniformLocations[2], 0);

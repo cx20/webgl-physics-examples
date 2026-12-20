@@ -8,8 +8,14 @@ const canvas = document.getElementById('c');
 const GROUND_Y   = -2.0;
 const CUBE_HALF  = 2.5;
 const CUBE_SIZE  = 5.0;
-const GROUND_POS = [0, GROUND_Y - 0.5, 0];
-const GROUND_SCL = [20, 1, 20];
+// A 0.1-thick slab with its top at GROUND_Y, as in the reference (the solver's floor is the plane y = GROUND_Y).
+const GROUND_POS = [0, GROUND_Y - 0.05, 0];
+const GROUND_SCL = [20, 0.1, 20];
+// The reference drops the cube from y = 10 without spin, tilted by 10 degrees about x and z. This
+// solver does not handle that landing on an edge well (the cube tumbles towards the camera and
+// comes to rest on its side), so the cube is dropped level: it then comes to rest where and as the
+// reference's does, facing the camera.
+const CUBE_TILT = [0, 0, 0, 1];
 
 const MASS      = 1.0;
 // Moment of inertia for uniform cube: I = (1/6)*m*L²  →  I_inv = 6/(m*L²)
@@ -41,8 +47,8 @@ const viewMatrix  = mat4.create();
 const vpMatrix    = mat4.create();
 const modelMatrix = mat4.create();
 
-let cubePos = [0, 12, 0];
-let cubeRot = [0, 0, 0, 1];
+let cubePos = [0, 10, 0];
+let cubeRot = CUBE_TILT.slice();
 
 let readbackBusy = false;
 let lastTime     = -1;
@@ -72,10 +78,12 @@ function createBoxGeometry() {
         -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
         -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5,
     ]);
+    // Top face (vertices 16-19): the frog on the ground lies head to the left as seen from the
+    // camera, as in the Babylon.js reference.
     const uvs = new Float32Array([
         0,0, 1,0, 1,1, 0,1,  0,0, 1,0, 1,1, 0,1,
         0,0, 1,0, 1,1, 0,1,  0,0, 1,0, 1,1, 0,1,
-        0,0, 1,0, 1,1, 0,1,  0,0, 1,0, 1,1, 0,1,
+        0,1, 0,0, 1,0, 1,1,  0,0, 1,0, 1,1, 0,1,
     ]);
     const indices = new Uint16Array([
          0, 1, 2,  0, 2, 3,   4, 5, 6,  4, 6, 7,
@@ -102,7 +110,8 @@ async function createTextureFromImage(src) {
         format: 'rgba8unorm',
         usage:  GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: tex }, [bitmap.width, bitmap.height]);
+    // flipY: v = 1 is the top of the picture, so the frog stands upright on the cube.
+    device.queue.copyExternalImageToTexture({ source: bitmap, flipY: true }, { texture: tex }, [bitmap.width, bitmap.height]);
     return tex;
 }
 
@@ -293,10 +302,10 @@ async function init() {
     });
 
     const initialPhysics = new Float32Array([
-        0, 12, 0, 0,    // position xyz, pad
+        0, 10, 0, 0,    // position xyz, pad
         0,  0, 0, 0,    // velocity xyz, pad
-        0,  0, 0, 1,    // rotation quaternion xyzw (identity)
-        0.3, 0.8, 0.2, 0, // angularVel xyz, pad
+        ...CUBE_TILT,   // rotation quaternion xyzw
+        0,  0, 0, 0,    // angularVel xyz, pad
     ]);
     physicsBuffer = device.createBuffer({
         size:             initialPhysics.byteLength,

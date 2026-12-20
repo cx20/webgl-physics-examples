@@ -21,8 +21,13 @@ let readbackBusy = false;
 let lastTime = -1;
 
 // CPU-side copy of physics state (updated from GPU readback each frame)
-const cubePos = [0, 12, 0];
-const cubeRot = [0, 0, 0, 1]; // quaternion xyzw
+// The reference drops the cube from y = 10 without spin, tilted by 10 degrees about x and z. This
+// solver does not handle that landing on an edge well (the cube tumbles towards the camera and
+// comes to rest on its side), so the cube is dropped level: it then comes to rest where and as the
+// reference's does, facing the camera.
+const CUBE_TILT = [0, 0, 0, 1];
+const cubePos = [0, 10, 0];
+const cubeRot = CUBE_TILT.slice(); // quaternion xyzw
 
 function initScene() {
     scene = new THREE.Scene();
@@ -31,10 +36,12 @@ function initScene() {
 
     const loader = new THREE.TextureLoader();
     const texture = loader.load('../../../../assets/textures/frog.jpg');
+    texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
     const material = new THREE.MeshBasicMaterial({ map: texture });
 
-    meshGround = new THREE.Mesh(new THREE.BoxGeometry(20, 1, 20), material);
-    meshGround.position.set(0, GROUND_Y - 0.5, 0);
+    // A 0.1-thick slab with its top at GROUND_Y, as in the reference (the solver's floor is the plane y = GROUND_Y).
+    meshGround = new THREE.Mesh(rotateTopFaceUV(new THREE.BoxGeometry(20, 0.1, 20)), material);
+    meshGround.position.set(0, GROUND_Y - 0.05, 0);
     scene.add(meshGround);
 
     meshCube = new THREE.Mesh(new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE), material);
@@ -42,10 +49,10 @@ function initScene() {
     scene.add(meshCube);
 
     debugGround = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 1, 20)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
         new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
-    debugGround.position.set(0, GROUND_Y - 0.5, 0);
+    debugGround.position.set(0, GROUND_Y - 0.05, 0);
     scene.add(debugGround);
 
     debugCube = new THREE.LineSegments(
@@ -68,10 +75,10 @@ function initPhysics() {
     });
 
     const initialState = new Float32Array([
-        0, 12, 0, 0,      // position xyz, pad
+        0, 10, 0, 0,      // position xyz, pad
         0,  0, 0, 0,      // velocity xyz, pad
-        0,  0, 0, 1,      // rotation quaternion xyzw (identity)
-        0.3, 0.8, 0.2, 0, // angularVel xyz, pad
+        ...CUBE_TILT,     // rotation quaternion xyzw
+        0,  0, 0, 0,      // angularVel xyz, pad
     ]);
 
     physicsBuffer = device.createBuffer({
@@ -147,6 +154,20 @@ function animate(timeMs) {
 
     controls.update();
     renderer.render(scene, camera);
+}
+
+// The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
+// camera. BoxGeometry maps the image upright on the top face (top edge away from the camera), so
+// turn the UVs of the top face (vertices 8-11) a quarter turn.
+function rotateTopFaceUV(geometry) {
+    const uv = geometry.attributes.uv;
+    for (let i = 8; i < 12; i++) {
+        const u = uv.getX(i);
+        const v = uv.getY(i);
+        uv.setXY(i, v, 1 - u);
+    }
+    uv.needsUpdate = true;
+    return geometry;
 }
 
 function setWireframeVisible(visible) {

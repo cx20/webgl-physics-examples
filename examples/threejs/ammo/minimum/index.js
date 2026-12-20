@@ -115,7 +115,7 @@ class Plane {
 
     initThreeObj() {
         let s = this.s;
-        let geometry = new THREE.BoxGeometry(s, 2 * SCALE, s);
+        let geometry = rotateTopFaceUV(new THREE.BoxGeometry(s, 2 * SCALE, s));
         let material = new THREE.MeshBasicMaterial({
             map: texture
         });
@@ -246,6 +246,20 @@ function createBox() {
     numObjects++;
 }
 
+// The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
+// camera. BoxGeometry maps the image upright on the top face (top edge away from the camera), so
+// turn the UVs of the top face (vertices 8-11) a quarter turn.
+function rotateTopFaceUV(geometry) {
+    const uv = geometry.attributes.uv;
+    for (let i = 8; i < 12; i++) {
+        const u = uv.getX(i);
+        const v = uv.getY(i);
+        uv.setXY(i, v, 1 - u);
+    }
+    uv.needsUpdate = true;
+    return geometry;
+}
+
 function setWireframeVisible(visible) {
     showWireframe = visible;
     if (debugGround) debugGround.visible = visible;
@@ -264,6 +278,7 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener("load", function() {
     loader = new THREE.TextureLoader();
     texture = loader.load('../../../../assets/textures/frog.jpg');
+    texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
 
     Ammo().then(function(Ammo) {
         init();

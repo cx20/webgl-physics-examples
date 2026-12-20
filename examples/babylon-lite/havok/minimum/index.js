@@ -4,7 +4,6 @@ import {
     createArcRotateCamera,
     createBox,
     createEngine,
-    createGround,
     createHavokWorld,
     createHemisphericLight,
     createPhysicsAggregate,
@@ -50,8 +49,10 @@ async function main() {
     material.diffuseTexture = await loadTexture2D(engine, '../../../../assets/textures/frog.jpg');
     material.emissiveColor = [1, 1, 1];
 
-    // Ground — flat plane 20×20 at y = -2
-    const ground = createGround(engine, { width: 200 * PHYSICS_SCALE, height: 200 * PHYSICS_SCALE });
+    // Ground — a 20 × 0.1 × 20 box at y = -2, as in the Babylon.js sample (a box, not a plane, so
+    // its top face carries the picture the same way). createBox takes one size: scale a unit box.
+    const ground = createBox(engine, 1);
+    ground.scaling.set(200 * PHYSICS_SCALE, 0.1, 200 * PHYSICS_SCALE);
     ground.material = material;
     ground.position.set(0, -20 * PHYSICS_SCALE, 0);
     addToScene(scene, ground);

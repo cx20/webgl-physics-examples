@@ -44,6 +44,23 @@ function drawPhysicsDebug(app, entities) {
 
 let showWireframe = true;
 
+// The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
+// camera. PlayCanvas' box maps the picture upright on the top face (top edge away from the camera),
+// so the ground gets a box mesh of its own with the UVs of the top face (normal +y) turned a
+// quarter turn.
+function createFrogGroundMesh(device) {
+    const geometry = new pc.BoxGeometry();
+    const normals = geometry.normals;
+    const uvs = geometry.uvs;
+    for (let i = 0; i < normals.length / 3; i++) {
+        if (normals[i * 3 + 1] < 0.5) continue;
+        const u = uvs[i * 2];
+        uvs[i * 2] = 1 - uvs[i * 2 + 1];
+        uvs[i * 2 + 1] = u;
+    }
+    return pc.Mesh.fromGeometry(device, geometry);
+}
+
 function init() {
     let canvas = document.getElementById("c");
 
@@ -129,13 +146,16 @@ function init() {
     box.addChild(boxModel);
     app.root.addChild(box);
 
+    // A 10 x 0.25 x 10 slab with its top at y = 0 (the reference's thin slab, at this sample's scale).
     let floor = new pc.Entity("floor");
-    floor.setLocalPosition(0, -0.5, 0);
-    floor.addComponent("collision", { type: "box", halfExtents: [5, 0.5, 5] });
+    floor.setLocalPosition(0, -0.125, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [5, 0.125, 5] });
     floor.addComponent("rigidbody", { type: "static", restitution: 0.5 });
     let floorModel = new pc.Entity("floorModel");
-    floorModel.setLocalScale(10, 1, 10);
-    floorModel.addComponent("model", { type: "box", material: textureMaterial });
+    floorModel.setLocalScale(10, 0.25, 10);
+    floorModel.addComponent("render", {
+        meshInstances: [new pc.MeshInstance(createFrogGroundMesh(app.graphicsDevice), textureMaterial)]
+    });
     floor.addChild(floorModel);
     app.root.addChild(floor);
 

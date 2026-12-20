@@ -105,6 +105,9 @@ function initWorld() {
 function addGround() {
     let geometryGround = new Hilo3d.BoxGeometry();
     geometryGround.setAllRectUV([[0, 1], [1, 1], [1, 0], [0, 0]]);
+    // The top face turned a quarter: the frog on the ground lies head to the left as seen from the
+    // camera, as in the Babylon.js reference.
+    geometryGround.setTopUV([[0, 0], [0, 1], [1, 1], [1, 0]]);
 
     meshGround = new Hilo3d.Mesh({
         scaleX: 4,

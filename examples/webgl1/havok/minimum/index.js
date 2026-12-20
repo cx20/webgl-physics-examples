@@ -165,7 +165,7 @@ function drawPhysicsDebug() {
     gl.enableVertexAttribArray(lineAttribs.position);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, debugBoxMesh.ibo);
 
-    mat4.fromRotationTranslationScale(modelMatrix, IDENTITY_QUATERNION, [0, -2.5, 0], [20, 1, 20]);
+    mat4.fromRotationTranslationScale(modelMatrix, IDENTITY_QUATERNION, [0, -2, 0], [20, 0.1, 20]);
     gl.uniformMatrix4fv(lineUniforms.model, false, modelMatrix);
     gl.uniform4fv(lineUniforms.color, [0.0, 1.0, 0.0, 1.0]);
     if (showWireframe) gl.drawElements(gl.LINES, debugBoxMesh.count, gl.UNSIGNED_SHORT, 0);
@@ -213,12 +213,14 @@ function createBoxGeometry() {
         -0.5, -0.5, 0.5
     ]);
 
+    // Top face (fifth row): turned a quarter, so the frog on the ground lies head to the left as seen
+    // from the camera, as in the Babylon.js reference.
     const uvs = new Float32Array([
         0, 0, 1, 0, 1, 1, 0, 1,
         0, 0, 1, 0, 1, 1, 0, 1,
         0, 0, 1, 0, 1, 1, 0, 1,
         0, 0, 1, 0, 1, 1, 0, 1,
-        0, 0, 1, 0, 1, 1, 0, 1,
+        0, 1, 0, 0, 1, 0, 1, 1,
         0, 0, 1, 0, 1, 1, 0, 1
     ]);
 
@@ -303,7 +305,7 @@ function initPhysics() {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
-    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 1, 20]);
+    const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
     const groundShapeId = groundShapeResult[1];
 
@@ -313,12 +315,12 @@ function initPhysics() {
 
     checkResult(HK.HP_Shape_SetDensity(cubeShapeId, 1), 'HP_Shape_SetDensity');
 
-    createBody(groundShapeId, HK.MotionType.STATIC, [0, -2.5, 0], IDENTITY_QUATERNION, false);
+    createBody(groundShapeId, HK.MotionType.STATIC, [0, -2, 0], IDENTITY_QUATERNION, false);
 
     cubeBodyId = createBody(
         cubeShapeId,
         HK.MotionType.DYNAMIC,
-        [0, 12, 0],
+        [0, 10, 0],
         [Math.sin(Math.PI / 18), 0, Math.sin(Math.PI / 18), Math.cos(Math.PI / 18)],
         true
     );
@@ -340,7 +342,7 @@ function updateCubeReset() {
     const position = positionResult[1];
 
     if (position[1] < -30) {
-        checkResult(HK.HP_Body_SetPosition(cubeBodyId, [0, 12, 0]), 'HP_Body_SetPosition reset');
+        checkResult(HK.HP_Body_SetPosition(cubeBodyId, [0, 10, 0]), 'HP_Body_SetPosition reset');
         checkResult(HK.HP_Body_SetOrientation(cubeBodyId, IDENTITY_QUATERNION), 'HP_Body_SetOrientation reset');
         checkResult(HK.HP_Body_SetLinearVelocity(cubeBodyId, [0, 0, 0]), 'HP_Body_SetLinearVelocity reset');
         checkResult(HK.HP_Body_SetAngularVelocity(cubeBodyId, [0, 0, 0]), 'HP_Body_SetAngularVelocity reset');
@@ -376,7 +378,7 @@ function render(timeMs) {
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(uniformTexture, 0);
 
-    drawBox([0, -2.5, 0], IDENTITY_QUATERNION, [20, 1, 20]);
+    drawBox([0, -2, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
 
     const cubePositionResult = HK.HP_Body_GetPosition(cubeBodyId);
     checkResult(cubePositionResult[0], 'HP_Body_GetPosition draw');

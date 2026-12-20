@@ -30,6 +30,21 @@ function syncColliderWireframes() {
 }
 
 // Build a box-edge wireframe (full size w x h x d, centred on the origin) as GL LINES.
+// The ground shows the frog as in the Babylon.js reference: head to the left, seen from the
+// camera. clay.geometry.Cube maps the picture upright on the top face (top edge away from the
+// camera), so turn the UVs of the top face (the vertices with normal +y) a quarter turn.
+function rotateTopFaceUV(geometry) {
+    const normal = geometry.attributes.normal.value;
+    const uv = geometry.attributes.texcoord0.value;
+    for (let i = 0; i < normal.length / 3; i++) {
+        if (normal[i * 3 + 1] < 0.5) continue;
+        const u = uv[i * 2];
+        uv[i * 2] = uv[i * 2 + 1];
+        uv[i * 2 + 1] = 1 - u;
+    }
+    geometry.dirty();
+}
+
 function addWireframeBox(app, w, h, d, position, color) {
     let x = w / 2, y = h / 2, z = d / 2;
     let c = [
@@ -126,6 +141,7 @@ let app = clay.application.create('#main', {
         // Create geometry
         let geometryCube  = new clay.geometry.Cube();
         let geometryGround  = new clay.geometry.Cube();
+        rotateTopFaceUV(geometryGround);
         geometryCube .generateTangents();
         geometryGround .generateTangents();
         

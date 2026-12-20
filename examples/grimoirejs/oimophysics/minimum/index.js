@@ -50,6 +50,40 @@ gr.lib.fundamental.Geometry.GeometryFactory.addType("collider-box-wire", {}, fun
     return geometry;
 });
 
+// The ground: a 2-unit box like Grimoire's "cube", but with the top face's picture turned a quarter,
+// so the frog on the ground lies head to the left as seen from the camera, as in the Babylon.js
+// reference (the built-in cube shows it with its top edge away from the camera). Declared in
+// index.html as <geometry name="frog-ground" type="frog-ground"/>.
+gr.lib.fundamental.Geometry.GeometryFactory.addType("frog-ground", {}, function(gl, attrs) {
+    const geometry = new gr.lib.fundamental.Geometry.Geometry(gl);
+    // Each face: its normal, and the directions of the picture's right (r) and up (u) edges.
+    const faces = [
+        { n: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] },   // front
+        { n: [0, 0, -1], r: [-1, 0, 0], u: [0, 1, 0] }, // back
+        { n: [1, 0, 0], r: [0, 0, -1], u: [0, 1, 0] },  // right
+        { n: [-1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] },  // left
+        { n: [0, 1, 0], r: [0, 0, -1], u: [-1, 0, 0] }, // top: right edge away from the camera, top edge to the left
+        { n: [0, -1, 0], r: [1, 0, 0], u: [0, 0, 1] }   // bottom
+    ];
+    const positions = [];
+    const normals = [];
+    const texcoords = [];
+    const indices = [];
+    faces.forEach(function(f, i) {
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(c) {
+            for (let k = 0; k < 3; k++) positions.push(f.n[k] + c[0] * f.r[k] + c[1] * f.u[k]);
+            normals.push(f.n[0], f.n[1], f.n[2]);
+            texcoords.push((c[0] + 1) / 2, (c[1] + 1) / 2);
+        });
+        indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    });
+    geometry.addAttributes(new Float32Array(positions), { POSITION: { size: 3 } });
+    geometry.addAttributes(new Float32Array(normals), { NORMAL: { size: 3 } });
+    geometry.addAttributes(new Float32Array(texcoords), { TEXCOORD: { size: 2 } });
+    geometry.addIndex("default", indices, WebGLRenderingContext.TRIANGLES);
+    return geometry;
+});
+
 // Sphere: three great circles of radius 1.
 gr.lib.fundamental.Geometry.GeometryFactory.addType("collider-sphere-wire", {}, function(gl, attrs) {
     const geometry = new gr.lib.fundamental.Geometry.Geometry(gl);
