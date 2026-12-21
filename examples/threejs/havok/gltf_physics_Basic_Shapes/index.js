@@ -110,6 +110,82 @@ function initPhysicsWorld() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 }
 
+// Havok has no tapered capsule or cone primitive. Like the reference (the Babylon.js glTF
+// rigid-body loader), a shape whose radiusTop differs from its radiusBottom becomes a convex hull:
+// two rings of 30 points for a cylinder, the points of the two end spheres (centred at +-height / 2)
+// for a capsule. The shape is along Y and centred on the origin.
+function taperedShapePoints(type, rTop, rBottom, height) {
+  const points = [];
+  const hh = height * 0.5;
+  if (type === 'cylinder') {
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const c = Math.cos(2 * Math.PI * i / (n - 1)), s = Math.sin(2 * Math.PI * i / (n - 1));
+      points.push(c * rTop, hh, s * rTop, c * rBottom, -hh, s * rBottom);
+    }
+  } else {
+    const segments = 16, steps = 8;
+    for (const [y, r] of [[hh, rTop], [-hh, rBottom]]) {
+      for (let j = 0; j <= steps; j++) {
+        const phi = Math.PI * j / steps, ring = r * Math.sin(phi);
+        const count = (j === 0 || j === steps) ? 1 : segments; // one point at each pole
+        for (let k = 0; k < count; k++) {
+          const t = 2 * Math.PI * k / segments;
+          points.push(ring * Math.cos(t), y + r * Math.cos(phi), ring * Math.sin(t));
+        }
+      }
+    }
+  }
+  return new Float32Array(points);
+}
+
+// Outline of that shape as line segments (two points each): the two circles where the side
+// leaves the ends, four side lines and, for a capsule, two arcs over each end sphere. On a
+// capsule those circles are the tangent circles of the side, not the spheres' equators.
+function taperedOutlinePoints(type, rTop, rBottom, height, segments = 32) {
+  const points = [];
+  const hh = height * 0.5;
+  const isCapsule = type === 'capsule';
+  const slope = isCapsule && height > 0 ? Math.max(-1, Math.min(1, (rTop - rBottom) / height)) : 0;
+  const a = Math.asin(slope);
+  const rings = [
+    [hh + rTop * slope, rTop * Math.cos(a)],
+    [-hh + rBottom * slope, rBottom * Math.cos(a)],
+  ];
+  for (const [y, r] of rings) {
+    for (let i = 0; i < segments; i++) {
+      const t0 = (i / segments) * Math.PI * 2, t1 = ((i + 1) / segments) * Math.PI * 2;
+      points.push(Math.cos(t0) * r, y, Math.sin(t0) * r, Math.cos(t1) * r, y, Math.sin(t1) * r);
+    }
+  }
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    points.push(x * rings[0][1], rings[0][0], z * rings[0][1], x * rings[1][1], rings[1][0], z * rings[1][1]);
+  }
+  if (isCapsule) {
+    // Elevation a .. PI - a passes over the top pole, PI - a .. 2 PI + a under the bottom one.
+    for (const [y, r, from, to] of [[hh, rTop, a, Math.PI - a], [-hh, rBottom, Math.PI - a, 2 * Math.PI + a]]) {
+      for (let i = 0; i < segments; i++) {
+        const e0 = from + (to - from) * i / segments, e1 = from + (to - from) * (i + 1) / segments;
+        const c0 = Math.cos(e0) * r, s0 = y + Math.sin(e0) * r, c1 = Math.cos(e1) * r, s1 = y + Math.sin(e1) * r;
+        points.push(c0, s0, 0, c1, s1, 0, 0, s0, c0, 0, s1, c1);
+      }
+    }
+  }
+  return points;
+}
+
+function createConvexHullShape(points) {
+  const offset = HK._malloc(points.length * 4);
+  new Float32Array(HK.HEAPU8.buffer, offset, points.length).set(points);
+  try {
+    const res = HK.HP_Shape_CreateConvexHull(offset, points.length / 3);
+    checkResult(res[0], 'HP_Shape_CreateConvexHull (tapered)');
+    return res[1];
+  } finally {
+    HK._free(offset);
+  }
+}
+
 function createImplicitShape(worldScale, shapeDef, motionDef, materialDef) {
   if (!shapeDef) {
     throw new Error('Invalid KHR_implicit_shapes definition.');
@@ -118,6 +194,7 @@ function createImplicitShape(worldScale, shapeDef, motionDef, materialDef) {
   let shapeId;
   let size;
   let volume = 0.0001;
+  let taper = null; // set for a tapered capsule / cylinder (see taperedShapePoints)
 
   if (shapeDef.type === 'box' && shapeDef.box) {
     const s = shapeDef.box.size || [1, 1, 1];
@@ -146,36 +223,49 @@ function createImplicitShape(worldScale, shapeDef, motionDef, materialDef) {
     const rTop = cd.radiusTop !== undefined ? cd.radiusTop : 0.5;
     const rBot = cd.radiusBottom !== undefined ? cd.radiusBottom : 0.5;
     const h = cd.height !== undefined ? cd.height : 1.0;
-    const avgR = (rTop + rBot) * 0.5;
     const sXZ = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.z));
-    const sr = Math.max(avgR * sXZ, 0.0001);
-    const shaftH = Math.max(h * Math.abs(worldScale.y) * 0.5, 0);
-    const res = HK.HP_Shape_CreateCapsule([0, -shaftH, 0], [0, shaftH, 0], sr);
-    checkResult(res[0], 'HP_Shape_CreateCapsule');
-    shapeId = res[1];
-    size = [sr * 2, shaftH * 2 + sr * 2, sr * 2];
-    volume = Math.max(Math.PI * sr * sr * shaftH * 2 + (4.0 / 3.0) * Math.PI * sr * sr * sr, 0.0001);
+    if (rTop !== rBot) {
+      const rT = rTop * sXZ, rB = rBot * sXZ, sh = h * Math.abs(worldScale.y), rMax = Math.max(rT, rB);
+      taper = { type: 'capsule', rTop: rT, rBottom: rB, height: sh };
+      shapeId = createConvexHullShape(taperedShapePoints('capsule', rT, rB, sh));
+      size = [rMax * 2, sh + rT + rB, rMax * 2];
+      volume = Math.max(Math.PI * sh * (rT * rT + rT * rB + rB * rB) / 3 + (2.0 / 3.0) * Math.PI * (rT * rT * rT + rB * rB * rB), 0.0001);
+    } else {
+      const sr = Math.max(rTop * sXZ, 0.0001);
+      const shaftH = Math.max(h * Math.abs(worldScale.y) * 0.5, 0);
+      const res = HK.HP_Shape_CreateCapsule([0, -shaftH, 0], [0, shaftH, 0], sr);
+      checkResult(res[0], 'HP_Shape_CreateCapsule');
+      shapeId = res[1];
+      size = [sr * 2, shaftH * 2 + sr * 2, sr * 2];
+      volume = Math.max(Math.PI * sr * sr * shaftH * 2 + (4.0 / 3.0) * Math.PI * sr * sr * sr, 0.0001);
+    }
 
   } else if (shapeDef.type === 'cylinder' && shapeDef.cylinder) {
     const cyd = shapeDef.cylinder;
     const rT = cyd.radiusTop !== undefined ? cyd.radiusTop : 0.5;
     const rB = cyd.radiusBottom !== undefined ? cyd.radiusBottom : 0.5;
     const cH = cyd.height !== undefined ? cyd.height : 1.0;
-    const maxR = Math.max(rT, rB, 0.0001);
     const sXZ = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.z));
-    const sr = Math.max(maxR * sXZ, 0.0001);
+    const sr = Math.max(Math.max(rT, rB, 0.0001) * sXZ, 0.0001);
     const sHH = Math.max(cH * Math.abs(worldScale.y) * 0.5, 0.0001);
-    if (typeof HK.HP_Shape_CreateCylinder === 'function') {
-      const res = HK.HP_Shape_CreateCylinder([0, -sHH, 0], [0, sHH, 0], sr);
-      checkResult(res[0], 'HP_Shape_CreateCylinder');
-      shapeId = res[1];
+    if (rT !== rB) {
+      const t = rT * sXZ, b = rB * sXZ;
+      taper = { type: 'cylinder', rTop: t, rBottom: b, height: sHH * 2 };
+      shapeId = createConvexHullShape(taperedShapePoints('cylinder', t, b, sHH * 2));
+      volume = Math.max(Math.PI * sHH * 2 * (t * t + t * b + b * b) / 3, 0.0001);
     } else {
-      const res = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [sr * 2, sHH * 2, sr * 2]);
-      checkResult(res[0], 'HP_Shape_CreateBox (cyl fallback)');
-      shapeId = res[1];
+      if (typeof HK.HP_Shape_CreateCylinder === 'function') {
+        const res = HK.HP_Shape_CreateCylinder([0, -sHH, 0], [0, sHH, 0], sr);
+        checkResult(res[0], 'HP_Shape_CreateCylinder');
+        shapeId = res[1];
+      } else {
+        const res = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [sr * 2, sHH * 2, sr * 2]);
+        checkResult(res[0], 'HP_Shape_CreateBox (cyl fallback)');
+        shapeId = res[1];
+      }
+      volume = Math.max(Math.PI * sr * sr * sHH * 2, 0.0001);
     }
     size = [sr * 2, sHH * 2, sr * 2];
-    volume = Math.max(Math.PI * sr * sr * sHH * 2, 0.0001);
 
   } else {
     throw new Error('Unsupported KHR_implicit_shapes type: ' + shapeDef.type);
@@ -194,7 +284,7 @@ function createImplicitShape(worldScale, shapeDef, motionDef, materialDef) {
     HK.HP_Shape_SetMaterial(shapeId, [df, sf, r, HK.MaterialCombine.MAXIMUM, HK.MaterialCombine.MAXIMUM]);
   }
 
-  return { shapeId, size: size || [1, 1, 1], shapeType: shapeDef.type };
+  return { shapeId, size: size || [1, 1, 1], shapeType: shapeDef.type, taper };
 }
 
 function createMeshShape(colliderScale, geomDef, meshIndexToGeos, jsonNodes, motionDef) {
@@ -328,7 +418,13 @@ function createDebugMesh(shapeInfo, isDynamic) {
   const mat = new THREE.LineBasicMaterial({ color });
   const [w, h, d] = shapeInfo.size;
   let geo;
-  if (shapeInfo.shapeType === 'sphere') {
+  if (shapeInfo.taper) {
+    // Tapered capsule / cylinder: the outline of the hull, slightly larger like the others.
+    const t = shapeInfo.taper;
+    geo = new THREE.BufferGeometry().setAttribute('position',
+      new THREE.Float32BufferAttribute(taperedOutlinePoints(t.type, t.rTop, t.rBottom, t.height), 3));
+    geo.scale(1.01, 1.01, 1.01);
+  } else if (shapeInfo.shapeType === 'sphere') {
     geo = sphereOutlineGeometry(w / 2);
   } else if (shapeInfo.shapeType === 'capsule') {
     const r = w / 2;

@@ -653,9 +653,22 @@ it handles every shape uniformly:
 
 - **Primitive**: `createPhysicsShape(world, {type, parameters:{center, extents|radius|pointA/pointB}})`.
   Box `extents` are **FULL** dimensions, same as the full‑Babylon convention (see
-  [§2.2](#22-library-gotchas-worth-knowing)). Havok has no tapered capsule/cone, so a tapered glTF
-  capsule/cylinder collapses to a single‑radius shape (avg/max); the visual mesh still shows the true
-  taper.
+  [§2.2](#22-library-gotchas-worth-knowing)). Havok has no tapered capsule/cone (nor do
+  Rapier and ammo.js), so a glTF capsule/cylinder with `radiusTop !== radiusBottom` is built as a
+  **convex hull**, as the reference's loader (`babylon-gltf-rigid-body-loader`) does: a cone
+  frustum from two rings of 30 points (`radiusTop` at `+h/2`, `radiusBottom` at `-h/2`), a
+  tapered capsule from the points of its two end spheres (centred at `±h/2`, 16 segments × 8
+  latitude steps). Every `gltf_physics_Basic_Shapes` cell has the same
+  `taperedShapePoints(type, rTop, rBottom, height)` helper (#534; they used to collapse the shape
+  to the average / larger radius, so the collider did not match the mesh). Notes:
+  - The wireframe of such a hull is drawn from the shape definition (rings, side lines, cap
+    arcs). Havok's own debug geometry is inset by the convex radius (about 0.01) for hulls too,
+    so it lies inside the render mesh and is hidden, like its boxes and cylinders.
+  - Babylon Lite's `CONVEX_HULL` only accepts a loaded mesh node, so its cell calls
+    `HP_Shape_CreateConvexHull` itself and wraps the result as `{ _hkShape, _type }`, the
+    library's internal shape layout (checked against the 1.43.0 bundle; re‑check on an upgrade).
+  - `RAPIER.ColliderDesc.convexHull` can return `null`; guard it.
+  - The two `wgsl_compute` cells already follow the taper in their own solver (per‑cap radii).
 - **Mesh / convex**: `createPhysicsShape(world, {type: MESH|CONVEX_HULL, mesh: anchor,
   includeChildMeshes: true})` — it accumulates the reparented subtree’s `_cpuPositions` in
   anchor‑local space (scale included).

@@ -234,6 +234,82 @@ function initPhysics() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 }
 
+// Havok has no tapered capsule or cone primitive. Like the reference (the Babylon.js glTF
+// rigid-body loader), a shape whose radiusTop differs from its radiusBottom becomes a convex hull:
+// two rings of 30 points for a cylinder, the points of the two end spheres (centred at +-height / 2)
+// for a capsule. The shape is along Y and centred on the origin.
+function taperedShapePoints(type, rTop, rBottom, height) {
+  const points = [];
+  const hh = height * 0.5;
+  if (type === 'cylinder') {
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const c = Math.cos(2 * Math.PI * i / (n - 1)), s = Math.sin(2 * Math.PI * i / (n - 1));
+      points.push(c * rTop, hh, s * rTop, c * rBottom, -hh, s * rBottom);
+    }
+  } else {
+    const segments = 16, steps = 8;
+    for (const [y, r] of [[hh, rTop], [-hh, rBottom]]) {
+      for (let j = 0; j <= steps; j++) {
+        const phi = Math.PI * j / steps, ring = r * Math.sin(phi);
+        const count = (j === 0 || j === steps) ? 1 : segments; // one point at each pole
+        for (let k = 0; k < count; k++) {
+          const t = 2 * Math.PI * k / segments;
+          points.push(ring * Math.cos(t), y + r * Math.cos(phi), ring * Math.sin(t));
+        }
+      }
+    }
+  }
+  return new Float32Array(points);
+}
+
+// Outline of that shape as line segments (two points each): the two circles where the side
+// leaves the ends, four side lines and, for a capsule, two arcs over each end sphere. On a
+// capsule those circles are the tangent circles of the side, not the spheres' equators.
+function taperedOutlinePoints(type, rTop, rBottom, height, segments = 32) {
+  const points = [];
+  const hh = height * 0.5;
+  const isCapsule = type === 'capsule';
+  const slope = isCapsule && height > 0 ? Math.max(-1, Math.min(1, (rTop - rBottom) / height)) : 0;
+  const a = Math.asin(slope);
+  const rings = [
+    [hh + rTop * slope, rTop * Math.cos(a)],
+    [-hh + rBottom * slope, rBottom * Math.cos(a)],
+  ];
+  for (const [y, r] of rings) {
+    for (let i = 0; i < segments; i++) {
+      const t0 = (i / segments) * Math.PI * 2, t1 = ((i + 1) / segments) * Math.PI * 2;
+      points.push(Math.cos(t0) * r, y, Math.sin(t0) * r, Math.cos(t1) * r, y, Math.sin(t1) * r);
+    }
+  }
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    points.push(x * rings[0][1], rings[0][0], z * rings[0][1], x * rings[1][1], rings[1][0], z * rings[1][1]);
+  }
+  if (isCapsule) {
+    // Elevation a .. PI - a passes over the top pole, PI - a .. 2 PI + a under the bottom one.
+    for (const [y, r, from, to] of [[hh, rTop, a, Math.PI - a], [-hh, rBottom, Math.PI - a, 2 * Math.PI + a]]) {
+      for (let i = 0; i < segments; i++) {
+        const e0 = from + (to - from) * i / segments, e1 = from + (to - from) * (i + 1) / segments;
+        const c0 = Math.cos(e0) * r, s0 = y + Math.sin(e0) * r, c1 = Math.cos(e1) * r, s1 = y + Math.sin(e1) * r;
+        points.push(c0, s0, 0, c1, s1, 0, 0, s0, c0, 0, s1, c1);
+      }
+    }
+  }
+  return points;
+}
+
+function createConvexHullShape(points) {
+  const offset = HK._malloc(points.length * 4);
+  new Float32Array(HK.HEAPU8.buffer, offset, points.length).set(points);
+  try {
+    const res = HK.HP_Shape_CreateConvexHull(offset, points.length / 3);
+    checkResult(res[0], 'HP_Shape_CreateConvexHull (tapered)');
+    return res[1];
+  } finally {
+    HK._free(offset);
+  }
+}
+
 function createImplicitShape(shapeDef, scale) {
   const sx = Math.abs(scale[0]);
   const sy = Math.abs(scale[1]);
@@ -260,7 +336,15 @@ function createImplicitShape(shapeDef, scale) {
     const rTop = cd.radiusTop !== undefined ? cd.radiusTop : 0.5;
     const rBot = cd.radiusBottom !== undefined ? cd.radiusBottom : 0.5;
     const h = cd.height !== undefined ? cd.height : 1.0;
-    const r = Math.max(((rTop + rBot) * 0.5) * Math.max(sx, sz), 0.0001);
+    if (rTop !== rBot) {
+      const rT = rTop * Math.max(sx, sz), rB = rBot * Math.max(sx, sz), th = h * sy, rMax = Math.max(rT, rB);
+      return {
+        shapeId: createConvexHullShape(taperedShapePoints('capsule', rT, rB, th)),
+        size: [rMax * 2, th + rT + rB, rMax * 2], shapeType: 'capsule',
+        taper: { type: 'capsule', rTop: rT, rBottom: rB, height: th },
+      };
+    }
+    const r = Math.max(rTop * Math.max(sx, sz), 0.0001);
     const shaftH = Math.max(h * sy * 0.5, 0);
     const res = HK.HP_Shape_CreateCapsule([0, -shaftH, 0], [0, shaftH, 0], r);
     checkResult(res[0], 'HP_Shape_CreateCapsule');
@@ -274,6 +358,14 @@ function createImplicitShape(shapeDef, scale) {
     const h = cd.height !== undefined ? cd.height : 1.0;
     const r = Math.max(Math.max(rTop, rBot) * Math.max(sx, sz), 0.0001);
     const hh = Math.max(h * sy * 0.5, 0.0001);
+    if (rTop !== rBot) {
+      const rT = rTop * Math.max(sx, sz), rB = rBot * Math.max(sx, sz), th = hh * 2;
+      return {
+        shapeId: createConvexHullShape(taperedShapePoints('cylinder', rT, rB, th)),
+        size: [r * 2, th, r * 2], shapeType: 'cylinder',
+        taper: { type: 'cylinder', rTop: rT, rBottom: rB, height: th },
+      };
+    }
     let shapeId;
     if (typeof HK.HP_Shape_CreateCylinder === 'function') {
       const res = HK.HP_Shape_CreateCylinder([0, -hh, 0], [0, hh, 0], r);
@@ -584,6 +676,11 @@ function createDebugEntity(shapeResult, color) {
   } else if (type === 'sphere') {
     const r = Math.max(shapeResult.size[0] * 0.5, 0.01) * DEBUG_SCALE;
     entity = makeLineEntity(sphereLinePoints(r), mat);
+  } else if (shapeResult.taper) {
+    // Tapered capsule / cylinder: the outline of the hull.
+    const t = shapeResult.taper;
+    entity = makeLineEntity(taperedOutlinePoints(t.type, t.rTop, t.rBottom, t.height), mat);
+    entity.getTransform().localScale = Rn.Vector3.fromCopyArray([DEBUG_SCALE, DEBUG_SCALE, DEBUG_SCALE]);
   } else if (type === 'capsule' || type === 'cylinder') {
     // size is [diameter, total height, diameter]; a capsule's rings sit where its end caps start.
     const r = Math.max(shapeResult.size[0] * 0.5, 0.01);

@@ -221,9 +221,92 @@ function buildNodeEntityMap(gltfJson, filamentAsset, filamentEngine) {
   return map;
 }
 
+// Havok has no tapered capsule or cone primitive. Like the reference loader
+// (babylon-gltf-rigid-body-loader), a shape whose radiusTop differs from radiusBottom becomes a
+// convex hull: two rings of 30 points for the cone, the points of the two end spheres (centred at
+// +-height / 2) for the capsule. Y is the axis; the result is centred on the origin.
+function taperedShapePoints(type, rTop, rBottom, height) {
+  const p = [], half = height / 2;
+  if (type === 'cylinder') {
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const a = 2 * Math.PI * i / (n - 1), c = Math.cos(a), s = Math.sin(a);
+      p.push(c * rTop, half, s * rTop, c * rBottom, -half, s * rBottom);
+    }
+  } else {
+    const segments = 16, steps = 8;
+    for (const [cy, r] of [[half, rTop], [-half, rBottom]]) {
+      for (let j = 0; j <= steps; j++) {
+        const phi = Math.PI * j / steps, y = cy + r * Math.cos(phi), rr = r * Math.sin(phi);
+        if (j === 0 || j === steps) { p.push(0, y, 0); continue; }
+        for (let k = 0; k < segments; k++) {
+          const a = 2 * Math.PI * k / segments;
+          p.push(Math.cos(a) * rr, y, Math.sin(a) * rr);
+        }
+      }
+    }
+  }
+  return new Float32Array(p);
+}
+
+function taperedShapeVolume(type, rTop, rBottom, height) {
+  const frustum = Math.PI * height * (rTop * rTop + rTop * rBottom + rBottom * rBottom) / 3;
+  return type === 'cylinder' ? frustum : frustum + 2 / 3 * Math.PI * (rTop ** 3 + rBottom ** 3);
+}
+
+// Outline of a tapered shape: the two rings and four side lines; for the capsule the rings are
+// the circles where the side surface touches the end spheres, plus the outer arcs of the spheres.
+function makeTaperedLineVerts(type, rTop, rBottom, height, segments = 16) {
+  const v = [], half = height / 2;
+  let t = 0; // elevation of the tangent circles above each sphere's equator (capsule only)
+  if (type !== 'cylinder') t = Math.asin(Math.max(-1, Math.min(1, (rTop - rBottom) / Math.max(height, 1e-6))));
+  const ring = [[half + rTop * Math.sin(t), rTop * Math.cos(t)], [-half + rBottom * Math.sin(t), rBottom * Math.cos(t)]];
+  for (const [y, r] of ring) {
+    for (let i = 0; i < segments; i++) {
+      const a0 = (i / segments) * Math.PI * 2, a1 = ((i + 1) / segments) * Math.PI * 2;
+      v.push(Math.cos(a0) * r, y, Math.sin(a0) * r, Math.cos(a1) * r, y, Math.sin(a1) * r);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    v.push(c * ring[0][1], ring[0][0], s * ring[0][1], c * ring[1][1], ring[1][0], s * ring[1][1]);
+  }
+  if (type !== 'cylinder') {
+    const half2 = segments / 2;
+    for (const [cy, r, from, to] of [[half, rTop, t, Math.PI - t], [-half, rBottom, Math.PI - t, 2 * Math.PI + t]]) {
+      for (let i = 0; i < half2; i++) {
+        const a0 = from + (to - from) * i / half2, a1 = from + (to - from) * (i + 1) / half2;
+        const c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r, c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r;
+        v.push(c0, cy + s0, 0, c1, cy + s1, 0, 0, cy + s0, c0, 0, cy + s1, c1);
+      }
+    }
+  }
+  return new Float32Array(v);
+}
+
+function createTaperedShape(type, rTop, rBottom, height, motionDef) {
+  const pts = taperedShapePoints(type, rTop, rBottom, height);
+  let c;
+  if (typeof HK._malloc === 'function' && HK.HEAPU8) {
+    const off = HK._malloc(pts.byteLength);
+    new Float32Array(HK.HEAPU8.buffer, off, pts.length).set(pts);
+    try { c = HK.HP_Shape_CreateConvexHull(off, pts.length / 3); } finally { HK._free(off); }
+  } else {
+    c = HK.HP_Shape_CreateConvexHull(pts);
+  }
+  checkResult(c[0], 'HP_Shape_CreateConvexHull (tapered ' + type + ')');
+  let shapeId = c[1];
+  if (typeof shapeId === 'bigint') shapeId = Number(shapeId);
+  if (motionDef) {
+    const v = Math.max(taperedShapeVolume(type, rTop, rBottom, height), 0.0001);
+    checkResult(HK.HP_Shape_SetDensity(shapeId, motionDef.mass != null ? motionDef.mass / v : 1), 'SetDensity');
+  }
+  return { shapeId, debugVerts: makeTaperedLineVerts(type, rTop, rBottom, height) };
+}
+
 // ---- Shape creation ----
 function createImplicitShape(shapeDef, worldScale, motionDef, matDef) {
-  let shapeId, shapeType, size;
+  let shapeId, shapeType, size, debugVerts;
   if (shapeDef.box) {
     const bs = shapeDef.box.size || [1, 1, 1];
     size = [Math.abs(bs[0] * worldScale[0]), Math.abs(bs[1] * worldScale[1]), Math.abs(bs[2] * worldScale[2])];
@@ -240,31 +323,43 @@ function createImplicitShape(shapeDef, worldScale, motionDef, matDef) {
   } else if (shapeDef.capsule) {
     const rTop = shapeDef.capsule.radiusTop ?? shapeDef.capsule.radius ?? 0.5;
     const rBot = shapeDef.capsule.radiusBottom ?? shapeDef.capsule.radius ?? 0.5;
-    const r = (rTop + rBot) / 2 * Math.max(worldScale[0], worldScale[2]);
+    const sXZ = Math.max(worldScale[0], worldScale[2]);
+    const r = (rTop + rBot) / 2 * sXZ;
     const hh = (shapeDef.capsule.height ?? 1.0) * worldScale[1] / 2;
     shapeType = 'capsule'; size = [r * 2, hh * 2 + r * 2, r * 2];
-    const c = HK.HP_Shape_CreateCapsule([0, -hh, 0], [0, hh, 0], r);
-    checkResult(c[0], 'HP_Shape_CreateCapsule'); shapeId = c[1];
-    if (motionDef) { const v = Math.max(Math.PI * r * r * hh * 2 + 4 / 3 * Math.PI * r ** 3, 0.0001); checkResult(HK.HP_Shape_SetDensity(shapeId, motionDef.mass != null ? motionDef.mass / v : 1), 'SetDensity'); }
+    if (rTop !== rBot) {
+      const rMax = Math.max(rTop, rBot) * sXZ;
+      size = [rMax * 2, hh * 2 + rMax * 2, rMax * 2];
+      ({ shapeId, debugVerts } = createTaperedShape('capsule', rTop * sXZ, rBot * sXZ, hh * 2, motionDef));
+    } else {
+      const c = HK.HP_Shape_CreateCapsule([0, -hh, 0], [0, hh, 0], r);
+      checkResult(c[0], 'HP_Shape_CreateCapsule'); shapeId = c[1];
+      if (motionDef) { const v = Math.max(Math.PI * r * r * hh * 2 + 4 / 3 * Math.PI * r ** 3, 0.0001); checkResult(HK.HP_Shape_SetDensity(shapeId, motionDef.mass != null ? motionDef.mass / v : 1), 'SetDensity'); }
+    }
   } else if (shapeDef.cylinder) {
     const rTop = shapeDef.cylinder.radiusTop ?? shapeDef.cylinder.radius ?? 0.5;
     const rBot = shapeDef.cylinder.radiusBottom ?? shapeDef.cylinder.radius ?? 0.5;
-    const r = Math.max(rTop, rBot) * Math.max(worldScale[0], worldScale[2]);
+    const sXZ = Math.max(worldScale[0], worldScale[2]);
+    const r = Math.max(rTop, rBot) * sXZ;
     const hh = (shapeDef.cylinder.height ?? 1.0) * worldScale[1] / 2;
     shapeType = 'cylinder'; size = [r * 2, hh * 2, r * 2];
-    let c;
-    if (typeof HK.HP_Shape_CreateCylinder === 'function') {
-      c = HK.HP_Shape_CreateCylinder([0, -hh, 0], [0, hh, 0], r); checkResult(c[0], 'HP_Shape_CreateCylinder');
+    if (rTop !== rBot) {
+      ({ shapeId, debugVerts } = createTaperedShape('cylinder', rTop * sXZ, rBot * sXZ, hh * 2, motionDef));
     } else {
-      c = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [r * 2, hh * 2, r * 2]); checkResult(c[0], 'HP_Shape_CreateBox (cyl)');
+      let c;
+      if (typeof HK.HP_Shape_CreateCylinder === 'function') {
+        c = HK.HP_Shape_CreateCylinder([0, -hh, 0], [0, hh, 0], r); checkResult(c[0], 'HP_Shape_CreateCylinder');
+      } else {
+        c = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [r * 2, hh * 2, r * 2]); checkResult(c[0], 'HP_Shape_CreateBox (cyl)');
+      }
+      shapeId = c[1];
+      if (motionDef) { const v = Math.max(Math.PI * r * r * hh * 2, 0.0001); checkResult(HK.HP_Shape_SetDensity(shapeId, motionDef.mass != null ? motionDef.mass / v : 1), 'SetDensity'); }
     }
-    shapeId = c[1];
-    if (motionDef) { const v = Math.max(Math.PI * r * r * hh * 2, 0.0001); checkResult(HK.HP_Shape_SetDensity(shapeId, motionDef.mass != null ? motionDef.mass / v : 1), 'SetDensity'); }
   } else {
     return null;
   }
   applyPhysicsMaterial(shapeId, matDef);
-  return { shapeId, shapeType, size };
+  return { shapeId, shapeType, size, debugVerts };
 }
 
 // Build a convex-hull or triangle-mesh shape from a mesh referenced by the collider geometry.
