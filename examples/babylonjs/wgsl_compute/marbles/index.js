@@ -130,11 +130,13 @@ async function loadMarbleAssets() {
 
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
+    // Reference view (radius 30, 60 deg from the vertical, aimed 1.5 above its 40-wide ground) at
+    // this cell's scale: the floor is 20 wide, so radius 15, aimed 0.75 above the floor (y = -10).
+    // The target goes into the constructor: setTarget() would keep the eye where it is and only
+    // turn the camera, which left it looking steeply down from far away.
     const camera = new BABYLON.ArcRotateCamera('camera',
-        0, Math.PI / 180 * 60, 30,
-        BABYLON.Vector3.Zero(), scene);
-    // Reference view, aimed 1.5 above the floor (the reference ground sits at y = -1.5).
-    camera.setTarget(new BABYLON.Vector3(0, -8.5, 0));
+        0, Math.PI / 180 * 60, 15,
+        new BABYLON.Vector3(0, -9.25, 0), scene);
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 200;
