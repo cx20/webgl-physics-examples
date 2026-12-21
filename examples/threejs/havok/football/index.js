@@ -107,6 +107,10 @@ function initPhysics() {
 
   const loader = new THREE.TextureLoader();
   const grassTex = loader.load('../../../../assets/textures/grass.jpg');
+  // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
+  grassTex.colorSpace = THREE.SRGBColorSpace;
+  grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+  grassTex.repeat.set(2, 2);
   const footballTex = loader.load('../../../../assets/textures/football.png');
 
   // Ground

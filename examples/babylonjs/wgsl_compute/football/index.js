@@ -1,6 +1,6 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox, environment and ground (a grass
+// Babylon.js (WebGPUEngine) provides the camera, background, lights and ground (a grass
 // field), while the footballs are simulated and drawn entirely on the GPU through custom WGSL
 // compute + render passes that share Babylon's WebGPU device. 256 textured footballs fall and
 // bounce; the physics uses a uniform spatial grid for O(N) sphere-sphere collision (clear /
@@ -10,7 +10,6 @@
 // The footballs are rendered into a RenderTargetTexture and composited over the Babylon scene
 // with a Layer. Press W to toggle the spherical collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
 const TEXTURE_FOOTBALL = '../../../../assets/textures/Football.jpg';
 
 // 16x16 colour picture; each cell tints one football.
@@ -72,11 +71,6 @@ window.addEventListener('keydown', (e) => {
         const hint = document.getElementById('hint');
         if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     }
-});
-
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
 });
 
 async function loadTexture(device, url) {
@@ -166,20 +160,18 @@ const createScene = async function () {
     camera.minZ = 0.1;
     camera.maxZ = 150;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
-
-    await waitForReady(cubeTexture);
+    // Background, lights and grass ground as in the Babylon.js + Havok reference.
+    scene.clearColor = new BABYLON.Color4(0.2, 0.2, 0.3, 1.0);
+    new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
+    new BABYLON.DirectionalLight('dir01', new BABYLON.Vector3(0.0, -1.0, 0.5), scene);
 
     const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 30, height: 30 }, scene);
     ground.position.y = GROUND_Y;
-    const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
-    groundMat.metallic = 0;
-    groundMat.roughness = 0.95;
-    groundMat.albedoColor = new BABYLON.Color3(0.36, 0.56, 0.34);
+    const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+    const grassTex = new BABYLON.Texture('../../../../assets/textures/grass.jpg', scene);
+    grassTex.uScale = grassTex.vScale = 2;
+    groundMat.diffuseTexture = grassTex;
+    groundMat.specularColor = BABYLON.Color3.Black();
     ground.material = groundMat;
 
     // ============================================================

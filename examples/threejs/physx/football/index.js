@@ -219,7 +219,7 @@ class Ground {
 
     initThreeObj() {
         let geometry = new THREE.BoxGeometry(this.w, this.h, this.d);
-        this.materialThree = new THREE.MeshLambertMaterial({
+        this.materialThree = new THREE.MeshBasicMaterial({
             color: this.color,
             map: this.texture
         });
@@ -299,11 +299,12 @@ function init(module) {
     const loader = new THREE.TextureLoader();
     const texture_grass = loader.load('../../../../assets/textures/grass.jpg');
     texture_grass.wrapS   = texture_grass.wrapT = THREE.RepeatWrapping;
-    texture_grass.repeat.set( 5, 5 );
+    texture_grass.repeat.set( 2, 2 );
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
     
     const texture_football = loader.load('../../../../assets/textures/football.png');
 
-    let ground = new Ground(0, -20 * SCALE, 0, 400 * SCALE, 4 * SCALE, 400 * SCALE, texture_grass, 0xdddddd);
+    let ground = new Ground(0, -20 * SCALE, 0, 400 * SCALE, 4 * SCALE, 400 * SCALE, texture_grass, 0xffffff);
     sceneThree.add(ground.threeObj);
     scenePhysx.addActor(ground.physxObj);
     

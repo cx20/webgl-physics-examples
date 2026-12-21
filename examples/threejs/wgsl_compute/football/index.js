@@ -86,12 +86,15 @@ async function initScene() {
 
     const grassTex = await new Promise(res => loader.load('../../../../assets/textures/grass.jpg', res));
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-    grassTex.repeat.set(6, 6);
+    grassTex.repeat.set(2, 2);
+    grassTex.colorSpace = THREE.SRGBColorSpace;
 
+    // The ground shows the grass as is, tiled 2 x 2: in the reference its two lights add up to
+    // more than 1, so Babylon clamps the light and draws the plain texture.
     const groundGeo = new THREE.PlaneGeometry(30, 30);
     groundMesh = new THREE.Mesh(
         groundGeo,
-        new THREE.MeshLambertMaterial({ color: 0x5B8C5A, map: grassTex })
+        new THREE.MeshBasicMaterial({ map: grassTex })
     );
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.y = GROUND_Y;

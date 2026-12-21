@@ -400,6 +400,8 @@ async function init() {
     });
     const texture = await createTextureFromImage('../../../../assets/textures/Football.jpg');
     textureView = texture.createView();
+    const grassTexture = await createTextureFromImage('../../../../assets/textures/grass.jpg');
+    const grassTextureView = grassTexture.createView();
 
     renderPipeline = device.createRenderPipeline({
         layout: 'auto',
@@ -466,6 +468,7 @@ async function init() {
                 { binding: 2, resource: { buffer: colorBuffer } },
                 { binding: 3, resource: sampler },
                 { binding: 4, resource: textureView },
+                { binding: 5, resource: grassTextureView },
             ],
         }));
 
