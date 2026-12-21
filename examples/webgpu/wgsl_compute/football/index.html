@@ -292,7 +292,7 @@ fn main(
     } else {
         worldPos = position * vec3<f32>(30.0, 1.0, 30.0) + vec3<f32>(0.0, -2.0, 0.0);
         worldNormal = normal;
-        out.uv = uv * 6.0;
+        out.uv = uv * 2.0; // grass tiled 2 x 2, as in the reference
         out.tint = colors[COUNT].rgb;
         out.texMix = 0.0;
     }
@@ -306,6 +306,7 @@ fn main(
 <script id="fs" type="x-shader/x-fragment">
 @group(0) @binding(3) var texSampler : sampler;
 @group(0) @binding(4) var tex : texture_2d<f32>;
+@group(0) @binding(5) var grassTex : texture_2d<f32>;
 
 @fragment
 fn main(
@@ -317,8 +318,12 @@ fn main(
     let lightDir = normalize(vec3<f32>(0.55, 0.9, 0.35));
     let diffuse = max(dot(normalize(normal), lightDir), 0.25);
     let sampleColor = textureSample(tex, texSampler, uv).rgb;
-    let base = mix(vec3<f32>(1.0), sampleColor, texMix);
-    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), 1.0);
+    // Sample both textures before choosing (textureSample needs uniform control flow).
+    let grass = textureSample(grassTex, texSampler, uv).rgb;
+    let ball = pow(sampleColor * tint * diffuse, vec3<f32>(0.82));
+    // The ground (texMix 0) shows the grass as is: in the reference its two lights add up to more
+    // than 1, so Babylon clamps the light and draws the plain texture.
+    return vec4<f32>(select(grass, ball, texMix > 0.5), 1.0);
 }
 </script>
 

@@ -1069,9 +1069,14 @@ Notes:
   Resting balls then sink at most a few centimetres.
 - The `wgsl_compute` cells keep their own body count and world scale; only their camera
   direction and background follow the reference (in *Stacked Boxes* also the grass floor and the
-  lighting). *Minimum* and *Falling Balls* are the exceptions: their `wgsl_compute` cells use the
-  reference scene (for *Minimum* see below; *Falling Balls* has the 150 balls of the reference
-  sizes and drop region, the ground, the boards and the lights).
+  lighting, in *Falling Football* the grass floor). *Minimum* and *Falling Balls* are the
+  exceptions: their `wgsl_compute` cells use the reference scene (for *Minimum* see below;
+  *Falling Balls* has the 150 balls of the reference sizes and drop region, the ground, the boards
+  and the lights).
+- *Falling Football*'s ground shows the grass texture as it is, tiled 2 × 2: the reference's
+  hemispheric light (up) and directional light `(0, -1, 0.5)` add up to more than 1 on it and
+  Babylon clamps the sum. The other cells draw it unlit; three.js needs the grass texture tagged
+  `SRGBColorSpace`, or it comes out pale.
 - *Minimum* is built at the reference's scale in every cell: the `20 × 0.1 × 20` floor centred
   at `y = -2`, the size‑5 cube dropped from `y = 10`, the eye at `(0, 2, 20)`. Most cells used to
   model it at 1/5 (a `4 × 0.1 × 4` floor, a unit cube; PlayCanvas at 1/2) with a scaled camera,

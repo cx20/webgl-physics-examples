@@ -155,6 +155,10 @@ function initThree() {
 
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
+    // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
+    texture_grass.colorSpace = THREE.SRGBColorSpace;
+    texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
+    texture_grass.repeat.set(2, 2);
     texture_football = loader.load('../../../../assets/textures/football.png');
 
     let material = new THREE.MeshBasicMaterial({map: texture_grass});

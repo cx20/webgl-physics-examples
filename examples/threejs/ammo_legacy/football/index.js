@@ -305,7 +305,7 @@ function init() {
     scene.add(directionalLight);
 
     dynamicsWorld = initPhysicsWorld();
-    let ground = new Plane(0, -20 * SCALE, 0, 400 * SCALE, 0, 0xdddddd);
+    let ground = new Plane(0, -20 * SCALE, 0, 400 * SCALE, 0, 0xffffff);
     scene.add(ground.threeObj);
     dynamicsWorld.addRigidBody(ground.bulletObj);
 
@@ -365,7 +365,8 @@ window.addEventListener("load", function () {
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
     texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
-    texture_grass.repeat.set( 5, 5 );
+    texture_grass.repeat.set( 2, 2 );
+    texture_grass.colorSpace = THREE.SRGBColorSpace; // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
     texture_football = loader.load('../../../../assets/textures/football.png');
 
     Ammo().then(function(Ammo) {
