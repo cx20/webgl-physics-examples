@@ -51,7 +51,10 @@ async function main() {
     // HavokPlugin does. A fixed step per frame (scene.fixedDeltaMs) runs slower than real time
     // below 60 fps and faster on displays above 60 Hz.
 
-    const camera = createArcRotateCamera(-Math.PI / 180 * 30, Math.PI / 180 * 76, 24, { x: 0, y: -8, z: 0 });
+    // The reference builds ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin and
+    // then calls setTarget((0, -8, 0)), which keeps the eye where it is: seen from the new target that
+    // is beta 59.34 deg and radius 27.07.
+    const camera = createArcRotateCamera(-Math.PI / 180 * 30, Math.PI / 180 * 59.34, 27.07, { x: 0, y: -8, z: 0 });
     camera.farPlane = Math.max(camera.farPlane, 20000);
     scene.camera = camera;
     attachControl(camera, canvas, scene);

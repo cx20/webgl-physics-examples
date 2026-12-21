@@ -86,8 +86,10 @@ function initThree() {
     });
 
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 1000);
-    // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
-    camera.position.set(20.17, -2.19, 11.64);
+    // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+    // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+    // 27.07 from the target and 30.66 deg above it.
+    camera.position.set(20.17, 5.81, 11.64);
     camera.lookAt(0, -8, 0);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.4));

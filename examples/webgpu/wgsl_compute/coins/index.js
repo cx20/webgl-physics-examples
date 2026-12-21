@@ -464,8 +464,11 @@ function createStaticItems() {
 
 function writeCamera(timeMs) {
     const alpha = -Math.PI / 6;
-    const beta = 76 * Math.PI / 180;
-    const radius = 24;
+    // The reference builds ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin and
+    // then calls setTarget((0, -8, 0)), which keeps the eye where it is: seen from the new target
+    // that is beta 59.34 deg and radius 27.07.
+    const beta = 59.34 * Math.PI / 180;
+    const radius = 27.07;
     const target = [0, -8, 0];
     const eye = [
         target[0] + Math.cos(alpha) * Math.sin(beta) * radius,

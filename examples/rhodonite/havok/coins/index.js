@@ -506,9 +506,11 @@ async function load() {
   console.log('Total coins:', coins.length);
 
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, -2.19, 11.64]);
-  // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-14 * Math.PI / 180, 60 * Math.PI / 180, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, 5.81, 11.64]);
+  // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+  // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+  // 27.07 from the target and 30.66 deg above it.
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-30.66 * Math.PI / 180, 60 * Math.PI / 180, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;

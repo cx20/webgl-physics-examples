@@ -72,8 +72,9 @@ async function initScene() {
 
     scene  = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 150);
-    // Reference view: alpha=-PI/6, beta=76deg, radius=24, target=(0,-8,0)
-    camera.position.set(20.17, -2.19, -11.64);
+    // Reference view: ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin, then
+    // setTarget((0, -8, 0)), which keeps the eye where it is (5.81 high, 27.07 from the target).
+    camera.position.set(20.17, 5.81, -11.64);
 
     const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(0.55, 0.9, 0.35).normalize();

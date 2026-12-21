@@ -773,8 +773,10 @@ const tmpQuat = quat.create();
 function render(timeMs) {
     checkResult(HK.HP_World_Step(worldId, 1 / 60), 'HP_World_Step');
 
-    // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
-    const eye = vec3.fromValues(20.17, -2.19, 11.64);
+    // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+    // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+    // 27.07 from the target and 30.66 deg above it.
+    const eye = vec3.fromValues(20.17, 5.81, 11.64);
     mat4.lookAt(view, eye, [0, -8, 0], [0, 1, 0]);
     mat4.perspective(projection, 0.8, canvas.width / Math.max(1, canvas.height), 0.1, 200);
     mat4.multiply(viewProj, projection, view);
