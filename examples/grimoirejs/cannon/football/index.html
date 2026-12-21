@@ -15,14 +15,14 @@
       <scene>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
                alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
-          <camera class="camera" near="0.01" far="400.0" aspect="1.0" fovy="45.84d" position="0,-1.97,20">
+          <camera class="camera" near="0.01" far="400.0" aspect="1.0" fovy="45.84d" position="0,2,30">
               <camera.components>
-                  <MouseCameraControl center="0,-3.3,0"></MouseCameraControl>
+                  <MouseCameraControl center="0,0,0"></MouseCameraControl>
               </camera.components>
           </camera>
-          <mesh geometry="cube" position="0,-5,0" scale="20, 0.5, 20" texture="../../../../assets/textures/grass.jpg">
+          <mesh geometry="cube" position="0,-2,0" scale="20, 0.2, 20" texture="../../../../assets/textures/grass.jpg">
               <mesh.components>
-                  <Rigid move="false"></Rigid>
+                  <Rigid move="false" friction="1" restitution="1"></Rigid>
               </mesh.components>
           </mesh>
       </scene>

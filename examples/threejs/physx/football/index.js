@@ -2,6 +2,10 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import initPhysX from 'physx-js-webidl';
 
+// Babylon's StandardMaterial adds up light in gamma space, so three.js does the same here: no colour
+// management, colours and textures are used as they are.
+THREE.ColorManagement.enabled = false;
+
 // Collider wireframe overlay; the W key toggles it.
 let showWireframe = true;
 const colliderWireframes = [];
@@ -133,10 +137,10 @@ class Ball {
     }
 
     initThreeObj() {
-        let geometry = new THREE.SphereGeometry(this.r, 10, 10);
-        this.materialThree = new THREE.MeshLambertMaterial({
-            color: Math.round(this.color),
-            map: this.texture
+        let geometry = new THREE.SphereGeometry(this.r, 36, 36);
+        this.materialThree = new THREE.MeshPhongMaterial({
+            color: this.color, emissive: this.color, specular: 0x1f1f1f, shininess: 64,
+            map: this.texture, emissiveMap: this.texture
         });
         let ball = new THREE.Mesh(geometry, this.materialThree);
         ball.position.x = this.x;
@@ -292,15 +296,18 @@ function init(module) {
 
     const sceneThree = new THREE.Scene();
     
-    let directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.z = 3;
+    // The reference's lights: a hemispheric one from above (black ground colour) and a directional one
+    // along (0, -1, 0.5) (z mirrored here). PI cancels the 1 / PI of three.js' diffuse term.
+    sceneThree.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     sceneThree.add(directionalLight);
 
     const loader = new THREE.TextureLoader();
     const texture_grass = loader.load('../../../../assets/textures/grass.jpg');
     texture_grass.wrapS   = texture_grass.wrapT = THREE.RepeatWrapping;
     texture_grass.repeat.set( 2, 2 );
-    texture_grass.colorSpace = THREE.SRGBColorSpace; // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
+    // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
     
     const texture_football = loader.load('../../../../assets/textures/football.png');
 
@@ -315,6 +322,7 @@ function init(module) {
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
     renderer.setSize( window.innerWidth, window.innerHeight );
     renderer.setClearColor(0x33334b);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
     const controls = new OrbitControls( camera, renderer.domElement );

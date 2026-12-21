@@ -52,6 +52,13 @@ function getRgbColor(colorType)
     return colorHash[colorType];
 }
 
+// The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+// to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
+function getShownColor(colorType) {
+    const hex = getRgbColor(colorType).slice(1);
+    return "#" + [0, 2, 4].map((k) => Math.min(255, Math.round(parseInt(hex.slice(k, k + 2), 16) * 1.95)).toString(16).padStart(2, "0")).join("");
+}
+
 
 const Quaternion = gr.lib.math.Quaternion;
 // MouseCameraControl builds its orbit frame from a transform that is not updated yet, so the
@@ -70,17 +77,18 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(0, -1.97, 20);
+    aimCamera(0, 2, 30);
     const scene = gr("#main")("scene").single();
+    // As in the reference: balls of diameter 1.5 on a 1.8 grid from x = -13 and y = 3 (dataSet
+    // row 0 is the top row), with 0..0.1 jitter in x and z. Grimoire's sphere has radius 1, so
+    // the node scale is the radius.
     for (let i = 0; i < dataSet.length; i++) {
-        let x = i % 16 - 8;
-        let y = 16 - Math.floor(i / 16);
-        let z = 0;
-        const n = scene.addChildByName("rigid-ball", {
-            //material: "#" + dataSet[i],
-            color: getRgbColor(dataSet[i]),
-            scale: 0.5,
-            position: [x + Math.random() * 0.1, y,  Math.random() * 0.1]
+        const x = i % 16;
+        const y = 15 - Math.floor(i / 16);
+        scene.addChildByName("rigid-ball", {
+            color: getShownColor(dataSet[i]),
+            scale: 0.75,
+            position: [-13 + x * 1.5 * 1.2 + Math.random() * 0.1, 3 + y * 1.5 * 1.2, Math.random() * 0.1]
         });
     }
 
@@ -205,6 +213,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: balls friction 0.4 / restitution 0.6, the ground sets
+            // friction 1 / restitution 1 in index.html.
+            friction: {
+                converter: "Number",
+                default: 0.4
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.6
             }
         },
         $mount: function () {
@@ -224,7 +242,9 @@ gr.register(() => {
             body = new CANNON.Body({
                 mass: this.move ? 1.0 : 0.0,
                 position: new CANNON.Vec3(p.X, p.Y, p.Z),
-                shape: shape
+                shape: shape,
+                // Cannon multiplies the two bodies' material values when no contact material is defined.
+                material: new CANNON.Material({ friction: this.friction, restitution: this.restitution })
             });
             this.body = body;
             const cannonScene = this.node.getComponentInAncestor("CannonScene");
@@ -233,6 +253,12 @@ gr.register(() => {
         },
         $update: function () {
             const p = this.body.position;
+            if (this.move && p.y < -10) {
+                // A ball that fell off the ground drops again over the centre, as in the reference.
+                p.set(...[-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5]);
+                this.body.velocity.set(0, 0, 0);
+                this.body.angularVelocity.set(0, 0, 0);
+            }
             this.transform.setAttribute("position", [p.x, p.y, p.z]);
             const r = this.body.quaternion;
             this.transform.setAttribute("rotation", new Quaternion([r.x, r.y, r.z, r.w]));

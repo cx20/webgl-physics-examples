@@ -1098,8 +1098,20 @@ Notes:
   the ground, the boards and the lights).
 - *Falling Football*'s ground shows the grass texture as it is, tiled 2 × 2: the reference's
   hemispheric light (up) and directional light `(0, -1, 0.5)` add up to more than 1 on it and
-  Babylon clamps the sum. The other cells draw it unlit; three.js needs the grass texture tagged
-  `SRGBColorSpace`, or it comes out pale.
+  Babylon clamps the sum. The other cells draw it unlit.
+- *Falling Football*'s balls use their colour as `diffuseColor` **and** `emissiveColor`, so Babylon
+  shows `min(1, colour × (1 + light)) × picture` plus a white highlight: the tan and pink balls look
+  nearly white, the brown ones red. Lit-only materials leave them dark. How the cells get there (#552):
+  - The raw WebGL / WebGPU and `wgsl_compute` cells evaluate that formula in the fragment shader.
+  - three.js uses `MeshPhongMaterial` with `emissive` / `emissiveMap` and the reference's two lights
+    at intensity π. Babylon adds up light in gamma space, so these cells turn colour management off
+    (`ColorManagement.enabled = false`, `outputColorSpace = LinearSRGBColorSpace`); the grass texture
+    then must **not** be tagged `SRGBColorSpace`.
+  - ClayGL (ambient light) and GLBoost (directional lights from six sides) add the emissive part as light.
+  - PlayCanvas, Rhodonite, Filament and Grimoire.js draw the balls unlit with the colour the reference
+    shows on the side turned to the camera, `min(1, colour × 1.95)`, without shading or highlight.
+    PlayCanvas multiplies unlit materials by `scene.ambientLight`, so it has to be white.
+  - The `wgsl_compute` cells keep their own ball size (radius 0.5), start grid and camera distance.
 - *Minimum* is built at the reference's scale in every cell: the `20 × 0.1 × 20` floor centred
   at `y = -2`, the size‑5 cube dropped from `y = 10`, the eye at `(0, 2, 20)`. Most cells used to
   model it at 1/5 (a `4 × 0.1 × 4` floor, a unit cube; PlayCanvas at 1/2) with a scaled camera,

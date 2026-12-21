@@ -251,7 +251,8 @@ let app = clay.application.create('#main', {
         // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
         // With no hemispheric light here, an ambient light of 0.5 and a light of 0.5 from straight above
         // stand in for it (0.5 + 0.5 n.y for the faces that do not point down).
-        app.createAmbientLight("#fff", 0.5);
+        // The balls also use their colour as emissive in the reference: 1 more of ambient light.
+        app.createAmbientLight("#fff", 1.5);
         app.createDirectionalLight([0, -1, 0], "#fff", 0.5);
         this._mainLight = app.createDirectionalLight([0, -1, -0.5], "#fff", 1.0);
 

@@ -50,6 +50,13 @@ function getRgbColor(colorType)
     return colorHash[colorType];
 }
 
+// The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+// to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
+function getShownColor(colorType) {
+    const hex = getRgbColor(colorType).slice(1);
+    return "#" + [0, 2, 4].map((k) => Math.min(255, Math.round(parseInt(hex.slice(k, k + 2), 16) * 1.95)).toString(16).padStart(2, "0")).join("");
+}
+
 
 const Quaternion = gr.lib.math.Quaternion;
 // MouseCameraControl builds its orbit frame from a transform that is not updated yet, so the
@@ -77,7 +84,7 @@ gr(function() {
         const x = i % 16;
         const y = 15 - Math.floor(i / 16);
         scene.addChildByName("rigid-ball", {
-            color: getRgbColor(dataSet[i]),
+            color: getShownColor(dataSet[i]),
             scale: 0.75,
             position: [-13 + x * 1.5 * 1.2 + Math.random() * 0.1, 3 + y * 1.5 * 1.2, Math.random() * 0.1]
         });

@@ -25,7 +25,7 @@ const TEXTURE_FILES = [
     '../../../../assets/textures/Football.jpg'
 ];
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
-const GROUND_UV_REPEAT = 6;
+const GROUND_UV_REPEAT = 2;
 
 let canvas;
 let gl;
@@ -404,7 +404,7 @@ function render(timeMs) {
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
-    gl.uniform3f(uniforms.lightDir, 0.6, 0.9, 0.4);
+    gl.uniform3fv(uniforms.eye, eye);
     gl.uniform1f(uniforms.alpha, 1.0);
 
     mat4.fromRotationTranslationScale(model, quat.create(), ground.pos, ground.size);
@@ -476,7 +476,7 @@ async function main() {
         model: gl.getUniformLocation(program, 'uModel'),
         texture: gl.getUniformLocation(program, 'uTexture'),
         tint: gl.getUniformLocation(program, 'uTint'),
-        lightDir: gl.getUniformLocation(program, 'uLightDir'),
+        eye: gl.getUniformLocation(program, 'uEye'),
         alpha: gl.getUniformLocation(program, 'uAlpha')
     };
     gl.uniform1i(uniforms.texture, 0);

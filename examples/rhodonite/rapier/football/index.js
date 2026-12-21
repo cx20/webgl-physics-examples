@@ -217,7 +217,12 @@ const load = async function() {
       wrapT: Rn.TextureParameter.Repeat,
     });
 
+    // The reference shows the grass as it is, tiled 2 x 2.
+    const groundMaterial = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
+    groundMaterial.setTextureParameter('baseColorTexture', grassTexture, sampler);
+    groundMaterial.setParameter('baseColorTextureTransformScale', Rn.Vector2.fromCopyArray2([2, 2]));
     const entity1 = Rn.MeshHelper.createCube(engine, {
+        material: groundMaterial,
         physics: {
             use: true,
             engine: 'rapier',
@@ -233,15 +238,18 @@ const load = async function() {
     });
     entity1.scale = Rn.Vector3.fromCopyArray([400 * PHYSICS_SCALE, 4 * PHYSICS_SCALE, 400 * PHYSICS_SCALE]);
     entity1.position = Rn.Vector3.fromCopyArray([0, -20 * PHYSICS_SCALE, 0]);
-    entity1.getMesh().mesh.getPrimitiveAt(0).material.setTextureParameter('diffuseColorTexture', grassTexture, sampler);
     entities.push(entity1);
     addColliderWireframe('box', [400 * PHYSICS_SCALE, 4 * PHYSICS_SCALE, 400 * PHYSICS_SCALE], entity1, true);
 
     // Pre-build one material per unique color key (color factor + football texture)
     const matByKey = {};
     for (const [key, rgb] of Object.entries(colorHash)) {
-        const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-        mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([rgb[0], rgb[1], rgb[2], 1]));
+        // The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+        // to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
+        // The factor is linear, hence the power.
+        const shown = rgb.map((c) => Math.min(1, c * 1.95) ** 2.2);
+        const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
+        mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([shown[0], shown[1], shown[2], 1]));
         mat.setTextureParameter('baseColorTexture', footballTexture, sampler);
         matByKey[key] = mat;
     }
@@ -259,19 +267,6 @@ const load = async function() {
     cameraComponent.zFar = 400;
     cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
-
-    // Lights
-    const lightEntity1 = Rn.createLightEntity(engine);
-    const lightComponent1 = lightEntity1.getLight();
-    lightComponent1.type = Rn.LightType.Directional;
-    lightComponent1.intensity = 1.5;
-    lightEntity1.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 2, -Math.PI / 4, Math.PI / 4]);
-
-    const lightEntity2 = Rn.createLightEntity(engine);
-    const lightComponent2 = lightEntity2.getLight();
-    lightComponent2.type = Rn.LightType.Directional;
-    lightComponent2.intensity = 1.5;
-    lightEntity2.localEulerAngles = Rn.Vector3.fromCopyArray([Math.PI / 2, Math.PI / 4, -Math.PI / 4]);
 
     // renderPass
     const renderPass = new Rn.RenderPass(engine);

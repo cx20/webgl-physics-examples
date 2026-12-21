@@ -1,6 +1,7 @@
 ﻿
 Ammo().then(function(Ammo) {
 let update_trans = new Ammo.btTransform();
+const zero_vector = new Ammo.btVector3(0, 0, 0);
 
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
@@ -54,6 +55,13 @@ function getRgbColor(colorType)
     return colorHash[colorType];
 }
 
+// The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+// to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
+function getShownColor(colorType) {
+    const hex = getRgbColor(colorType).slice(1);
+    return "#" + [0, 2, 4].map((k) => Math.min(255, Math.round(parseInt(hex.slice(k, k + 2), 16) * 1.95)).toString(16).padStart(2, "0")).join("");
+}
+
 
 const Quaternion = gr.lib.math.Quaternion;
 // MouseCameraControl builds its orbit frame from a transform that is not updated yet, so the
@@ -72,16 +80,18 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(0, -1.97, 20);
+    aimCamera(0, 2, 30);
     const scene = gr("#main")("scene").single();
+    // As in the reference: balls of diameter 1.5 on a 1.8 grid from x = -13 and y = 3 (dataSet
+    // row 0 is the top row), with 0..0.1 jitter in x and z. Grimoire's sphere has radius 1, so
+    // the node scale is the radius.
     for (let i = 0; i < dataSet.length; i++) {
-        let x = i % 16 - 8;
-        let y = 16 - Math.floor(i / 16);
-        let z = 0;
-        const n = scene.addChildByName("rigid-ball", {
-            color: getRgbColor(dataSet[i]),
-            scale: 0.5,
-            position: [x * 1 + Math.random() * 0.1, y * 1,  Math.random() * 0.1]
+        const x = i % 16;
+        const y = 15 - Math.floor(i / 16);
+        scene.addChildByName("rigid-ball", {
+            color: getShownColor(dataSet[i]),
+            scale: 0.75,
+            position: [-13 + x * 1.5 * 1.2 + Math.random() * 0.1, 3 + y * 1.5 * 1.2, Math.random() * 0.1]
         });
     }
 
@@ -213,6 +223,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: balls friction 0.4 / restitution 0.6, the ground sets
+            // friction 1 / restitution 1 in index.html.
+            friction: {
+                converter: "Number",
+                default: 0.4
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.6
             }
         },
         $mount: function() {
@@ -228,11 +248,11 @@ gr.register(() => {
             form.setIdentity();
             form.setOrigin(pos);
             let shape;
-            let mass = this.move ? 10 : 0;
+            let mass = this.move ? 1 : 0;
             if ( this.shape == "box" ) {
                 shape = new Ammo.btBoxShape(size);
             } else if ( this.shape == "sphere" ) {
-                shape = new Ammo.btSphereShape(size);
+                shape = new Ammo.btSphereShape(s.X);
             }
             let localInertia = new Ammo.btVector3(0, 0, 0);
             shape.calculateLocalInertia(mass,localInertia);
@@ -244,13 +264,24 @@ gr.register(() => {
                     localInertia
                 )
             );
+            body.setFriction(this.friction);
+            body.setRestitution(this.restitution);
             this.body = body;
             ammoScene.world.addRigidBody(body);
             addColliderWireframe(this.node, this.shape, !this.move);
         },
         $update: function() {
             this.body.getMotionState().getWorldTransform(update_trans);
-            const p = update_trans.getOrigin();
+            let p = update_trans.getOrigin();
+            if (this.move && p.y() < -10) {
+                // A ball that fell off the ground drops again over the centre, as in the reference.
+                p.setValue(...[-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5]);
+                this.body.setWorldTransform(update_trans);
+                this.body.getMotionState().setWorldTransform(update_trans);
+                this.body.setLinearVelocity(zero_vector);
+                this.body.setAngularVelocity(zero_vector);
+                this.body.activate();
+            }
             this.transform.setAttribute("position", [p.x(), p.y(), p.z()]);
             const r = update_trans.getRotation();
             this.transform.setAttribute("rotation", [r.x(), r.y(), r.z(), r.w()]);
@@ -264,6 +295,7 @@ gr.register(() => {
     gr.registerNode("rigid-ball", ["Rigid"], {
         //material:"#GR",
         geometry: "sphere",
+        shape: "sphere",
         scale: 0.5,
         texture: "../../../../assets/textures/football.png",
     }, "mesh");

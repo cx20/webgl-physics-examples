@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import HavokPhysics from '@babylonjs/havok';
 
+// Babylon's StandardMaterial adds up light in gamma space, so three.js does the same here: no colour
+// management, colours and textures are used as they are.
+THREE.ColorManagement.enabled = false;
+
 // ‥‥‥‥‥‥‥‥‥‥‥‥‥□□□
 // ‥‥‥‥‥‥〓〓〓〓〓‥‥□□□
 // ‥‥‥‥‥〓〓〓〓〓〓〓〓〓□□
@@ -82,12 +86,15 @@ function initThree() {
   renderer = new THREE.WebGLRenderer();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setClearColor(0x33334b);
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
   container.appendChild(renderer.domElement);
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 3);
-  dirLight.position.set(0.4, 1, 0.3);
-  scene.add(dirLight);
-  scene.add(new THREE.AmbientLight(0x404040));
+  // The reference's lights: a hemispheric one from above (black ground colour) and a directional one
+  // along (0, -1, 0.5) (z mirrored here). PI cancels the 1 / PI of three.js' diffuse term.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+  const directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+  directionalLight.position.set(0, 1, 0.5);
+  scene.add(directionalLight);
 
   controls = new OrbitControls(camera, renderer.domElement);
 
@@ -108,7 +115,6 @@ function initPhysics() {
   const loader = new THREE.TextureLoader();
   const grassTex = loader.load('../../../../assets/textures/grass.jpg');
   // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
-  grassTex.colorSpace = THREE.SRGBColorSpace;
   grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
   grassTex.repeat.set(2, 2);
   const footballTex = loader.load('../../../../assets/textures/football.png');
@@ -148,7 +154,6 @@ function initPhysics() {
   checkResult(bmRes[0], 'HP_Shape_BuildMassProperties ball');
   const ballMassProps = bmRes[1];
 
-  const ballMat = new THREE.MeshLambertMaterial({ map: footballTex });
   const ballGeo = new THREE.SphereGeometry(radius, 36, 36);
 
   for (let x = 0; x < 16; x++) {
@@ -169,7 +174,10 @@ function initPhysics() {
       HK.HP_World_AddBody(worldId, bodyId, false);
       bodyIds.push(bodyId);
 
-      const mesh = new THREE.Mesh(ballGeo, new THREE.MeshLambertMaterial({ color, map: footballTex }));
+      const mesh = new THREE.Mesh(ballGeo, new THREE.MeshPhongMaterial({
+        color, emissive: color, specular: 0x1f1f1f, shininess: 64,
+        map: footballTex, emissiveMap: footballTex
+      }));
       scene.add(mesh);
       meshes.push(mesh);
       if (SHOW_DEBUG_COLLIDERS) {

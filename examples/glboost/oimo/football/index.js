@@ -237,19 +237,20 @@ function init() {
 
     // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
     // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
-    // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
-    // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+    // The balls also use their colour as emissive, so Babylon shows the colour times 1 + the light, clamped:
+    // x 2.89 on a face turned up, x 1.95 toward the camera, x 1.5 on the sides and x 1 below.
     // GLBoost's shaders take no hemispheric light, and its ambient term is not multiplied by the colour,
-    // so directional lights stand in for it: 1 from straight above, 0.5 from the camera's side and 0.5
-    // from either side (+x, -x). A GLBoost directional light points toward the light along (0, 1, 0)
-    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 about x gives
-    // (0, 0, 1), -90 / 90 about z give (1, 0, 0) / (-1, 0, 0).
+    // so directional lights stand in for the rest: 2 from straight above, 1.5 from the camera's side and
+    // from either side (+x, -x), 1 from below. A GLBoost directional light points toward the light along
+    // (0, 1, 0) turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 about x
+    // gives (0, 0, 1), -90 / 90 about z give (1, 0, 0) / (-1, 0, 0). The grass is not lit.
     const lights = [
         [1.0, [Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0]], // the reference's directional light
-        [1.0, [0, 0, 0]],
-        [0.5, [90, 0, 0]],
-        [0.5, [0, 0, -90]],
-        [0.5, [0, 0, 90]]
+        [2.0, [0, 0, 0]],
+        [1.5, [90, 0, 0]],
+        [1.5, [0, 0, -90]],
+        [1.5, [0, 0, 90]],
+        [1.0, [180, 0, 0]]
     ];
     for (const [intensity, rotate] of lights) {
         scene.addChild(glBoostContext.createDirectionalLight(new GLBoost.Vector3(intensity, intensity, intensity), new GLBoost.Vector3(rotate[0], rotate[1], rotate[2])));

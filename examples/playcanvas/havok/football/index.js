@@ -109,7 +109,7 @@ function getTexture(file, w, h) {
     const img = new Image();
     img.onload = () => {
         tex.minFilter = pc.FILTER_LINEAR; tex.magFilter = pc.FILTER_LINEAR;
-        tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE; tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+        tex.addressU = pc.ADDRESS_REPEAT; tex.addressV = pc.ADDRESS_REPEAT;
         tex.setSource(img);
     };
     img.crossOrigin = 'anonymous';
@@ -136,7 +136,10 @@ function initPhysics() {
     HK.HP_World_AddBody(worldId, gbId, false);
 
     const grassMat = new pc.StandardMaterial();
+    // The reference shows the grass as it is, tiled 2 x 2.
     grassMat.diffuseMap = grassTex;
+    grassMat.diffuseMapTiling = new pc.Vec2(2, 2);
+    grassMat.useLighting = false;
     grassMat.update();
     const groundEntity = new pc.Entity();
     groundEntity.addComponent('model', { type: 'box', material: grassMat });
@@ -149,10 +152,6 @@ function initPhysics() {
     const radius = BALL_SIZE / 2;
     const ballShapeId  = HK.HP_Shape_CreateSphere([0, 0, 0], radius)[1];
     const ballMassProps = HK.HP_Shape_BuildMassProperties(ballShapeId)[1];
-
-    const ballMat = new pc.StandardMaterial();
-    ballMat.diffuseMap = footballTex;
-    ballMat.update();
 
     for (let x = 0; x < 16; x++) {
         for (let y = 0; y < 16; y++) {
@@ -170,7 +169,10 @@ function initPhysics() {
             HK.HP_World_AddBody(worldId, bodyId, false);
 
             const tintMat = new pc.StandardMaterial();
-            tintMat.diffuse = new pc.Color(r, g, b);
+            // The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+            // to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
+            tintMat.diffuse = new pc.Color(Math.min(1, r * 1.95), Math.min(1, g * 1.95), Math.min(1, b * 1.95));
+            tintMat.useLighting = false;
             tintMat.diffuseMapTint = true;
             tintMat.diffuseMap = footballTex;
             tintMat.update();
@@ -211,12 +213,8 @@ async function main() {
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
     window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
-    app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);
-
-    const light = new pc.Entity('light');
-    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: true, shadowResolution: 2048 });
-    light.setLocalEulerAngles(45, 45, 45);
-    app.root.addChild(light);
+    // Nothing is lit, but PlayCanvas still multiplies unlit materials by the ambient light.
+    app.scene.ambientLight = new pc.Color(1, 1, 1);
 
     camera = new pc.Entity('camera');
     camera.addComponent('camera', { clearColor: new pc.Color(0.2, 0.2, 0.3), fov: 45.84, farClip: 300 });

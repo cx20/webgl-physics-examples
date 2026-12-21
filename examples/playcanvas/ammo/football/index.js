@@ -132,6 +132,8 @@ function init() {
     let texture_ball = getTexture("../../../../assets/textures/football.png", 1024, 512);
 
     // create a few materials for our objects
+    // The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+    // to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
     let black  = createMaterial(new pc.Color( 0xdc/0xff, 0xaa/0xff, 0x6b/0xff ), texture_ball);
     let white  = createMaterial(new pc.Color( 0xff/0xff, 0xff/0xff, 0xff/0xff ), texture_ball);
     let beige  = createMaterial(new pc.Color( 0xff/0xff, 0xcc/0xff, 0xcc/0xff ), texture_ball);
@@ -164,11 +166,13 @@ function init() {
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
+    // Nothing is lit, but PlayCanvas still multiplies unlit materials by the ambient light.
     app.scene.ambientLight = new pc.Color(1, 1, 1);
 
     function createMaterial (color, texture) {
       let material = new pc.StandardMaterial();
-      material.diffuse = color;
+      material.diffuse = new pc.Color(Math.min(1, color.r * 1.95), Math.min(1, color.g * 1.95), Math.min(1, color.b * 1.95));
+      material.useLighting = false;
       material.diffuseMapTint = true;
       material.diffuseMap = texture;
       material.update()
@@ -191,22 +195,6 @@ function init() {
       this.entity = cam;
     }
 
-    // Create spot light entity
-    function Light() {
-      let light = new pc.Entity();
-      light.setPosition(10, 10, 10);
-      //light.setLocalEulerAngles(45, 45, 0);
-      light.setLocalEulerAngles(45, 45, 45);
-      app.systems.light.addComponent(light, {
-        type: "directional",
-        color: new pc.Color(1, 1, 1),
-        castShadows: true,
-        shadowResolution: 2048
-      });
-      app.root.addChild(light);
-      this.entity = light;
-    }
-
     // Create ground
     function Ground() {
       let ground = new pc.Entity();
@@ -225,6 +213,9 @@ function init() {
         halfExtents: [20, 0.2, 20]
       });
       let material = createMaterial(new pc.Color(1, 1, 1), texture_grass);
+      // The reference shows the grass as it is, tiled 2 x 2.
+      material.diffuseMapTiling = new pc.Vec2(2, 2);
+      material.update();
       ground.model.model.meshInstances[0].material = material;
       app.root.addChild(ground);
       this.entity = ground;
@@ -287,7 +278,6 @@ function init() {
 
     // Create the scene
     let camera = new Camera();
-    let light = new Light();
     let ground = new Ground();
     let wall = new Wall();
 
@@ -319,8 +309,8 @@ function init() {
         img.onload = function() {
             texture.minFilter = pc.FILTER_LINEAR;
             texture.magFilter = pc.FILTER_LINEAR;
-            texture.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
-            texture.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+            texture.addressU = pc.ADDRESS_REPEAT;
+            texture.addressV = pc.ADDRESS_REPEAT;
             texture.setSource(img);
         };
         img.crossOrigin = "anonymous";

@@ -1,6 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// Babylon's StandardMaterial adds up light in gamma space, so three.js does the same here: no colour
+// management, colours and textures are used as they are.
+THREE.ColorManagement.enabled = false;
+
 const ROWS = [
     '.............ppp',
     '......rrrrr..ppp',
@@ -75,10 +79,12 @@ async function initScene() {
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 150);
     camera.position.set(0, 0.53, 20);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.55, 0.9, 0.35).normalize();
-    scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x404040));
+    // The reference's lights: a hemispheric one from above (black ground colour) and a directional one
+    // along (0, -1, 0.5) (z mirrored here). PI cancels the 1 / PI of three.js' diffuse term.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
+    scene.add(directionalLight);
 
     const loader = new THREE.TextureLoader();
     const footballTex = await new Promise(res => loader.load('../../../../assets/textures/Football.jpg', res));
@@ -87,7 +93,6 @@ async function initScene() {
     const grassTex = await new Promise(res => loader.load('../../../../assets/textures/grass.jpg', res));
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
     grassTex.repeat.set(2, 2);
-    grassTex.colorSpace = THREE.SRGBColorSpace;
 
     // The ground shows the grass as is, tiled 2 x 2: in the reference its two lights add up to
     // more than 1, so Babylon clamps the light and draws the plain texture.
@@ -114,7 +119,10 @@ async function initScene() {
 
     const paletteMats = {};
     for (const [key, hex] of Object.entries(palette)) {
-        paletteMats[key] = new THREE.MeshLambertMaterial({ color: hex, map: footballTex });
+        paletteMats[key] = new THREE.MeshPhongMaterial({
+            color: hex, emissive: hex, specular: 0x1f1f1f, shininess: 64,
+            map: footballTex, emissiveMap: footballTex
+        });
     }
 
     let i = 0;
@@ -306,6 +314,7 @@ async function main() {
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
     renderer.setClearColor(0x33334b);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 
