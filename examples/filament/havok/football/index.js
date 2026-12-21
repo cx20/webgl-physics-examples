@@ -63,7 +63,7 @@ const SPHERE_SEGMENTS = 20;
 const SPHERE_RINGS = 14;
 const RESET_Y_THRESHOLD = -10;
 const GROUND = { size: [40, 0.4, 40], pos: [0, -2, 0] };
-const GROUND_TILES = 16;
+const GROUND_TILES = 2; // grass tiled 2 x 2, as in the reference
 const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with the textured surfaces
 
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0]; // orange = ball colliders
@@ -261,10 +261,13 @@ function buildSceneGlb(ballSpecs, footballImage, grassImage) {
     ballMeshIndexByKey[key] = meshes.length - 1;
   }
 
-  // ---- Ground PBR (grass quad on the top face of the ground collider) ----
+  // ---- Ground (grass quad on the top face of the ground collider) ----
+  // Unlit: the reference shows the grass as is (its two lights add up to more than 1 on the
+  // ground and Babylon clamps them).
   const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
   materials.push({
     name: 'ground',
+    extensions: { KHR_materials_unlit: {} },
     pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0.0, roughnessFactor: 0.9 },
   });
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
