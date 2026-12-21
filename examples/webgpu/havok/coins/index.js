@@ -7,7 +7,8 @@ const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
 const COIN_NORMAL_TEXTURE_FILE = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
-const COIN_INTERVAL = 6;
+// One coin per Duck triangle (the first index of every triangle), as in the reference: 4212 coins.
+const COIN_INTERVAL = 3;
 const MAX_COINS = 6000;
 const GROUND_Y = -10;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
@@ -624,8 +625,12 @@ function initPhysics(coinPositions) {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, 1 / 60), 'HP_World_SetIdealStepTime');
 
+    // Materials as in the reference (Babylon's HavokPlugin combines friction with MINIMUM and
+    // restitution with MAXIMUM): a coin friction 0.4 / restitution 0.8 and mass 1, the ground
+    // Babylon's default 0.2 / 0.2.
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 1, 20]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
+    checkResult(HK.HP_Shape_SetMaterial(groundShapeResult[1], [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]), 'HP_Shape_SetMaterial (ground)');
     createBody(groundShapeResult[1], HK.MotionType.STATIC, [0, GROUND_Y - 0.5, 0], IDENTITY_QUATERNION, false);
 
     coins.length = 0;
@@ -637,7 +642,8 @@ function initPhysics(coinPositions) {
         const sphereResult = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
         checkResult(sphereResult[0], 'HP_Shape_CreateSphere (coin)');
         const sphereShapeId = sphereResult[1];
-        checkResult(HK.HP_Shape_SetDensity(sphereShapeId, 1), 'HP_Shape_SetDensity');
+        checkResult(HK.HP_Shape_SetMaterial(sphereShapeId, [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]), 'HP_Shape_SetMaterial (coin)');
+        checkResult(HK.HP_Shape_SetDensity(sphereShapeId, 1 / (4 / 3 * Math.PI * radius ** 3)), 'HP_Shape_SetDensity'); // every coin weighs 1
 
         const body = createBody(
             sphereShapeId,
@@ -767,8 +773,10 @@ const tmpQuat = quat.create();
 function render(timeMs) {
     checkResult(HK.HP_World_Step(worldId, 1 / 60), 'HP_World_Step');
 
-    // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
-    const eye = vec3.fromValues(20.17, -2.19, 11.64);
+    // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+    // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+    // 27.07 from the target and 30.66 deg above it.
+    const eye = vec3.fromValues(20.17, 5.81, 11.64);
     mat4.lookAt(view, eye, [0, -8, 0], [0, 1, 0]);
     mat4.perspective(projection, 0.8, canvas.width / Math.max(1, canvas.height), 0.1, 200);
     mat4.multiply(viewProj, projection, view);

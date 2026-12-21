@@ -10,7 +10,8 @@ const TEXTURE_FLOOR = '../../../../assets/textures/grass.jpg';
 const TEXTURE_COIN_NORMAL = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
-const COIN_INTERVAL = 6;
+// One coin per Duck triangle (the first index of every triangle), as in the reference: 4212 coins.
+const COIN_INTERVAL = 3;
 const MAX_COINS = 6000;
 const GROUND_Y = -10;
 const FIXED_TIMESTEP = 1 / 60;
@@ -85,8 +86,10 @@ function initThree() {
     });
 
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 1000);
-    // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
-    camera.position.set(20.17, -2.19, 11.64);
+    // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+    // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+    // 27.07 from the target and 30.66 deg above it.
+    camera.position.set(20.17, 5.81, 11.64);
     camera.lookAt(0, -8, 0);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.4));
@@ -174,8 +177,12 @@ function initPhysics() {
     checkResult(HK.HP_World_SetGravity(worldId, [0, -9.81, 0]), 'HP_World_SetGravity');
     checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
+    // Materials as in the reference (Babylon's HavokPlugin combines friction with MINIMUM and
+    // restitution with MAXIMUM): a coin friction 0.4 / restitution 0.8 and mass 1, the ground
+    // Babylon's default 0.2 / 0.2.
     const groundShapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 1, 20]);
     checkResult(groundShapeR[0], 'HP_Shape_CreateBox ground');
+    HK.HP_Shape_SetMaterial(groundShapeR[1], [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     const groundBodyR = HK.HP_Body_Create();
     checkResult(groundBodyR[0], 'HP_Body_Create ground');
     HK.HP_Body_SetShape(groundBodyR[1], groundShapeR[1]);
@@ -240,7 +247,8 @@ function spawnCoins(coinPositions) {
         const ssRes = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
         checkResult(ssRes[0], 'HP_Shape_CreateSphere coin');
         const shapeId = ssRes[1];
-        HK.HP_Shape_SetDensity(shapeId, 1);
+        HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+        HK.HP_Shape_SetDensity(shapeId, 1 / (4 / 3 * Math.PI * radius ** 3)); // every coin weighs 1
         const massR = HK.HP_Shape_BuildMassProperties(shapeId);
         checkResult(massR[0], 'HP_Shape_BuildMassProperties coin');
 
@@ -272,7 +280,7 @@ function spawnCoins(coinPositions) {
 function getNextPosition() {
     return [
         rand(-25, 25) * PHYSICS_SCALE,
-        rand(10, 20) * PHYSICS_SCALE + 10,
+        (rand(0, 10) + 100) * PHYSICS_SCALE, // y in 10..11, as in the reference
         rand(-25, 25) * PHYSICS_SCALE,
     ];
 }

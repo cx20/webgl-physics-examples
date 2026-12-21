@@ -1,14 +1,15 @@
 // Filament + Havok — Falling Coins sample (PBR).
 //
-// Gold / silver / copper coins pour down like a waterfall, simulated by Havok and rendered by Google
-// Filament with real physically-based metals. There is no PBR .filamat we can load, so the scene is
+// The reference scene (babylonjs/havok/coins): gold / silver / copper coins start on the vertices of
+// the Duck model, one per triangle (4212), and fall onto a 20 x 20 ground that they overflow. They
+// are simulated by Havok and rendered by Google Filament with real physically-based metals. There is no PBR .filamat we can load, so the scene is
 // emitted as an in-code glTF (GLB): three metallic-roughness cylinder meshes (one per metal, sharing
 // a normal map for the minted relief) plus a flat ground slab, referenced by N coin nodes. The GLB
 // is loaded through Filament's gltfio, whose ubershader provides the metallic-roughness PBR (and
 // computes tangents from the meshes' UVs + normals); the papermill IBL supplies the reflections that
 // make the metals read. Each coin is simulated as a Havok sphere (so it rolls and cascades) and the
-// matching node is synced every frame; coins that settle or fall off the edge recycle to the top to
-// keep the stream flowing.
+// matching node is synced every frame; a coin that falls far below the ground drops again over its
+// centre.
 //
 // Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
 // (orange = coins, green = ground), so they render in the same Filament pass — no second canvas.
@@ -20,30 +21,25 @@
 const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const SKY_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_skybox.ktx';
 const NORMAL_URL = '../../../../assets/textures/rockn.png';
-
+const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/Duck.gltf';
 // sRGB hex base colours from the three.js sample. metallic=1 so baseColor is the metal's tint.
+// Sizes as in the reference.
 const COIN_TYPES = [
-  { name: 'gold',   colorHex: 0xffc356, diameter: 2.0, height: 0.20, metalness: 1.0, roughness: 0.20 },
-  { name: 'silver', colorHex: 0xf8f5ea, diameter: 1.6, height: 0.16, metalness: 1.0, roughness: 0.40 },
-  { name: 'copper', colorHex: 0xf3a28a, diameter: 1.2, height: 0.12, metalness: 1.0, roughness: 0.20 },
+  { name: 'gold',   colorHex: 0xffc356, diameter: 1.0, height: 0.10,  metalness: 1.0, roughness: 0.20 },
+  { name: 'silver', colorHex: 0xf8f5ea, diameter: 0.8, height: 0.075, metalness: 1.0, roughness: 0.40 },
+  { name: 'copper', colorHex: 0xf3a28a, diameter: 0.6, height: 0.05,  metalness: 1.0, roughness: 0.20 },
 ];
 
-const COIN_COUNT = 500;
-const COIN_SEGMENTS = 32;       // radial segments of each cylinder
-const DROP_HALF = 3.0;          // horizontal spread of the spawn column
-const SPAWN_Y_MIN = 24;         // recycled coins re-enter at the top of this band
-const SPAWN_Y_MAX = 32;
-const COLUMN_Y_MIN = 2;         // initial fill spans the whole column for an instant waterfall
-const COLUMN_Y_MAX = 32;
+const PHYSICS_SCALE = 0.1;
+const COIN_INTERVAL = 3;        // the first index of every Duck triangle
+const GROUND_Y = -10;           // top of the ground
+const COIN_SEGMENTS = 16;       // radial segments of each cylinder
 const WIREFRAME_OUTSET = 1.005; // slight outset so lines don't z-fight with textured surfaces
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-const RESET_Y_THRESHOLD = -8;
-const SETTLE_Y = 4.0;
-const SETTLE_MOVE_SQ = 0.0025;
-const SETTLE_FRAMES = 18;
-const GROUND = { size: [24, 2, 24], pos: [0, -1, 0] };  // top surface at y = 0
+const RESET_Y_THRESHOLD = -50;
+const GROUND = { size: [20, 1, 20], pos: [0, GROUND_Y - 0.5, 0] };  // top surface at y = -10
 
 const COLOR_DYNAMIC = [1.0, 0.5, 0.2, 1.0];
 const COLOR_STATIC = [0.2, 1.0, 0.4, 1.0];
@@ -55,7 +51,7 @@ let engine = null;
 let scene = null;
 let asset = null;
 let showWireframe = true;
-const coins = [];                    // { entity, wireframeEntity, bodyId, typeIndex, curPos, restFrames }
+const coins = [];                    // { entity, wireframeEntity, bodyId, typeIndex }
 const staticWireframeEntities = [];  // ground only
 
 // ---- Colour helper ----
@@ -325,18 +321,41 @@ function buildSceneGlb(coinSpecs, normalImageBytes) {
 }
 
 // ---- Scene setup ----
-function randomXZ() {
-  return [-DROP_HALF + Math.random() * (2 * DROP_HALF), -DROP_HALF + Math.random() * (2 * DROP_HALF)];
+function rand(min, max) {
+  return min + Math.random() * (max - min);
 }
 
-function randomDropTop() {
-  const [x, z] = randomXZ();
-  return [x, SPAWN_Y_MIN + Math.random() * (SPAWN_Y_MAX - SPAWN_Y_MIN), z];
+// A coin that fell far below the ground drops again over its centre, as in the reference.
+function getNextPosition() {
+  return [rand(-25, 25) * PHYSICS_SCALE, (rand(0, 10) + 100) * PHYSICS_SCALE, rand(-25, 25) * PHYSICS_SCALE];
 }
 
-function randomDropColumn() {
-  const [x, z] = randomXZ();
-  return [x, COLUMN_Y_MIN + Math.random() * (COLUMN_Y_MAX - COLUMN_Y_MIN), z];
+// The Duck model only supplies the start positions: a coin on the first vertex of every triangle,
+// model positions x 0.1, as in the reference.
+async function loadDuckCoinPositions() {
+  const json = await (await fetch(DUCK_GLTF_URL)).json();
+  const bin = await (await fetch(new URL(json.buffers[0].uri, DUCK_GLTF_URL))).arrayBuffer();
+  const primitive = json.meshes[0].primitives[0];
+  const read = (accessorIndex, TypedArray, components) => {
+    const accessor = json.accessors[accessorIndex];
+    const view = json.bufferViews[accessor.bufferView];
+    const offset = (view.byteOffset || 0) + (accessor.byteOffset || 0);
+    const count = accessor.count * components;
+    return new TypedArray(bin.slice(offset, offset + count * TypedArray.BYTES_PER_ELEMENT));
+  };
+  const positions = read(primitive.attributes.POSITION, Float32Array, 3);
+  const indexAccessor = json.accessors[primitive.indices];
+  const indices = read(primitive.indices, indexAccessor.componentType === 5125 ? Uint32Array : Uint16Array, 1);
+  const coinPositions = [];
+  for (let i = 0; i < indices.length; i += COIN_INTERVAL) {
+    const v = indices[i];
+    coinPositions.push([
+      positions[v * 3 + 0] * PHYSICS_SCALE,
+      positions[v * 3 + 1] * PHYSICS_SCALE + GROUND_Y,
+      positions[v * 3 + 2] * PHYSICS_SCALE,
+    ]);
+  }
+  return coinPositions;
 }
 
 function randomQuat() {
@@ -350,8 +369,12 @@ function randomQuat() {
   ];
 }
 
+// Materials as in the reference (Babylon's HavokPlugin combines friction with MINIMUM and restitution
+// with MAXIMUM): a coin friction 0.4 / restitution 0.8 and mass 1, the ground Babylon's default
+// 0.2 / 0.2.
 function createStaticBox(size, pos) {
   const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  HK.HP_Shape_SetMaterial(s[1], [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const b = HK.HP_Body_Create();
   HK.HP_Body_SetShape(b[1], s[1]);
   HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
@@ -364,6 +387,8 @@ function createCoinShape(typeIndex) {
   const r = COIN_TYPES[typeIndex].diameter * 0.5;
   const res = HK.HP_Shape_CreateSphere([0, 0, 0], r);
   checkResult(res[0], 'HP_Shape_CreateSphere coin');
+  HK.HP_Shape_SetMaterial(res[1], [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+  HK.HP_Shape_SetDensity(res[1], 1 / (4 / 3 * Math.PI * r ** 3)); // every coin weighs 1
   return res[1];
 }
 
@@ -377,15 +402,14 @@ function addCoinBody(shapeId, typeIndex, entity, wireframeEntity, pos, rot) {
   HK.HP_Body_SetPosition(bodyId, pos);
   HK.HP_Body_SetOrientation(bodyId, rot);
   HK.HP_World_AddBody(worldId, bodyId, false);
-  coins.push({ entity, wireframeEntity, bodyId, typeIndex, curPos: pos.slice(), restFrames: 0 });
+  coins.push({ entity, wireframeEntity, bodyId, typeIndex });
 }
 
 function recycleCoin(c) {
-  HK.HP_Body_SetPosition(c.bodyId, randomDropTop());
-  HK.HP_Body_SetOrientation(c.bodyId, randomQuat());
+  HK.HP_Body_SetPosition(c.bodyId, getNextPosition());
+  HK.HP_Body_SetOrientation(c.bodyId, IDENTITY_QUATERNION);
   HK.HP_Body_SetLinearVelocity(c.bodyId, [0, 0, 0]);
   HK.HP_Body_SetAngularVelocity(c.bodyId, [0, 0, 0]);
-  c.restFrames = 0;
 }
 
 // Scratch buffers reused by stepAndSync; initialised in main() once gl-matrix is available.
@@ -397,15 +421,11 @@ function stepAndSync() {
   tcm.openLocalTransformTransaction();
   for (const c of coins) {
     let pos = HK.HP_Body_GetPosition(c.bodyId)[1];
-    const dx = pos[0] - c.curPos[0], dy = pos[1] - c.curPos[1], dz = pos[2] - c.curPos[2];
-    const still = (dx * dx + dy * dy + dz * dz) < SETTLE_MOVE_SQ;
-    if (pos[1] < SETTLE_Y && still) c.restFrames++; else c.restFrames = 0;
-    if (pos[1] < RESET_Y_THRESHOLD || c.restFrames > SETTLE_FRAMES) {
+    if (pos[1] < RESET_Y_THRESHOLD) {
       recycleCoin(c);
       pos = HK.HP_Body_GetPosition(c.bodyId)[1];
     }
     const r = HK.HP_Body_GetOrientation(c.bodyId)[1];
-    c.curPos[0] = pos[0]; c.curPos[1] = pos[1]; c.curPos[2] = pos[2];
     quat.set(tmpQuat, r[0], r[1], r[2], r[3]);
     vec3.set(tmpVec, pos[0], pos[1], pos[2]);
     mat4.fromRotationTranslation(tmpMat, tmpQuat, tmpVec);
@@ -500,8 +520,8 @@ async function main() {
 
   // Assign a coin type + spawn point to each coin, then build & load the GLB (coins + wires + ground).
   const coinSpecs = [];
-  for (let i = 0; i < COIN_COUNT; i++) {
-    coinSpecs.push({ typeIndex: Math.floor(Math.random() * COIN_TYPES.length), position: randomDropColumn() });
+  for (const position of await loadDuckCoinPositions()) {
+    coinSpecs.push({ typeIndex: Math.floor(Math.random() * COIN_TYPES.length), position });
   }
   const coinShapes = COIN_TYPES.map((_, ti) => createCoinShape(ti));
 
@@ -533,18 +553,19 @@ async function main() {
     const spec = coinSpecs[i];
     const entity = asset.getEntitiesByName('coin' + i)[0] || null;
     const wireframeEntity = asset.getEntitiesByName('coinWireframe' + i)[0] || null;
-    addCoinBody(coinShapes[spec.typeIndex], spec.typeIndex, entity, wireframeEntity, spec.position, randomQuat());
+    addCoinBody(coinShapes[spec.typeIndex], spec.typeIndex, entity, wireframeEntity, spec.position, IDENTITY_QUATERNION);
   }
   const groundWire = asset.getEntitiesByName('staticWireframe0')[0];
   if (groundWire) staticWireframeEntities.push(groundWire);
   console.log('[Filament+Havok] coins ready:', coins.length);
 
-  // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24, target 2 above
-  // the slab) in this cell's units, which are 2x the reference ones.
-  const camTarget = [0, 4, 0];
+  // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+  // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+  // 27.07 from the target and 30.66 deg above it.
+  const camTarget = [0, -8, 0];
   let camTheta  = 60 * Math.PI / 180;   // azimuth (rad)
-  let camPhi    = 14 * Math.PI / 180;   // elevation (rad)
-  let camRadius = 48;
+  let camPhi    = 30.66 * Math.PI / 180;   // elevation (rad)
+  let camRadius = 27.07;
 
   let aspect = 1;
   function resize() {

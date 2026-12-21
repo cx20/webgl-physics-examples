@@ -869,12 +869,23 @@ default `0.8` rad (45.84°).
 | `cone` | 200 cones, base radius 1, tip radius 0.1, height 4 | `40 × 4 × 40` dark slab at `y = -2`, four `10 × 10 × 1` semi‑transparent walls at `±5` (`y = 5`) | `x,z ∈ ±3.5`, `y ∈ 20..30`; below `-10` → the same region | `(18, 20, 30)` → origin, FOV 60°, background `#3d4047` |
 | `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1, friction 0.2, restitution 0.2), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1, friction 0.2, restitution 0.2), unlit | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles; friction 1, restitution 1) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
 | `eraser` | 200 erasers `4.0 × 0.8 × 2.0` (half‑extents `2.0 × 0.4 × 1.0`), mass 1 | `20 × 0.1 × 20` grass slab at `y = -10` (4 × 4 tiles), no walls | `x,z ∈ ±6`, `y ∈ 14..28`, random orientation; below `-15` → the same region | `(0, 0, 40)` → origin, FOV 45°, background `(0.5, 0.5, 0.8)` |
-| `coins` | one coin per Duck triangle (≈ 4212) | `20 × 20` at `y = -10` | model positions `× 0.1` | `(20.17, -2.19, 11.64)` → `(0, -8, 0)` |
+| `coins` | one coin per Duck triangle (4212: the first index of each, interval 3); gold / silver / copper discs of diameter `1.0 / 0.8 / 0.6`, sphere colliders of the same diameter (mass 1, friction 0.4, restitution 0.8) | `20 × 20` with its top at `y = -10` (Babylon's default material, friction 0.2, restitution 0.2) | model positions `× 0.1`, `y - 10`; below `-50` → `x,z ∈ ±2.5`, `y ∈ 10..11`, velocity zeroed | `(20.17, 5.81, 11.64)` → `(0, -8, 0)` |
 | `gltf` | unscaled Duck, box collider `1.5 × 1.5 × 1.0` | `20 × 20` light grey, top at `y = 0` | `y = 10`, tilt quaternion `(0.0695, -0.0061, 0.0869, 0.9938)`, angular velocity `(0, 0, 4.5)` | `(0, 14, 15.59)` → `(0, 5, 0)`, background `#33334b` |
 | `marbles` | all 343 spheres of the model, radius 1 | `40 × 0.4 × 40` grass (2 × 2 tiles) at `y = -1.5` | the model's own 7 × 7 × 7 grid (spacing 3.5, `±10.5`) plus `0..1` jitter in `x,z`; below `-10` → `x,z ∈ ±5`, `y ∈ 20..40` | `(25.98, 15, 0)` → origin |
 | `minimum` | one cube of size 5 (mass 1, friction 0.2, restitution 0.5), frog texture on every face, emissive white | `20 × 0.1 × 20` frog‑textured box at `y = -2` (friction 0.1, restitution 0.1) | `y = 10`, tilted 10° about `x` and `z`; no recycling | `(0, 2, 20)` → origin, background white |
 
 Notes:
+
+- *Falling Coins* camera. The reference builds `ArcRotateCamera(alpha -30°, beta 76°, radius 24)`
+  about the origin and **then** calls `setTarget((0, -8, 0))`. `setTarget` keeps the eye where it is
+  and recomputes the angles, so the eye stays at `(20.17, 5.81, -11.64)` (left‑handed), 27.07 from
+  the new target and 30.66° above it (`beta` 59.34°). Applying the original angles and radius to
+  the new target puts the eye 8 too low (`y = -2.19`); every cell did that until it was read back
+  from the running reference (`scene.activeCamera.position`).
+- *Falling Coins* body count. `playcanvas/ammo` is the exception: the ammo.js build PlayCanvas
+  ships has a fixed heap and aborts with `OOM` at roughly 400 bodies, so that cell places a coin on
+  every 12th Duck triangle (351 coins). ammo.js also multiplies the two bodies' material values,
+  so its ground is `0.5 / 1.0` to give a coin on the ground the reference's `0.2 / 0.8`.
 
 - *Falling Balls* is lit by two directional lights and **no ambient or hemispheric term**: a weak
   one pointing down (`(0.2, -1, 0.2)`, intensity 0.2, which casts the shadows) and the main one

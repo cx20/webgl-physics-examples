@@ -8,7 +8,8 @@ const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/D
 const TEXTURE_COIN_NORMAL = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
-const COIN_INTERVAL = 6;
+// One coin per Duck triangle (the first index of every triangle), as in the reference: 4212 coins.
+const COIN_INTERVAL = 3;
 const MAX_COINS = 6000;
 const GROUND_Y = -10;
 
@@ -35,7 +36,7 @@ function rand(min, max) {
 function getNextPosition() {
   return [
     rand(-25, 25) * PHYSICS_SCALE,
-    rand(10, 20) * PHYSICS_SCALE + 10,
+    (rand(0, 10) + 100) * PHYSICS_SCALE, // y in 10..11, as in the reference
     rand(-25, 25) * PHYSICS_SCALE,
   ];
 }
@@ -149,7 +150,12 @@ function createDebugBox(size, pos, color) {
 // Static box body. Rapier cuboid takes half-extents; the sizes here are full side lengths.
 function createStaticBox(size, pos) {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(pos[0], pos[1], pos[2]));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2), body);
+  // Babylon's default material (0.2 / 0.2), which the reference ground has; see spawnCoins() for
+  // the combine rules.
+  world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2)
+    .setFriction(0.2).setRestitution(0.2)
+    .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+    .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max), body);
 }
 
 function getNumComponents(type) {
@@ -384,7 +390,13 @@ function spawnCoins(coinPositions, meshesByType, debugSphereMesh, typeData) {
     const p = coinPositions[i];
 
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]));
-    world.createCollider(RAPIER.ColliderDesc.ball(td.radius).setDensity(1), body);
+    // Materials as in the reference: a coin friction 0.4 / restitution 0.8 and mass 1. Rapier has
+    // no Babylon.js plugin, so take the reference's effective values: friction combined with Min
+    // and restitution with Max, as Babylon's HavokPlugin does.
+    world.createCollider(RAPIER.ColliderDesc.ball(td.radius).setMass(1)
+      .setFriction(0.4).setRestitution(0.8)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+      .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max), body);
 
     const coinEntity = Rn.createMeshEntity(engine);
     coinEntity.getMesh().setMesh(meshesByType[typeName]);
@@ -461,9 +473,11 @@ async function load() {
   console.log('Total coins:', coins.length);
 
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, -2.19, 11.64]);
-  // Reference view (Babylon.js ArcRotateCamera alpha -30 deg, beta 76 deg, radius 24 around (0, -8, 0)).
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-14 * Math.PI / 180, 60 * Math.PI / 180, 0]);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, 5.81, 11.64]);
+  // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
+  // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
+  // 27.07 from the target and 30.66 deg above it.
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-30.66 * Math.PI / 180, 60 * Math.PI / 180, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;
