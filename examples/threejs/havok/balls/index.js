@@ -8,11 +8,11 @@ const SHOW_DEBUG_COLLIDERS = true;
 let showWireframe = true;
 
 const dataSet = [
-    { imageFile: '../../../../assets/textures/Basketball.jpg', scale: 1.0, restitution: 0.6 },
-    { imageFile: '../../../../assets/textures/BeachBall.jpg',  scale: 0.9, restitution: 0.7 },
-    { imageFile: '../../../../assets/textures/Football.jpg',   scale: 1.0, restitution: 0.55 },
-    { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3, restitution: 0.4 },
-    { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3, restitution: 0.75 },
+    { imageFile: '../../../../assets/textures/Basketball.jpg', scale: 1.0 },
+    { imageFile: '../../../../assets/textures/BeachBall.jpg',  scale: 0.9 },
+    { imageFile: '../../../../assets/textures/Football.jpg',   scale: 1.0 },
+    { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3 },
+    { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3 },
 ];
 
 let HK, worldId;
@@ -41,6 +41,10 @@ function checkResult(result, label) {
 function createStaticBox(size, pos) {
   const sRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
   checkResult(sRes[0], 'HP_Shape_CreateBox static');
+  // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+  // ball friction 0.4 / restitution 0.8, combined like Babylon's HavokPlugin (friction MINIMUM,
+  // restitution MAXIMUM).
+  HK.HP_Shape_SetMaterial(sRes[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bRes = HK.HP_Body_Create();
   checkResult(bRes[0], 'HP_Body_Create static');
   const bodyId = bRes[1];
@@ -57,11 +61,20 @@ function initThree() {
   camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.01, 300);
   camera.position.set(0, 2, 30);
 
-  scene.add(new THREE.AmbientLight(0x3D4143));
-  const dirLight = new THREE.DirectionalLight(0xffffff, 3);
-  dirLight.position.set(30, 100, 50);
-  dirLight.castShadow = true;
-  scene.add(dirLight);
+  // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+  // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+  // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+  // here). three.js shades in linear space, so no one factor matches Babylon's gamma-space
+  // lighting everywhere: 2 x Babylon's intensities gives the reference's ground (0.77 x the grass).
+  const shadowLight = new THREE.DirectionalLight(0xffffff, 0.2 * 2);
+  shadowLight.position.set(-0.2, 1, 0.2).multiplyScalar(20);
+  shadowLight.castShadow = true;
+  shadowLight.shadow.camera.left = shadowLight.shadow.camera.bottom = -20;
+  shadowLight.shadow.camera.right = shadowLight.shadow.camera.top = 20;
+  scene.add(shadowLight);
+  const mainLight = new THREE.DirectionalLight(0xffffff, 2);
+  mainLight.position.set(0.5, 0.5, 0.5);
+  scene.add(mainLight);
 
   renderer = new THREE.WebGLRenderer();
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -90,7 +103,8 @@ function initPhysics() {
   grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
   grassTexture.repeat.set(2, 2);
   const matGround = new THREE.MeshLambertMaterial({ map: grassTexture });
-  const matGroundTrans = new THREE.MeshBasicMaterial({ color: 0x808080, transparent: true, opacity: 0.5 });
+  // The reference boards: white, lit, emissive 0.5 and half transparent.
+  const matGroundTrans = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x808080, transparent: true, opacity: 0.5 });
   const geoBox = new THREE.BoxGeometry(1, 1, 1);
 
   // Ground
@@ -135,7 +149,11 @@ function initPhysics() {
 
   // Balls
   const loader = new THREE.TextureLoader();
-  const textures = dataSet.map(d => loader.load(d.imageFile));
+  const textures = dataSet.map(d => {
+    const t = loader.load(d.imageFile);
+    t.colorSpace = THREE.SRGBColorSpace; // the images are sRGB; without this they are drawn washed out
+    return t;
+  });
   const geoSphere = new THREE.SphereGeometry(1, 20, 10);
 
   for (let i = 0; i < 150; i++) {
@@ -148,9 +166,8 @@ function initPhysics() {
 
     const ssRes = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
     checkResult(ssRes[0], 'HP_Shape_CreateSphere ball');
-    if (typeof HK.HP_Shape_SetMaterial === 'function') {
-      HK.HP_Shape_SetMaterial(ssRes[1], [0.5, 0.5, dataSet[idx].restitution, HK.MaterialCombine.MAXIMUM, HK.MaterialCombine.MAXIMUM]);
-    }
+    HK.HP_Shape_SetMaterial(ssRes[1], [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+    HK.HP_Shape_SetDensity(ssRes[1], 1 / (4 / 3 * Math.PI * radius ** 3)); // every ball weighs 1
     const smRes = HK.HP_Shape_BuildMassProperties(ssRes[1]);
     checkResult(smRes[0], 'HP_Shape_BuildMassProperties ball');
     const sbRes = HK.HP_Body_Create();

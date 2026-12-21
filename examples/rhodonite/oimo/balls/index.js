@@ -139,14 +139,16 @@ const load = async function() {
       iterations: 8,
       gravity: [0, -9.81, 0]
     });
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+    // ball friction 0.4 / restitution 0.8 and mass 1.
     world.add({
       type: 'box',
       size: [400 * PHYSICS_SCALE, 4 * PHYSICS_SCALE, 400 * PHYSICS_SCALE],
       pos: [0, -15 * PHYSICS_SCALE, 0],
       move: false,
       density: 1,
-      friction: 0.6,
-      restitution: 0.5
+      friction: 0.4,
+      restitution: 0.6
     });
 
     const textures = await Promise.all(dataSet.map(d => Rn.Texture.loadFromUrl(engine, d.imageFile)));
@@ -163,11 +165,15 @@ const load = async function() {
     });
     const grassTexture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/grass.jpg');
     materialGround.setTextureParameter('baseColorTexture', grassTexture, sampler);
+    materialGround.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1])); // not metallic: PBR's default metallic 1 reflects no diffuse light
 
     const materialGroundTrans = Rn.MaterialHelper.createPbrUberMaterial(engine, {
         isLighting: true
     });
-    materialGroundTrans.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.5, 0.5, 0.5, 0.5]));
+    // The reference boards are white, lit, emissive 0.5 and half transparent.
+    materialGroundTrans.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([1, 1, 1, 0.5]));
+    materialGroundTrans.setParameter('emissiveFactor', Rn.Vector3.fromCopyArray3([0.5, 0.5, 0.5]));
+    materialGroundTrans.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
     materialGroundTrans.alphaMode = Rn.AlphaMode.Blend;
 
     // Ground
@@ -211,8 +217,8 @@ const load = async function() {
           pos: [pos[0] * PHYSICS_SCALE, pos[1] * PHYSICS_SCALE, pos[2] * PHYSICS_SCALE],
           move: false,
           density: 1,
-          friction: 0.6,
-          restitution: 0.5
+          friction: 0.4,
+          restitution: 0.6
         });
         createDebugBox(
             [size[0] * PHYSICS_SCALE, size[1] * PHYSICS_SCALE, size[2] * PHYSICS_SCALE],
@@ -225,6 +231,7 @@ const load = async function() {
     const materials = dataSet.map((d, idx) => {
         const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
         mat.setTextureParameter('baseColorTexture', textures[idx], sampler);
+        mat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
         return mat;
     });
 
@@ -246,18 +253,22 @@ const load = async function() {
     cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-    // Lights
-    const lightEntity1 = Rn.createLightEntity(engine);
-    const lightComponent1 = lightEntity1.getLight();
-    lightComponent1.type = Rn.LightType.Directional;
-    lightComponent1.intensity = 1.5;
-    lightEntity1.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 4, Math.PI / 6, 0]);
-
-    const lightEntity2 = Rn.createLightEntity(engine);
-    const lightComponent2 = lightEntity2.getLight();
-    lightComponent2.type = Rn.LightType.Directional;
-    lightComponent2.intensity = 0.8;
-    lightEntity2.localEulerAngles = Rn.Vector3.fromCopyArray([Math.PI / 4, -Math.PI / 6, 0]);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+    // camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame), z mirrored here. Rhodonite shades
+    // in linear space, so no one factor matches Babylon's gamma-space lighting everywhere: 1.3 x
+    // Babylon's intensities gives the reference's ground (0.77 x the grass). The lights shine along
+    // their local -z: turned by x first, then y, -z becomes (-cos x sin y, sin x, -cos x cos y).
+    const lights = [
+      [0.2 * 1.3, [-Math.asin(1 / Math.hypot(0.2, 1, 0.2)), -Math.PI / 4, 0]], // along (0.2, -1, -0.2)
+      [1.3, [-Math.asin(1 / Math.sqrt(3)), Math.PI / 4, 0]], // along (-0.5, -0.5, -0.5)
+    ];
+    for (const [intensity, euler] of lights) {
+      const lightEntity = Rn.createLightEntity(engine);
+      lightEntity.getLight().type = Rn.LightType.Directional;
+      lightEntity.getLight().intensity = intensity;
+      lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray(euler);
+    }
 
     // renderPass
     const renderPass = new Rn.RenderPass(engine);
@@ -347,9 +358,9 @@ function populate(materials, ballWireMesh) {
           size: [radius * PHYSICS_SCALE],
           pos: [x * PHYSICS_SCALE, y * PHYSICS_SCALE, z * PHYSICS_SCALE],
           move: true,
-          density: 1,
+          density: 1 / (4 / 3 * Math.PI * (radius * PHYSICS_SCALE) ** 3), // mass 1, as in the reference
           friction: 0.4,
-          restitution: 0.6
+          restitution: 0.8
         }));
 
         const debugEntity = Rn.createMeshEntity(engine);

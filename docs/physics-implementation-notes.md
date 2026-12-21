@@ -864,7 +864,7 @@ default `0.8` rad (45.84°).
 
 | Scene | Bodies | Ground | Start / recycle | Camera (right‑handed eye → target) |
 |-------|--------|--------|-----------------|------------------------------------|
-| `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` | `40 × 0.4 × 40` grass at `y = -1.5`, four `5 × 5 × 0.5` transparent boards | `x,z ∈ ±2.5`, `y ∈ 5..15`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin |
+| `balls` | 150 balls, diameter `1.5 × {1, 0.9, 1, 0.3, 0.3}` (mass 1, friction 0.4, restitution 0.8) | `40 × 0.4 × 40` grass slab at `y = -1.5` (2 × 2 tiles, lit); four `5 × 5 × 0.5` boards at `x` or `z = ±2.5`, `y = 1`: white, emissive 0.5, alpha 0.5 (ground and boards friction 0.4, restitution 0.6) | `x,z ∈ ±2.5`, `y = 5 + rand·10 + 0.02·i`; below `-10` → `y ∈ 10..20` | `(0, 2, 30)` → origin, FOV 0.8 rad, background `#33334b` |
 | `box` | 256 boxes of size 1.5 (mass 1, friction 1, restitution 0), coloured `dataSet[x + (15 - y) * 16]` | `40 × 0.4 × 40` grass slab at `y = -10` (2 × 2 tiles; friction 1, restitution 1) | `x = -13 + x·1.8 + rand·0.1`, `y = 3 + y·1.8`, `z = rand·0.1`; below `-10` → `x,z ∈ ±2.5`, `y ∈ 20..30`, velocity zeroed | `(0, 3, 30)` → origin, background `#33334b` |
 | `cone` | 200 cones, base radius 1, tip radius 0.1, height 4 | `40 × 4 × 40` dark slab at `y = -2`, four `10 × 10 × 1` semi‑transparent walls at `±5` (`y = 5`) | `x,z ∈ ±3.5`, `y ∈ 20..30`; below `-10` → the same region | `(18, 20, 30)` → origin, FOV 60°, background `#3d4047` |
 | `domino` | 16 × 16 dominoes `0.2 × 1.8 × 1.5` (mass 1, friction 0.2, restitution 0.2), coloured `dataSet[x + (15 - y) * 16]`; 16 footballs of diameter 1.5 (mass 1, friction 0.2, restitution 0.2), unlit | `40 × 0.4 × 40` grass slab at `y = -2` (2 × 2 tiles; friction 1, restitution 1) | dominoes at `x = -10 + x·1.5`, `z = -15 + y·1.8`, standing on the ground; a football per row at `x = -10.5`, `y ≈ 1.0` that drops onto the first piece | `(0, 10, -30)` → origin (left‑handed; `(0, 10, 30)` with `z` mirrored in right‑handed renderers), FOV 0.8 rad, background `#33334b` |
@@ -884,6 +884,39 @@ Notes:
   it left every ball nearly black. `box`, `domino`, `football`, `cone`, `coins`, `gltf`,
   `marbles`, `shogi` and `eraser` have a hemispheric light and `minimum` an emissive material,
   so they are not sensitive to this.
+- *Falling Balls* lighting equivalents. With the `StandardMaterial` formula of the *Domino* note
+  below, the ground's top shows `0.77 ×` the grass (`0.2 · 0.96 + 0.58`) and a board
+  `min(light + 0.5, 1)`. Every cell was matched on the median colour of the ground band
+  (reference `(66, 78, 31)` in a 1280 × 720 capture):
+  - Raw WebGL / WebGPU and `wgsl_compute` shaders: `min(c · light + emissive, 1) · texture` with
+    `light = 0.2 · max(dot(n, l1), 0) + max(dot(n, l2), 0)`, `l1 = normalize(-0.2, 1, 0.2)`,
+    `l2 = normalize(0.5, 0.5, 0.5)` (right‑handed; `babylonjs/wgsl_compute` draws in Babylon's
+    left‑handed frame, `(-0.2, 1, -0.2)` and `(0.5, 0.5, -0.5)`). WebGL blending of the boards
+    must keep the canvas alpha, `gl.blendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ZERO, ONE)`,
+    or the page shows through them. `babylonjs/wgsl_compute` blends the boards into its render
+    target, so its `Layer` composites with `ALPHA_PREMULTIPLIED`.
+  - ClayGL, GLBoost and PlayCanvas match with Babylon's intensities (0.2 and 1). PlayCanvas shines
+    a directional light along the entity's `-Y` (`lookAt(dir)`, then `rotateLocal(90, 0, 0)`).
+  - The other linear‑space renderers need a factor that only holds for the ground: three.js 2
+    (not `π`), Rhodonite 1.3, Grimoire.js 2, Filament 2.5 lux at exposure 1. No one factor
+    matches Babylon's gamma‑space sum everywhere.
+  - GLBoost: the Lambert shader adds `ambient light × ambientColor` without the surface colour, so
+    an ambient light of 1 with the boards' `ambientColor` 0.5 is their emissive term (every other
+    lit material sets `ambientColor` 0). The shader also sums the alpha over the directional
+    lights, so with two lights the boards need `baseColor` alpha 0.5 and `opacity` 0.5.
+  - Filament: `KHR_materials_specular` on an `alphaMode: 'BLEND'` material makes gltfio draw it
+    opaque, so the boards leave it out; the ground keeps `specularFactor 0`.
+  - Grimoire.js: a directional light travels along `R · (0, 0, -1)` (the cell sets the rotation
+    as a quaternion), and the PBR material has no UV scale, so the ground uses a `tiled-cube`
+    geometry with texture coordinates `0..2`.
+  - Rhodonite: `metallicRoughnessFactor [0, 1]` (as in *Domino*), the boards `emissiveFactor` 0.5.
+- *Falling Balls* materials: the HavokPlugin combines friction `MINIMUM` and restitution `MAXIMUM`,
+  so a ball meets the ground, the boards and another ball with friction 0.4 and restitution 0.8.
+  The raw Havok cells pass those modes and `HP_Shape_SetDensity(1 / volume)` for mass 1, the Rapier
+  cells set Min / Max rules (Rhodonite through `_getWorld()`, as in *Stacked Boxes*); cannon,
+  ammo.js (PlayCanvas included) and Oimo keep their own combine. The `wgsl_compute` solver uses
+  restitution 0.8 for every ball and one friction value; its friction is a damping of the sliding
+  speed per step, not a coefficient.
 - *Stacked Boxes* collapses because the **ground bounces the bottom row**: Babylon's
   HavokPlugin combines friction with `MINIMUM` and restitution with `MAXIMUM` (its defaults),
   so a box meets the ground with restitution 1. The raw Havok cells pass the same modes,
@@ -994,8 +1027,9 @@ Notes:
   drop in height (`y = 20 + rand * 10 + i * 0.5`) and use the plain region only for recycling.
 - The `wgsl_compute` cells keep their own body count and world scale; only their camera
   direction and background follow the reference (in *Stacked Boxes* also the grass floor and the
-  lighting). *Minimum* is the exception: its `wgsl_compute` cells use the reference sizes (see
-  below).
+  lighting). *Minimum* and *Falling Balls* are the exceptions: their `wgsl_compute` cells use the
+  reference scene (for *Minimum* see below; *Falling Balls* has the 150 balls of the reference
+  sizes and drop region, the ground, the boards and the lights).
 - *Minimum* is mostly drawn at a smaller world scale (a `4 × 0.1 × 4` floor with its top at
   `y = 0` and a unit cube at `y = 2`; PlayCanvas `10 × 0.25 × 10`), which frames the same from
   the scaled camera. The raw Havok, Babylon Lite and `wgsl_compute` cells use the reference's

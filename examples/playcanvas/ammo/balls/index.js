@@ -103,7 +103,23 @@ function init() {
         app.resizeCanvas(canvas.width, canvas.height);
     });
 
-    app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+    // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+    // here). With Babylon's intensities PlayCanvas gives the reference's ground (0.77 x the grass).
+    app.scene.ambientLight = new pc.Color(0, 0, 0);
+    addDirectionalLight([0.2, -1, -0.2], 0.2, true);
+    addDirectionalLight([-0.5, -0.5, -0.5], 1, false);
+
+    // A directional light shines along its entity's -Y. lookAt() turns the entity's -Z to the
+    // direction, and a quarter turn about its x axis then brings -Y there.
+    function addDirectionalLight(dir, intensity, castShadows) {
+        const light = new pc.Entity('light');
+        light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity, castShadows, shadowResolution: 2048 });
+        app.root.addChild(light);
+        light.lookAt(dir[0], dir[1], dir[2]);
+        light.rotateLocal(90, 0, 0);
+    }
 
     function createColorMaterial(color) {
         var material = new pc.StandardMaterial();
@@ -112,24 +128,26 @@ function init() {
         return material;
     }
 
+    // The reference boards are white, lit, emissive 0.5 and half transparent.
     function createTransparentMaterial(color) {
         var material = new pc.StandardMaterial();
         material.opacity = 0.5;
         material.blendType = pc.BLEND_NORMAL;
         material.diffuse = color;
+        material.emissive = new pc.Color(0.5, 0.5, 0.5);
         material.update()
         return material;
     }
 
-    function createTextureMaterial(imageFile, width, height) {
+    function createTextureMaterial(imageFile, width, height, address = pc.ADDRESS_CLAMP_TO_EDGE) {
         let material = new pc.StandardMaterial();
-        material.diffuseMap = getTexture(imageFile, width, height);
+        material.diffuseMap = getTexture(imageFile, width, height, address);
         material.update()
 
         return material;
     }
     
-    function getTexture(imageFile, width, height) {
+    function getTexture(imageFile, width, height, address) {
         // Pre-allocate at the EXACT image dimensions: if the texture is drawn before the image
         // arrives, setSource() uploads with texSubImage2D into this storage, so a different size
         // leaves the image squeezed into a corner (or fails with GL_INVALID_VALUE if it is larger).
@@ -141,8 +159,8 @@ function init() {
         img.onload = function() {
             texture.minFilter = pc.FILTER_LINEAR;
             texture.magFilter = pc.FILTER_LINEAR;
-            texture.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
-            texture.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+            texture.addressU = address;
+            texture.addressV = address;
             texture.setSource(img);
         };
         img.crossOrigin = "anonymous";
@@ -151,17 +169,6 @@ function init() {
     }
 
     //let textureMaterial = createTextureMaterial();
-
-    let light = new pc.Entity("light");
-    light.addComponent("light", {
-        type: "directional",
-        color: new pc.Color(1, 1, 1),
-        castShadows: true,
-        shadowResolution: 2048
-    });
-    //light.setLocalEulerAngles(45, 30, 0);
-    light.setLocalEulerAngles(45, 45, 45);
-    app.root.addChild(light);
 
     let camera = new pc.Entity("camera");
     camera.addComponent("camera", {
@@ -176,6 +183,10 @@ function init() {
     cc.enableFly = false;
     cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 2, 30));
 
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+    // ball friction 0.4 / restitution 0.8 and mass 1 (the rigidbody default). Bullet multiplies
+    // the two bodies' values where Babylon's HavokPlugin takes the smaller friction and the larger
+    // restitution.
     let boxDataSet = [
         { size:[5, 5, 0.5], pos:[ 0, 1,-2.5], rot:[0,0,0] },
         { size:[5, 5, 0.5], pos:[ 0, 1, 2.5], rot:[0,0,0] },
@@ -192,10 +203,10 @@ function init() {
         let box = new pc.Entity("box");
         box.setLocalPosition(pos[0], pos[1], pos[2]);
         box.addComponent("collision", { type: "box", halfExtents: [size[0]/2, size[1]/2, size[2]/2] });
-        box.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.5 });
+        box.addComponent("rigidbody", { type: "static", friction: 0.4, restitution: 0.6 });
         let boxModel = new pc.Entity("boxModel");
         boxModel.setLocalScale(size[0], size[1], size[2]);
-        let whiteMaterial = createTransparentMaterial(new pc.Color(0.5, 0.5, 0.5));
+        let whiteMaterial = createTransparentMaterial(new pc.Color(1, 1, 1));
         boxModel.addComponent("model", { type: "box", material: whiteMaterial });
         box.addChild(boxModel);
         app.root.addChild(box);
@@ -221,11 +232,13 @@ function init() {
     let floor = new pc.Entity("floor");
     floor.setLocalPosition(0, -1.5, 0);
     floor.addComponent("collision", { type: "box", halfExtents: [20, 0.2, 20] });
-    floor.addComponent("rigidbody", { type: "static", friction: 0.6, restitution: 0.8 });
+    floor.addComponent("rigidbody", { type: "static", friction: 0.4, restitution: 0.6 });
     let floorModel = new pc.Entity("floorModel");
     floorModel.setLocalScale(40, 0.4, 40);
     //let floorMaterial = createColorMaterial(new pc.Color(0.8, 0.8, 0.8));
-    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg", 512, 512);
+    let floorMaterial = createTextureMaterial("../../../../assets/textures/grass.jpg", 512, 512, pc.ADDRESS_REPEAT);
+    floorMaterial.diffuseMapTiling = new pc.Vec2(2, 2); // 2 x 2 tiles, as in the reference
+    floorMaterial.update();
     floorModel.addComponent("model", { type: "box", material: floorMaterial });
     floor.addChild(floorModel);
     app.root.addChild(floor);

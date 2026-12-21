@@ -29,7 +29,7 @@ struct SimParams {
     groundHalf  : f32,
 }
 
-const COUNT : u32 = 180u;
+const COUNT : u32 = __BALL_COUNT__u; // injected from index.js
 
 @group(0) @binding(0) var<storage, read> srcStates : array<BallState>;
 @group(0) @binding(1) var<storage, read_write> dstStates : array<BallState>;
@@ -43,6 +43,12 @@ fn quatMul(a : vec4<f32>, b : vec4<f32>) -> vec4<f32> {
         a.w*b.z + a.x*b.y - a.y*b.x + a.z*b.w,
         a.w*b.w - a.x*b.x - a.y*b.y - a.z*b.z,
     );
+}
+
+// Three pseudo-random numbers in 0..1 from a ball's seed and the time.
+fn hash3(seed : f32, t : f32) -> vec3<f32> {
+    let p = vec3<f32>(seed * 127.1 + t * 3.7, seed * 311.7 + t * 1.3, seed * 74.7 + t * 5.1);
+    return fract(sin(p) * 43758.5453);
 }
 
 @compute @workgroup_size(64)
@@ -89,7 +95,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         }
     }
 
-    let wallHalfThickness = 0.2;
+    let wallHalfThickness = 0.25;
     let innerHalf = params.basketHalf - wallHalfThickness;
     let outerHalf = params.basketHalf + wallHalfThickness;
     let tangentDecay = max(1.0 - friction, 0.0);
@@ -215,15 +221,13 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         rot = normalize(quatMul(dq, rot));
     }
 
-    if (pos.y < params.groundY - 16.0 || abs(pos.x) > params.groundHalf + 8.0 || abs(pos.z) > params.groundHalf + 8.0) {
-        let col = f32(i % 15u);
-        let row = f32(i / 15u);
-        pos = vec3<f32>((col - 7.0) * 0.24 + (seed - 0.5) * 0.35,
-                        7.0 + row * 0.35 + seed * 5.0,
-                        (seed - 0.5) * params.basketHalf * 1.2);
-        vel = vec3<f32>((seed - 0.5) * 0.12, -0.05, (0.5 - seed) * 0.12);
+    // A ball that fell below y = -10 is dropped into the box again from y = 10..20, as in the reference.
+    if (pos.y < -10.0) {
+        let h = hash3(seed, params.elapsedTime);
+        pos = vec3<f32>(-2.5 + h.x * 5.0, 10.0 + h.y * 10.0, -2.5 + h.z * 5.0);
+        vel = vec3<f32>(0.0);
         rot = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-        angVel = vec3<f32>(seed * 0.6, seed * 0.3, -seed * 0.4);
+        angVel = vec3<f32>(0.0);
     }
 
     dstStates[i].position = vec4<f32>(pos, seed);
@@ -259,12 +263,12 @@ struct VSOut {
     @builtin(position) position : vec4<f32>,
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>,
-    @location(2) tint : vec3<f32>,
+    @location(2) tint : vec4<f32>,
     @location(3) texIndex : f32,
-    @location(4) texMix : f32,
+    @location(4) kind : f32, // 0 ball, 1 ground, 2 board
 }
 
-const COUNT : u32 = 180u;
+const COUNT : u32 = __BALL_COUNT__u; // injected from index.js
 
 @group(0) @binding(0) var<uniform> camera : Camera;
 @group(0) @binding(1) var<storage, read> states : array<BallState>;
@@ -293,17 +297,17 @@ fn main(
         worldPos = rotByQuat(position * info.x, state.rotation) + state.position.xyz;
         worldNormal = normalize(rotByQuat(normal, state.rotation));
         out.uv = uv;
-        out.tint = vec3<f32>(1.0);
+        out.tint = vec4<f32>(1.0);
         out.texIndex = info.y;
-        out.texMix = 1.0;
+        out.kind = 0.0;
     } else {
         let item = statics[instance - COUNT];
         worldPos = position * item.scale.xyz + item.position.xyz;
         worldNormal = normal;
         out.uv = uv;
-        out.tint = item.color.rgb;
+        out.tint = item.color;
         out.texIndex = 0.0;
-        out.texMix = 0.0;
+        out.kind = item.position.w;
     }
 
     out.normal = worldNormal;
@@ -315,21 +319,33 @@ fn main(
 <script id="fs" type="x-shader/x-fragment">
 @group(0) @binding(4) var texSampler : sampler;
 @group(0) @binding(5) var texAtlas : texture_2d<f32>;
+@group(0) @binding(6) var grassSampler : sampler;
+@group(0) @binding(7) var grassTex : texture_2d<f32>;
 
 @fragment
 fn main(
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>,
-    @location(2) tint : vec3<f32>,
+    @location(2) tint : vec4<f32>,
     @location(3) texIndex : f32,
-    @location(4) texMix : f32,
+    @location(4) kind : f32,
 ) -> @location(0) vec4<f32> {
-    let atlasUv = vec2<f32>((uv.x + texIndex) / 5.0, uv.y);
-    let sampleColor = textureSample(texAtlas, texSampler, atlasUv).rgb;
-    let lightDir = normalize(vec3<f32>(0.55, 0.9, 0.35));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
-    let base = mix(vec3<f32>(1.0), sampleColor, texMix);
-    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), 1.0);
+    // Both textures are sampled before choosing: textureSample needs uniform control flow.
+    let ballColor = textureSample(texAtlas, texSampler, vec2<f32>((uv.x + texIndex) / 5.0, uv.y)).rgb;
+    let grassColor = textureSample(grassTex, grassSampler, uv * 2.0).rgb; // 2 x 2 tiles, as in the reference
+    let isGround = kind > 0.5 && kind < 1.5;
+    let isBoard = kind > 1.5;
+    let base = select(select(ballColor, grassColor, isGround), vec3<f32>(1.0), isBoard);
+    let emissive = select(vec3<f32>(0.0), vec3<f32>(0.5), isBoard); // the boards' emissive 0.5
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+    // camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame); the directions toward the lights,
+    // z mirrored. Babylon multiplies the colour by the light sum (plus the emissive term) and clamps
+    // afterwards; a texture multiplies after the clamp.
+    let n = normalize(normal);
+    let light = 0.2 * max(dot(n, normalize(vec3<f32>(-0.2, 1.0, 0.2))), 0.0)
+              + max(dot(n, normalize(vec3<f32>(0.5, 0.5, 0.5))), 0.0);
+    return vec4<f32>(min(tint.rgb * light + emissive, vec3<f32>(1.0)) * base, tint.a);
 }
 </script>
 

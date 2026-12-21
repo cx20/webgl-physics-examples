@@ -44,14 +44,20 @@ function init() {
     content = new THREE.Object3D();
     scene.add(content);
 
-    scene.add(new THREE.AmbientLight(0x3D4143));
-
-    light = new THREE.DirectionalLight(0xffffff, 3);
-    light.position.set(30, 100, 50);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+    // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+    // here). three.js shades in linear space, so no one factor matches Babylon's gamma-space
+    // lighting everywhere: 2 x Babylon's intensities gives the reference's ground (0.77 x the grass).
+    light = new THREE.DirectionalLight(0xffffff, 0.2 * 2);
+    light.position.set(-0.2, 1, 0.2).multiplyScalar(20);
     light.target.position.set(0, 0, 0);
     light.castShadow = true;
     light.shadow.camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
     scene.add(light);
+    const mainLight = new THREE.DirectionalLight(0xffffff, 2);
+    mainLight.position.set(0.5, 0.5, 0.5);
+    scene.add(mainLight);
 
     buffgeoSphere = new THREE.SphereGeometry(1, 20, 10);
     buffgeoBox = new THREE.BoxGeometry(1, 1, 1);
@@ -61,6 +67,7 @@ function init() {
     for (let i = 0; i < dataSet.length; i++) {
         let imageFile = dataSet[i].imageFile;
         textures[i] = loader.load(imageFile);
+        textures[i].colorSpace = THREE.SRGBColorSpace; // the images are sRGB; without this they are drawn washed out
         matSpheres[i] = new THREE.MeshLambertMaterial({
             map: textures[i],
             name: 'sph' + i
@@ -73,8 +80,10 @@ function init() {
     matGround = new THREE.MeshLambertMaterial({
         map: grassTexture
     });
-    matGroundTrans = new THREE.MeshBasicMaterial({
-        color: 0x808080,
+    // The reference boards: white, lit, emissive 0.5 and half transparent.
+    matGroundTrans = new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        emissive: 0x808080,
         transparent: true,
         opacity: 0.5
     });
@@ -122,7 +131,9 @@ function addStaticBox(size, position, rotation, spec) {
 
 function initCannonPhysics() {
     let max = 150;
-    let groundMaterial = new CANNON.Material('ground')
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+    // friction 0.4 / restitution 0.8 and mass 1. Cannon multiplies the values of the two materials.
+    let groundMaterial = new CANNON.Material({ friction: 0.4, restitution: 0.6 });
     let groundShape = new CANNON.Box(new CANNON.Vec3(40/2, 0.4/2, 40/2));
     let groundBody = new CANNON.Body({mass: 0, material: groundMaterial});
     groundBody.position.set(0, -1.5, 0);
@@ -144,7 +155,7 @@ function initCannonPhysics() {
         let pos = boxDataSet[i].pos;
         let rot = boxDataSet[i].rot;
         let surfaceShape = new CANNON.Box(new CANNON.Vec3(size[0]/2, size[1]/2, size[2]/2));
-        let surfaceBody = new CANNON.Body({mass: 0});
+        let surfaceBody = new CANNON.Body({mass: 0, material: groundMaterial});
         surfaceBody.position.set(pos[0], pos[1], pos[2]);
         surfaceBody.addShape(surfaceShape);
         world.addBody(surfaceBody);
@@ -152,6 +163,7 @@ function initCannonPhysics() {
         addStaticBox(size, pos, rot, true);
     }
 
+    const ballMaterial = new CANNON.Material({ friction: 0.4, restitution: 0.8 });
     let i = max;
 
     while (i--) {
@@ -164,15 +176,12 @@ function initCannonPhysics() {
         let w = 1.5 * scale; // diameter
 
         let shape = new CANNON.Sphere(w/2);
-        let ballMaterial = new CANNON.Material('ball')
-        let ballBody = new CANNON.Body({mass: 1, material:ballMaterial});
+        let ballBody = new CANNON.Body({mass: 1, material: ballMaterial});
         ballBody.addShape(shape);
         ballBody.position.set(x, y, z);
         world.addBody(ballBody);
         bodys[i] = ballBody;
 
-        let ballContactMaterial = new CANNON.ContactMaterial(groundMaterial, ballMaterial, {friction: 0.4, restitution: 0.6});
-        world.addContactMaterial(ballContactMaterial)
 
         meshs[i] = new THREE.Mesh(buffgeoSphere, matSpheres[pos]);
         meshs[i].scale.set(w * 0.5, w * 0.5, w * 0.5);

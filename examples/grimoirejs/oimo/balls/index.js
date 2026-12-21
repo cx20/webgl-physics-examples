@@ -69,6 +69,33 @@ GeometryFactory.addType("collider-sphere-wire", {}, function(gl, attrs) {
     return geometry;
 });
 
+// Grimoire's cube (-1..1 on each axis) with the texture coordinates running 0..2 on every face, so
+// the grass is tiled 2 x 2 on each face as in the reference.
+GeometryFactory.addType("tiled-cube", {}, function(gl, attrs) {
+    const geometry = new Geometry(gl);
+    // [normal, u axis, v axis] for each face, with u x v = normal (counter-clockwise from outside).
+    const faces = [
+        [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]],
+        [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+        [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]]
+    ];
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const positions = [], normals = [], texcoords = [], indices = [];
+    faces.forEach(([n, u, v], f) => {
+        for (const [a, b] of corners) {
+            for (let k = 0; k < 3; k++) positions.push(n[k] + a * u[k] + b * v[k]);
+            normals.push(n[0], n[1], n[2]);
+            texcoords.push(a + 1, b + 1);
+        }
+        indices.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3);
+    });
+    geometry.addAttributes(new Float32Array(positions), { POSITION: { size: 3 } });
+    geometry.addAttributes(new Float32Array(normals), { NORMAL: { size: 3 } });
+    geometry.addAttributes(new Float32Array(texcoords), { TEXCOORD: { size: 2 } });
+    geometry.addIndex("default", indices);
+    return geometry;
+});
+
 function setWireframeVisible(visible) {
     showWireframe = visible;
     for (let i = 0; i < debugNodes.length; i++) {
@@ -102,18 +129,33 @@ function aimCamera(ex, ey, ez) {
     control._lastCenter = null; // forces the next $update to re-apply the transform
 }
 
+// A directional light shines along its node's forward axis, (0, 0, -1) turned by its rotation: the
+// rotation is the shortest turn from (0, 0, -1) to the direction.
+function aimLight(id, dx, dy, dz) {
+    const len = Math.hypot(dx, dy, dz);
+    const d = [dx / len, dy / len, dz / len];
+    // q = (axis * sin(a / 2), cos(a / 2)) from (cross(f, d), 1 + dot(f, d)) normalised, f = (0, 0, -1).
+    const q = [d[1], -d[0], 0, 1 - d[2]];
+    const n = Math.hypot(q[0], q[1], q[2], q[3]);
+    gr("#main")("#" + id).setAttribute("rotation", new Quaternion([q[0] / n, q[1] / n, q[2] / n, q[3] / n]));
+}
+
 gr(function() {
     aimCamera(0, 2, 30);
+    // The reference's lights travel along (0.2, -1, 0.2) and (-0.5, -0.5, 0.5) in Babylon's
+    // left-handed frame; z is mirrored here.
+    aimLight("light1", 0.2, -1, -0.2);
+    aimLight("light2", -0.5, -0.5, -0.5);
     const scene = gr("#main")("scene").single();
-    // As in the reference: 150 balls dropped over the container (x, z in -2.5..2.5, y in 5..15),
-    // diameter 1.5 x the scale of the texture. Grimoire's sphere has radius 1, so the node scale
-    // is the radius.
     for (let i = 0; i < 150; i++) {
-        let idx = Math.floor(Math.random() * dataSet.length);
+        const idx = Math.floor(Math.random() * dataSet.length);
+        const radius = 1.5 * dataSet[idx].scale / 2; // Grimoire's sphere has radius 1
         scene.addChildByName("rigid-sphere", {
             texture: dataSet[idx].imageFile,
-            scale: 1.5 / 2 * dataSet[idx].scale,
-            position: [-2.5 + Math.random() * 5, 5 + Math.random() * 10, -2.5 + Math.random() * 5],
+            scale: radius,
+            position: [-2.5 + Math.random() * 5, 5 + Math.random() * 10 + i * 0.02, -2.5 + Math.random() * 5],
+            friction: 0.4,
+            restitution: 0.8
         });
     }
 });
@@ -122,7 +164,7 @@ gr.register(() => {
         attributes: {
         },
         $awake: function() {
-            this.world = new OIMO.World({timestep: 1/60, gravity: [0, -9.81, 0]});
+            this.world = new OIMO.World({gravity: [0, -9.81, 0]});
         },
         $update: function() {
             this.world.step();
@@ -139,8 +181,8 @@ gr.register(() => {
                 converter: "Boolean",
                 default: true
             },
-            // Materials as in the reference: balls friction 0.4 / restitution 0.6; the ground and
-            // the boards set friction 0.6 / restitution 0.5 in index.html.
+            // Materials as in the reference: the ground and the boards friction 0.4 / restitution
+            // 0.6 (the defaults here), a ball friction 0.4 / restitution 0.8 and mass 1.
             friction: {
                 converter: "Number",
                 default: 0.4
@@ -163,7 +205,7 @@ gr.register(() => {
                 pos: [p.X, p.Y, p.Z],
                 rot: [r.X, r.Y, r.Z],
                 move: this.move,
-                density: 1,
+                density: this.shape == "box" ? 1 : 1 / (4 / 3 * Math.PI * s.X ** 3),
                 friction: this.friction,
                 restitution: this.restitution
             });
@@ -195,8 +237,7 @@ gr.register(() => {
                 this.wireNode.setAttribute("position", [p.x, p.y, p.z]);
                 this.wireNode.setAttribute("rotation", new Quaternion([r.x, r.y, r.z, r.w]));
             }
-            if ( this.move && p.y < -10 ) {
-                // A ball that fell off the ground drops again over the container, as in the reference.
+            if ( p.y < -10 ) {
                 const x = -2.5 + Math.random() * 5;
                 const y = 10 + Math.random() * 10;
                 const z = -2.5 + Math.random() * 5;

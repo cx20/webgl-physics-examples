@@ -12,6 +12,7 @@ struct Uniforms {
     viewProj : mat4x4<f32>,
     model : mat4x4<f32>,
     tint : vec4<f32>,
+    emissive : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms : Uniforms;
@@ -41,6 +42,7 @@ struct Uniforms {
     viewProj : mat4x4<f32>,
     model : mat4x4<f32>,
     tint : vec4<f32>,
+    emissive : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms : Uniforms;
@@ -52,10 +54,16 @@ fn main(
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>
 ) -> @location(0) vec4<f32> {
-    let lightDir = normalize(vec3<f32>(0.6, 0.9, 0.4));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+    // camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame); the directions toward the lights,
+    // z mirrored. Babylon multiplies the colour by the light sum (plus the emissive term) and clamps
+    // afterwards; a texture multiplies after the clamp.
+    let n = normalize(normal);
+    let light = 0.2 * max(dot(n, normalize(vec3<f32>(-0.2, 1.0, 0.2))), 0.0)
+              + max(dot(n, normalize(vec3<f32>(0.5, 0.5, 0.5))), 0.0);
     let base = textureSample(tex, samp, uv).rgb;
-    return vec4<f32>(base * uniforms.tint.rgb * diffuse, uniforms.tint.a);
+    return vec4<f32>(min(uniforms.tint.rgb * light + uniforms.emissive.rgb, vec3<f32>(1.0)) * base, uniforms.tint.a);
 }
 </script>
 

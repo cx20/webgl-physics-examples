@@ -54,20 +54,24 @@ function init() {
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);
 
-    // Lights as in the other GLBoost cells: the reference has a hemispheric light from above and a
-    // directional light travelling down and away from the camera. GLBoost's shaders take no
-    // hemispheric light, so directional lights stand in for it (1 from straight above, 0.5 from the
-    // camera's side and from either side).
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the camera
+    // ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored here). A GLBoost directional
+    // light points toward the light along (0, 1, 0) turned by its rotation in degrees, x first and
+    // z last: (-cos x sin z, cos x cos z, sin x).
+    const deg = 180 / Math.PI;
     const lights = [
-        [1.0, [Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0]], // the reference's directional light
-        [1.0, [0, 0, 0]],
-        [0.5, [90, 0, 0]],
-        [0.5, [0, 0, -90]],
-        [0.5, [0, 0, 90]]
+        [0.2, [Math.asin(0.2 / Math.hypot(0.2, 1, 0.2)) * deg, 0, Math.atan2(0.2, 1) * deg]], // toward (-0.2, 1, 0.2)
+        [1.0, [Math.asin(1 / Math.sqrt(3)) * deg, 0, -45]] // toward (0.5, 0.5, 0.5)
     ];
     for (const [intensity, rotate] of lights) {
         scene.addChild(glBoostContext.createDirectionalLight(new GLBoost.Vector3(intensity, intensity, intensity), new GLBoost.Vector3(rotate[0], rotate[1], rotate[2])));
     }
+    // GLBoost's Lambert shader adds the ambient light times the material's ambient colour without
+    // multiplying it by the surface colour, so an ambient light of 1 gives the boards their emissive
+    // 0.5 (their ambient colour); every other lit material has a black ambient colour.
+    scene.addChild(glBoostContext.createAmbientLight(new GLBoost.Vector3(1, 1, 1)));
+
     // oimo init
     world = new OIMO.World({ 
         timestep: 1/60, 
@@ -90,30 +94,28 @@ function init() {
 }
 
 function populate() {
-    // The reference scene: 150 balls, a 40 x 0.4 x 40 grass slab at y = -1.5 and four transparent
-    // 5 x 5 x 0.5 boards around the centre (ground and boards friction 0.6 / restitution 0.5).
     let max = 150;
 
-    let ground2 = world.add({
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+    // ball friction 0.4 / restitution 0.8 and mass 1.
+    world.add({
         type: "box",
         size: [40, 0.4, 40],
         pos: [0, -1.5, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.6,
-        restitution: 0.5,
+        friction: 0.4,
+        restitution: 0.6,
     });
-
-    addStaticBox([40, 0.4, 40], [0,-1.5,0], [0,0,0]);
+    addGround([40, 0.4, 40], [0, -1.5, 0]);
 
     let boxDataSet = [
         { size:[5, 5,  0.5], pos:[  0, 1,-2.5], rot:[0,0,0] },
         { size:[5, 5,  0.5], pos:[  0, 1, 2.5], rot:[0,0,0] },
         { size:[ 0.5, 5, 5], pos:[-2.5, 1,  0], rot:[0,0,0] },
-        { size:[ 0.5, 5, 5], pos:[ 2.5, 1,  0], rot:[0,0,0] } 
+        { size:[ 0.5, 5, 5], pos:[ 2.5, 1,  0], rot:[0,0,0] }
     ];
-    
     let surfaces = [];
     for ( let i = 0; i < boxDataSet.length; i++ ) {
         let size = boxDataSet[i].size
@@ -127,15 +129,14 @@ function populate() {
             rot: rot,
             move: false,
             density: 1,
-            friction: 0.6,
-            restitution: 0.5,
+            friction: 0.4,
+            restitution: 0.6,
         });
-        addStaticBox(size, pos, rot, true);
+
+        addStaticBox(size, pos, rot);
     }
 
-    let w;	
-    let h;
-    let d;
+    let w;
     let textures = [];
     let materials = [];
     for (let i = 0; i < dataSet.length; i++) {
@@ -146,34 +147,30 @@ function populate() {
 
         materials[i].setTexture(textures[i]);
         materials[i].shaderClass = GLBoost.LambertShader;
+        materials[i].ambientColor = new GLBoost.Vector4(0, 0, 0, 1);
    }
 
     let x, y, z;
     let i = max;
     while (i--){
-        // As in the reference: dropped over the container (x, z in -2.5..2.5, y in 5..15), diameter
-        // 1.5 x the scale of its texture, friction 0.4 / restitution 0.6.
-        x = -2.5 + Math.random()*5;
-        y = 5 + Math.random()*10;
-        z = -2.5 + Math.random()*5;
-
+        x = -2.5 + Math.random() * 5;
+        y = 5 + Math.random() * 10 + i * 0.02;
+        z = -2.5 + Math.random() * 5;
         let pos = Math.floor(Math.random() * dataSet.length);
-        let scale = dataSet[pos].scale;
-        w = 1.5 * scale;
+        w = 1.5 * dataSet[pos].scale; // diameter
         bodys[i] = world.add({
             type: "sphere",
             size: [w*0.5],
             pos: [x, y, z],
             rot: [0, 0, 0],
             move: true,
-            density: 1,
+            density: 1 / (4 / 3 * Math.PI * (w * 0.5) ** 3), // mass 1, as in the reference
             friction: 0.4,
-            restitution: 0.6,
+            restitution: 0.8,
         });
-
-        let geoBox = glBoostContext.createSphere(w*0.5, 24, 24, null);
+        let geoBox = glBoostContext.createSphere(w*0.5, 30, 30, null);
         meshs[i] = glBoostContext.createMesh(geoBox, materials[pos]);
-        meshs[i].translate = new GLBoost.Vector3(w*0.5, w*0.5, w*0.5);
+        meshs[i].translate = new GLBoost.Vector3(x, y, z);
         scene.addChild(meshs[i]);
 
         // Per-ball collider wireframe (matches the Oimo sphere radius w*0.5)
@@ -188,8 +185,8 @@ function populate() {
     setWireframeVisible(showWireframe);
 }
 
-// createCube maps the whole picture on each face; the texcoords stay in geometry._vertices until
-// the first draw uploads them.
+// The reference tiles the grass 2 x 2 on each face of the ground. createCube maps the whole picture
+// on each face; the texcoords stay in geometry._vertices until the first draw uploads them.
 function tileTexcoords(geometry, n) {
     const uv = geometry._vertices.texcoord;
     for (let i = 0; i < uv.length; i++) {
@@ -197,28 +194,37 @@ function tileTexcoords(geometry, n) {
     }
 }
 
-function addStaticBox(size, position, rotation, spec) {
-    let geo1;
+function addGround(size, position) {
+    let geo = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(1, 1, 1, 1));
+    tileTexcoords(geo, 2);
     let material = glBoostContext.createClassicMaterial();
-    if ( spec ) {
-        // a transparent board of the container
-        geo1 = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(0.5, 0.5, 0.5, 1));
-        material.shaderClass = GLBoost.LambertShader;
-        material.baseColor = new GLBoost.Vector4(0.5, 0.5, 0.5, 0.5);
-    } else {
-        // the grass ground, tiled 2 x 2 as in the reference
-        geo1 = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(1, 1, 1, 1));
-        tileTexcoords(geo1, 2);
-        material.setTexture(glBoostContext.createTexture('../../../../assets/textures/grass.jpg'));
-        material.baseColor = new GLBoost.Vector4(1, 1, 1, 1);
-    }
+    material.setTexture(glBoostContext.createTexture('../../../../assets/textures/grass.jpg'));
+    material.shaderClass = GLBoost.LambertShader;
+    material.ambientColor = new GLBoost.Vector4(0, 0, 0, 1);
+    let mesh = glBoostContext.createMesh(geo, material);
+    mesh.translate = new GLBoost.Vector3(position[0], position[1], position[2]);
+    scene.addChild(mesh);
+    addStaticWireframe(size, position);
+}
+
+// The reference boards are white, lit, emissive 0.5 (see the ambient light) and half transparent.
+function addStaticBox(size, position, rotation) {
+    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(1, 1, 1, 1));
+    let material = glBoostContext.createClassicMaterial();
+    material.shaderClass = GLBoost.LambertShader;
+    material.ambientColor = new GLBoost.Vector4(0.5, 0.5, 0.5, 1);
+    // The Lambert shader adds up the alpha of every directional light (two here) before the mesh's
+    // opacity scales it, so an alpha of 0.5 and an opacity of 0.5 give the boards an alpha of 0.5.
+    material.baseColor = new GLBoost.Vector4(1, 1, 1, 0.5);
     let mground1 = glBoostContext.createMesh(geo1, material);
     mground1.translate = new GLBoost.Vector3(position[0], position[1], position[2]);
-    if ( spec ) {
-        mground1.opacity = 0.5;
-    }
+    mground1.opacity = 0.5;
     mground1.dirty = true;
     scene.addChild( mground1 );
+    addStaticWireframe(size, position);
+}
+
+function addStaticWireframe(size, position) {
 
     // Collider wireframe (matches the Oimo box, full size)
     let wireGeo = createWireframeBoxGeometry(size[0], size[1], size[2], DEBUG_COLOR_STATIC);
@@ -257,10 +263,9 @@ function animate() {
             debugMesh.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
         }
         if ( p.y < -10 ) {
-            // A ball that fell off the ground drops again over the container, as in the reference.
-            x = -2.5 + Math.random()*5;
-            y = 10 + Math.random()*10;
-            z = -2.5 + Math.random()*5;
+            x = -2.5 + Math.random() * 5;
+            y = 10 + Math.random() * 10;
+            z = -2.5 + Math.random() * 5;
             bodys[i].resetPosition(x, y, z);
         }
     }

@@ -1,24 +1,22 @@
-const computeShaderWGSL = document.getElementById('cs').textContent;
-const vertexShaderWGSL = document.getElementById('vs').textContent;
-const fragmentShaderWGSL = document.getElementById('fs').textContent;
-const lineVertexShaderWGSL = document.getElementById('vs-line').textContent;
-const lineFragmentShaderWGSL = document.getElementById('fs-line').textContent;
-
 const canvas = document.getElementById('c');
 
-const BALL_COUNT = 180;
+const BALL_COUNT = 150;
 const STATIC_COUNT = 5;
-const INSTANCE_COUNT = BALL_COUNT + STATIC_COUNT;
 const STATE_FLOATS = 16;
 const INFO_FLOATS = 4;
 const STATIC_FLOATS = 12;
 const SUBSTEPS = 4;
+// The reference scene: an open 5 x 5 x 5 box of boards 0.5 thick at the centre (top at y = 3.5) on a
+// 40 x 0.4 x 40 ground whose top is at y = -1.3.
 const BASKET_HALF = 2.5;
-const BASKET_TOP = 4.0;
-const GROUND_Y = -1.0;
-const GROUND_HALF = 10.0;
-const RESTITUTIONS = [0.72, 0.82, 0.76, 0.48, 0.72];
-const FRICTIONS = [0.035, 0.02, 0.035, 0.08, 0.055];
+const BASKET_TOP = 3.5;
+const GROUND_Y = -1.3;
+const GROUND_HALF = 20.0;
+// Restitution 0.8 for every ball, the reference ball's (Babylon's HavokPlugin takes the larger of two
+// restitutions, so the ground's 0.6 never wins). This solver's friction is a damping of the sliding
+// speed per step rather than a coefficient: one value for every ball, as the reference has one.
+const RESTITUTION = 0.8;
+const FRICTION = 0.035;
 const BALL_SIZE_SCALES = [1.0, 0.9, 1.0, 0.3, 0.3];
 const TEXTURE_FILES = [
     '../../../../assets/textures/Basketball.jpg',
@@ -27,15 +25,38 @@ const TEXTURE_FILES = [
     '../../../../assets/textures/Softball.jpg',
     '../../../../assets/textures/TennisBall.jpg',
 ];
+const GRASS_FILE = '../../../../assets/textures/grass.jpg';
+
+// The shaders take the ball count from here, so it always matches the buffers.
+const withCount = (id) => document.getElementById(id).textContent.replace(/__BALL_COUNT__/g, String(BALL_COUNT));
+const computeShaderWGSL = withCount('cs');
+const vertexShaderWGSL = withCount('vs');
+const fragmentShaderWGSL = document.getElementById('fs').textContent;
+const lineVertexShaderWGSL = document.getElementById('vs-line').textContent;
+const lineFragmentShaderWGSL = document.getElementById('fs-line').textContent;
+
+// Each ball's kind, radius (diameter 1.5 x the kind's scale) and drop point, picked at random as in
+// the reference: x, z in -2.5..2.5 and y = 5 + 10 * random + 0.02 * i. The seed feeds the shader's
+// random numbers.
+const balls = Array.from({ length: BALL_COUNT }, (_, i) => {
+    const texIdx = Math.floor(Math.random() * BALL_SIZE_SCALES.length);
+    return {
+        texIdx,
+        radius: 1.5 * BALL_SIZE_SCALES[texIdx] / 2,
+        pos: [-2.5 + Math.random() * 5, 5 + Math.random() * 10 + i * 0.02, -2.5 + Math.random() * 5],
+        seed: Math.random(),
+    };
+});
 
 let device, context, format, depthTexture;
-let renderPipeline, computePipeline, linePipeline;
+let renderPipeline, boardPipeline, computePipeline, linePipeline;
 let sphereMesh, cubeMesh;
 let debugSphereVertexBuffer, debugSphereIndexBuffer, debugBoxVertexBuffer, debugBoxIndexBuffer;
 let cameraBuffer, ballInfoBuffer, staticBuffer, simParamsBuffer;
-let sampler, textureView;
+let sampler, textureView, grassSampler, grassView;
 let stateBuffers = [];
 let renderBindGroups = [];
+let boardBindGroups = [];
 let computeBindGroups = [];
 let lineBindGroups = [];
 let currentState = 0;
@@ -176,27 +197,24 @@ async function createTextureAtlas() {
     return tex;
 }
 
+async function createGrassTexture() {
+    const img = await loadImage(GRASS_FILE);
+    const tex = device.createTexture({
+        size: [img.naturalWidth, img.naturalHeight, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture({ source: img }, { texture: tex }, [img.naturalWidth, img.naturalHeight]);
+    return tex;
+}
+
 function createInitialStates() {
     const states = new Float32Array(BALL_COUNT * STATE_FLOATS);
     for (let i = 0; i < BALL_COUNT; i++) {
-        const seed = ((i * 37) % 101) / 101;
         const base = i * STATE_FLOATS;
-        const col = i % 15;
-        const row = Math.floor(i / 15);
-        states[base + 0] = (col - 7) * 0.24 + (seed - 0.5) * 0.35;
-        states[base + 1] = 7 + row * 0.35 + seed * 5;
-        states[base + 2] = (seed - 0.5) * BASKET_HALF * 1.2;
-        states[base + 3] = seed;
-        states[base + 4] = (seed - 0.5) * 0.12;
-        states[base + 5] = -0.05;
-        states[base + 6] = (0.5 - seed) * 0.12;
-        states[base + 8] = 0;
-        states[base + 9] = 0;
-        states[base + 10] = 0;
-        states[base + 11] = 1;
-        states[base + 12] = seed * 0.6;
-        states[base + 13] = seed * 0.3;
-        states[base + 14] = -seed * 0.4;
+        states.set(balls[i].pos, base);
+        states[base + 3] = balls[i].seed;
+        states[base + 11] = 1; // rotation (0, 0, 0, 1); the velocities start at 0
     }
     return states;
 }
@@ -204,30 +222,25 @@ function createInitialStates() {
 function createBallInfos() {
     const infos = new Float32Array(BALL_COUNT * INFO_FLOATS);
     for (let i = 0; i < BALL_COUNT; i++) {
-        const textureIndex = (i * 7) % BALL_SIZE_SCALES.length;
-        const seed = ((i * 37) % 101) / 101;
-        const radius = (0.5 + seed * 0.25) * BALL_SIZE_SCALES[textureIndex];
-        const base = i * INFO_FLOATS;
-        infos[base + 0] = radius;
-        infos[base + 1] = textureIndex;
-        infos[base + 2] = RESTITUTIONS[textureIndex];
-        infos[base + 3] = FRICTIONS[textureIndex];
+        infos.set([balls[i].radius, balls[i].texIdx, RESTITUTION, FRICTION], i * INFO_FLOATS);
     }
     return infos;
 }
 
+// The ground (kind 1: grass, tiled 2 x 2) and the four boards (kind 2: white, emissive 0.5 and half
+// transparent), as in the reference. The kind travels in position.w, the alpha in color.a.
 function createStaticItems() {
     const items = new Float32Array(STATIC_COUNT * STATIC_FLOATS);
     const data = [
-        { pos: [0, -2, 0], scale: [20, 2, 20], color: [0.22, 0.22, 0.24, 1] },
-        { pos: [0, 1.5, -2.5], scale: [4.8, 5, 0.4], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [0, 1.5, 2.5], scale: [4.8, 5, 0.4], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [-2.5, 1.5, 0], scale: [0.4, 5, 4.8], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [2.5, 1.5, 0], scale: [0.4, 5, 4.8], color: [0.25, 0.28, 0.3, 1] },
+        { pos: [0, -1.5, 0], scale: [40, 0.4, 40], kind: 1, color: [1, 1, 1, 1] },
+        { pos: [0, 1, -2.5], scale: [5, 5, 0.5], kind: 2, color: [1, 1, 1, 0.5] },
+        { pos: [0, 1, 2.5], scale: [5, 5, 0.5], kind: 2, color: [1, 1, 1, 0.5] },
+        { pos: [-2.5, 1, 0], scale: [0.5, 5, 5], kind: 2, color: [1, 1, 1, 0.5] },
+        { pos: [2.5, 1, 0], scale: [0.5, 5, 5], kind: 2, color: [1, 1, 1, 0.5] },
     ];
     for (let i = 0; i < data.length; i++) {
         const base = i * STATIC_FLOATS;
-        items.set([...data[i].pos, 0], base);
+        items.set([...data[i].pos, data[i].kind], base);
         items.set([...data[i].scale, 0], base + 4);
         items.set(data[i].color, base + 8);
     }
@@ -235,9 +248,9 @@ function createStaticItems() {
 }
 
 function writeCamera(timeMs) {
-    const eye = [0, 2.3, 30];
+    const eye = [0, 2, 30];
     mat4Perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 150);
-    mat4LookAt(viewMatrix, eye, [0, 0.3, 0], [0, 1, 0]);
+    mat4LookAt(viewMatrix, eye, [0, 0, 0], [0, 1, 0]);
     mat4Multiply(viewProjectionMatrix, projectionMatrix, viewMatrix);
     device.queue.writeBuffer(cameraBuffer, 0, viewProjectionMatrix);
 }
@@ -333,7 +346,11 @@ function frame(timeMs) {
     renderPass.setPipeline(renderPipeline);
     renderPass.setBindGroup(0, renderBindGroups[currentState]);
     drawMesh(renderPass, sphereMesh, BALL_COUNT);
-    drawMesh(renderPass, cubeMesh, STATIC_COUNT, BALL_COUNT);
+    drawMesh(renderPass, cubeMesh, 1, BALL_COUNT); // the ground
+    // The half-transparent boards last, blended over the rest without writing depth.
+    renderPass.setPipeline(boardPipeline);
+    renderPass.setBindGroup(0, boardBindGroups[currentState]);
+    drawMesh(renderPass, cubeMesh, STATIC_COUNT - 1, BALL_COUNT + 1);
 
     if (showWireframe) {
         renderPass.setPipeline(linePipeline);
@@ -403,8 +420,10 @@ async function init() {
     });
     const texture = await createTextureAtlas();
     textureView = texture.createView();
+    grassSampler = device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear' });
+    grassView = (await createGrassTexture()).createView();
 
-    renderPipeline = device.createRenderPipeline({
+    const meshPipeline = (blend, depthWriteEnabled) => device.createRenderPipeline({
         layout: 'auto',
         vertex: {
             module: device.createShaderModule({ code: vertexShaderWGSL }),
@@ -418,11 +437,16 @@ async function init() {
         fragment: {
             module: device.createShaderModule({ code: fragmentShaderWGSL }),
             entryPoint: 'main',
-            targets: [{ format }],
+            targets: [{ format, blend }],
         },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare: 'less' },
     });
+    renderPipeline = meshPipeline(undefined, true);
+    boardPipeline = meshPipeline({
+        color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+    }, false);
 
     linePipeline = device.createRenderPipeline({
         layout: 'auto',
@@ -451,17 +475,21 @@ async function init() {
     createDebugLineMeshes();
 
     for (let i = 0; i < 2; i++) {
-        renderBindGroups.push(device.createBindGroup({
-            layout: renderPipeline.getBindGroupLayout(0),
-            entries: [
-                { binding: 0, resource: { buffer: cameraBuffer } },
-                { binding: 1, resource: { buffer: stateBuffers[i] } },
-                { binding: 2, resource: { buffer: ballInfoBuffer } },
-                { binding: 3, resource: { buffer: staticBuffer } },
-                { binding: 4, resource: sampler },
-                { binding: 5, resource: textureView },
-            ],
-        }));
+        for (const [pipeline, groups] of [[renderPipeline, renderBindGroups], [boardPipeline, boardBindGroups]]) {
+            groups.push(device.createBindGroup({
+                layout: pipeline.getBindGroupLayout(0),
+                entries: [
+                    { binding: 0, resource: { buffer: cameraBuffer } },
+                    { binding: 1, resource: { buffer: stateBuffers[i] } },
+                    { binding: 2, resource: { buffer: ballInfoBuffer } },
+                    { binding: 3, resource: { buffer: staticBuffer } },
+                    { binding: 4, resource: sampler },
+                    { binding: 5, resource: textureView },
+                    { binding: 6, resource: grassSampler },
+                    { binding: 7, resource: grassView },
+                ],
+            }));
+        }
 
         computeBindGroups.push(device.createBindGroup({
             layout: computePipeline.getBindGroupLayout(0),
