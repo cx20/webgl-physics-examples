@@ -431,7 +431,8 @@ function frame(timeMs) {
 
     renderPass.setPipeline(groundPipeline);
     const groundModel = mat4TRS([0, GROUND_Y, 0], [0, 0, 0, 1], [20, 1, 20]);
-    writeGroundUniforms(groundUniformBuffer, viewProjectionMatrix, groundModel, [0.7, 0.7, 0.7, 1]);
+    // 0.896 x the shader's diffuse term for a face turned up (0.788) = 0.706: the reference's grey of 180.
+    writeGroundUniforms(groundUniformBuffer, viewProjectionMatrix, groundModel, [0.896, 0.896, 0.896, 1]);
     renderPass.setBindGroup(0, groundBindGroup);
     renderPass.setVertexBuffer(0, groundMesh.positionBuffer);
     renderPass.setVertexBuffer(1, groundMesh.normalBuffer);

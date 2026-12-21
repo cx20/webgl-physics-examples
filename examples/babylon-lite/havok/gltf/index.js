@@ -93,7 +93,7 @@ async function main() {
 
     // Ground: a 20 x 0.5 x 20 slab whose top sits at y = 0.
     const groundMat = createStandardMaterial();
-    groundMat.diffuseColor = [0.5, 0.5, 0.5];
+    groundMat.diffuseColor = [1, 1, 1]; // white, as the reference's default material: 0.7 x 255 = grey 179
     groundMat.specularColor = [0, 0, 0];
     const GW = 20, GH = 0.5, GD = 20;
     const ground = createBox(engine, 1);

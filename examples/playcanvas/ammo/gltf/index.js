@@ -65,19 +65,15 @@ function init() {
         app.resizeCanvas(canvas.width, canvas.height);
     });
 
-    app.scene.ambientLight = new pc.Color(0.2, 0.2, 0.2);
+    // Lights: the reference has one hemispheric light from straight above (intensity 0.7, black ground
+    // colour) on white materials, i.e. 0.7 on a face turned up and 0.35 on a vertical one. PlayCanvas
+    // has no hemispheric light: an ambient term and a directional light pointing straight down stand
+    // in for it. PlayCanvas adds them up in linear space after converting each from gamma space, so
+    // the directional light is 0.626 = (0.7^2.2 - 0.35^2.2)^(1 / 2.2): the ground shows the reference's 180.
+    app.scene.ambientLight = new pc.Color(0.35, 0.35, 0.35);
 
     function createColorMaterial(color) {
         var material = new pc.StandardMaterial();
-        material.diffuse = color;
-        material.update()
-        return material;
-    }
-
-    function createTransparentMaterial(color) {
-        var material = new pc.StandardMaterial();
-        material.opacity = 0.5;
-        material.blendType = pc.BLEND_NORMAL;
         material.diffuse = color;
         material.update()
         return material;
@@ -106,18 +102,15 @@ function init() {
         return texture;
     }
 
-    let whiteMaterial = createColorMaterial(new pc.Color(0.7, 0.7, 0.7));
-    let transparentMaterial = createTransparentMaterial(new pc.Color(1, 1, 1));
+    let whiteMaterial = createColorMaterial(new pc.Color(1, 1, 1)); // the reference ground is white, see the lights
 
     let light = new pc.Entity("light");
     light.addComponent("light", {
         type: "directional",
         color: new pc.Color(1, 1, 1),
-        castShadows: true,
-        shadowResolution: 2048
+        intensity: 0.626
     });
-    //light.setLocalEulerAngles(45, 30, 0);
-    light.setLocalEulerAngles(45, 45, 45);
+    light.setLocalEulerAngles(0, 0, 0); // shines along -Y
     app.root.addChild(light);
 
     let camera = new pc.Entity("camera");
@@ -145,17 +138,13 @@ function init() {
         });
         let aabb = duckModel.model.meshInstances[0].aabb;
         let center = aabb.center;
-        let half = aabb.halfExtents;
+        // The reference's 1.5 x 1.5 x 1.0 box collider around the centre of the bounding box.
+        let half = new pc.Vec3(0.75, 0.75, 0.5);
         duckModel.setLocalPosition(-center.x, -center.y, -center.z);
         duckBody.setLocalPosition(0, 10, 0);
         duckBody.addComponent("collision", { type: "box", halfExtents: [half.x, half.y, half.z] });
         duckBody.addComponent("rigidbody", { type: "dynamic", friction: 0.5, restitution: 0 });
         duckBody.addChild(duckModel);
-
-        let boundingBoxModel = new pc.Entity("boundingBox");
-        boundingBoxModel.setLocalScale(half.x*2, half.y*2, half.z*2);
-        boundingBoxModel.addComponent("model", { type: "box", material: transparentMaterial });
-        duckBody.addChild(boundingBoxModel);
 
         // Start with a slight tilt (euler 8, 0, 10 deg) and a spin, as in the reference.
         duckBody.setLocalEulerAngles(8, 0, 10);

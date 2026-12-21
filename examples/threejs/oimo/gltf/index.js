@@ -74,9 +74,9 @@ function loadDuck() {
 
 function createPlane(w, h) {
     let geometry = new THREE.PlaneGeometry(w, h);
-    let material = new THREE.MeshPhongMaterial({
-        color: 0xffffff, specular: 0x000000, shininess: 0
-    });
+    // Unlit: the reference ground is a white plane under one hemispheric light of 0.7 from straight
+    // above, which renders as a uniform grey of 180 (no shadow, no shading).
+    let material = new THREE.MeshBasicMaterial({ color: 0xb4b4b4 });
     let mesh = new THREE.Mesh(geometry, material);
     mesh.position.y = 0;
 

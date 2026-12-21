@@ -28,7 +28,9 @@ async function initScene() {
     scene.add(new THREE.AmbientLight(0x404040));
 
     const groundGeo  = new THREE.PlaneGeometry(20, 20);
-    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0xb3b3b3 }));
+    // Unlit: the reference ground is a white plane under one hemispheric light of 0.7 from straight
+    // above, which renders as a uniform grey of 180 (no shadow, no shading).
+    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshBasicMaterial({ color: 0xb4b4b4 }));
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.y = GROUND_Y;
     scene.add(groundMesh);
