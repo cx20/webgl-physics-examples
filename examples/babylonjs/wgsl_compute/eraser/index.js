@@ -1,6 +1,6 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox, environment and ground, while the
+// Babylon.js (WebGPUEngine) provides the camera, background, lights and ground, while the
 // erasers are simulated and drawn entirely on the GPU through custom WGSL compute + render
 // passes that share Babylon's WebGPU device. Box-shaped (MONO-style) erasers rain onto a small
 // low floor and overflow the edges, the spilled ones recycling from the top (a "fountain"),
@@ -10,7 +10,6 @@
 // The erasers are rendered into a RenderTargetTexture and composited over the Babylon scene
 // with a Layer. Press W to toggle the collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
 // Six faces of a MONO-style eraser (order: +x, -x, +y, -y, +z, -z).
 const ERASER_TEXTURES = [
     '../../../../assets/textures/eraser_003/eraser_right.png',
@@ -44,11 +43,6 @@ window.addEventListener('keydown', (e) => {
         const hint = document.getElementById('hint');
         if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     }
-});
-
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
 });
 
 async function loadEraserAtlas(device) {
@@ -165,18 +159,16 @@ const createScene = async function () {
     camera.minZ = 0.1;
     camera.maxZ = 1000;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
+    // Plain background and lights as in the Babylon.js + Havok reference.
+    scene.clearColor = new BABYLON.Color4(0.5, 0.5, 0.8, 1.0);
+    const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0.3, 1, 0.2), scene);
+    hemi.intensity = 0.9;
+    const dir = new BABYLON.DirectionalLight('dir', new BABYLON.Vector3(-0.4, -1, -0.3), scene);
+    dir.intensity = 1.2;
 
-    await waitForReady(cubeTexture);
-
-    const staticMat = new BABYLON.PBRMaterial('staticMat', scene);
-    staticMat.metallic = 0;
-    staticMat.roughness = 0.9;
-    staticMat.albedoColor = new BABYLON.Color3(0.24, 0.25, 0.28);
+    const staticMat = new BABYLON.StandardMaterial('staticMat', scene);
+    staticMat.diffuseColor = new BABYLON.Color3(0.24, 0.25, 0.28);
+    staticMat.specularColor = BABYLON.Color3.Black();
 
     const ground = BABYLON.MeshBuilder.CreateBox('ground', { width: GROUND.half[0] * 2, height: GROUND.half[1] * 2, depth: GROUND.half[2] * 2 }, scene);
     ground.position.set(GROUND.center[0], GROUND.center[1], GROUND.center[2]);

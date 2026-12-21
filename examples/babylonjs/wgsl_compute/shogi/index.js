@@ -1,6 +1,6 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox, environment and ground,
+// Babylon.js (WebGPUEngine) provides the camera, background, lights and ground,
 // while the shogi pieces are simulated and drawn entirely on the GPU through custom
 // WGSL compute + render passes that share Babylon's WebGPU device.
 //
@@ -14,7 +14,6 @@
 // The pieces are rendered into a RenderTargetTexture and composited over the Babylon
 // scene with a Layer. Press W to toggle a wireframe view of the OBB colliders.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
 const TEXTURE_PIECE = '../../../../assets/textures/shogi_001/shogi.png';
 
 let engine;
@@ -29,11 +28,6 @@ window.addEventListener('keydown', (e) => {
         const hint = document.getElementById('hint');
         if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     }
-});
-
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
 });
 
 async function loadPieceTexture(device, url) {
@@ -164,31 +158,31 @@ function createInitialStates() {
 
 const createScene = async function () {
     const scene = new BABYLON.Scene(engine);
+    // Background, camera, lights and plate as in the Babylon.js + Havok reference: a plain dark
+    // background and a fixed head-on camera (eye at (0,0,40) looking at the origin, 45 deg FOV).
+    scene.clearColor = new BABYLON.Color4(0.17, 0.18, 0.22, 1.0);
     const camera = new BABYLON.ArcRotateCamera('camera',
-        -Math.PI / 180 * 30, Math.PI / 180 * 72, 46,
+        -Math.PI / 2, Math.PI / 2, 40,
         BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, -5, 0));
+    camera.setPosition(new BABYLON.Vector3(0, 0, 40));
+    camera.setTarget(BABYLON.Vector3.Zero());
+    camera.fov = 45 * Math.PI / 180;
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 1000;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    const hemi = new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
+    const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(1, 1, 0), scene);
     hemi.intensity = 0.9;
-
-    await waitForReady(cubeTexture);
+    const dir = new BABYLON.DirectionalLight('dir', new BABYLON.Vector3(-0.4, -1.0, -0.3), scene);
+    dir.intensity = 1.4;
 
     // Thin rendered plate (13 x 0.1 x 13, top at y = -9.95), matching the other shogi samples;
     // the physics floor collider underneath is thicker to avoid tunnelling.
     const ground = BABYLON.MeshBuilder.CreateBox('ground', { width: 13, height: 0.1, depth: 13 }, scene);
     ground.position.y = -10.0;
-    const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
-    groundMat.metallic = 0;
-    groundMat.roughness = 0.85;
-    groundMat.albedoColor = new BABYLON.Color3(0.32, 0.28, 0.22);
+    const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+    groundMat.diffuseColor = new BABYLON.Color3(0.24, 0.25, 0.28);
+    groundMat.specularColor = BABYLON.Color3.Black();
     ground.material = groundMat;
 
     // ============================================================
