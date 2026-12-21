@@ -322,6 +322,7 @@ struct VSOut {
     @location(1) uv : vec2<f32>,
     @location(2) tint : vec3<f32>,
     @location(3) texMix : f32,
+    @location(4) alpha : f32,
 }
 
 const COUNT : u32 = 160u;
@@ -355,6 +356,7 @@ fn main(
         out.uv = uv;
         out.tint = vec3<f32>(1.0);
         out.texMix = 1.0;
+        out.alpha = 1.0;
     } else {
         let item = statics[instance - COUNT];
         worldPos = position * item.scale.xyz + item.position.xyz;
@@ -362,6 +364,7 @@ fn main(
         out.uv = uv;
         out.tint = item.color.rgb;
         out.texMix = 0.0;
+        out.alpha = item.color.a;
     }
 
     out.normal = worldNormal;
@@ -380,12 +383,13 @@ fn main(
     @location(1) uv : vec2<f32>,
     @location(2) tint : vec3<f32>,
     @location(3) texMix : f32,
+    @location(4) alpha : f32,
 ) -> @location(0) vec4<f32> {
     let sampleColor = textureSample(coneTexture, texSampler, uv).rgb;
     let lightDir = normalize(vec3<f32>(0.55, 0.9, 0.35));
     let diffuse = max(dot(normalize(normal), lightDir), 0.25);
     let base = mix(vec3<f32>(1.0), sampleColor, texMix);
-    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), 1.0);
+    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), alpha);
 }
 </script>
 

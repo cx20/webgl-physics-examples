@@ -13,11 +13,14 @@ const GROUND_HALF = 10.0;
 const CONE_RADIUS_RATIO = 0.25;
 
 const staticData = [
-    { pos: [0, -2, 0],      scale: [20, 2, 20],   color: 0x383839 },
-    { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: 0x404749 },
-    { pos: [0, 1.53,  3.25], scale: [6.2, 5, 0.5], color: 0x404749 },
-    { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x404749 },
-    { pos: [ 3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x404749 },
+    // Slab colour chosen so that its top shows the reference's grey-blue (about 106, 112, 124);
+    // darker, it disappeared into the background.
+    { pos: [0, -2, 0],      scale: [20, 2, 20],   color: 0xa0a8b9 },
+    // Walls see-through (opacity 0.6) as in the reference, so the cones inside stay visible.
+    { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: 0x404749, opacity: 0.6 },
+    { pos: [0, 1.53,  3.25], scale: [6.2, 5, 0.5], color: 0x404749, opacity: 0.6 },
+    { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x404749, opacity: 0.6 },
+    { pos: [ 3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x404749, opacity: 0.6 },
 ];
 
 function quatFromEuler(x, y, z) {
@@ -96,7 +99,8 @@ async function initScene() {
     // Static objects
     for (const d of staticData) {
         const geo = new THREE.BoxGeometry(...d.scale);
-        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: d.color }));
+        const opacity = d.opacity ?? 1;
+        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: d.color, transparent: opacity < 1, opacity }));
         mesh.position.set(...d.pos);
         scene.add(mesh);
         staticMeshes.push(mesh);
