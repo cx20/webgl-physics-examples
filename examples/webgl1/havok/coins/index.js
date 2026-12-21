@@ -3,7 +3,6 @@ const { mat4, vec3, quat } = glMatrix;
 
 const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/Duck.gltf';
 const ENV_HDR_URL = 'https://cx20.github.io/gltf-test/textures/hdr/papermill.hdr';
-const TEXTURE_FLOOR = '../../../../assets/textures/grass.jpg';
 const TEXTURE_COIN_NORMAL = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
@@ -11,6 +10,9 @@ const PHYSICS_SCALE = 0.1;
 const COIN_INTERVAL = 3;
 const MAX_COINS = 6000;
 const GROUND_Y = -10;
+// The reference's ground is a white StandardMaterial under one hemispheric light (1, 1, 0): a flat
+// 218 grey on screen. Drawn unlit in that grey.
+const GROUND_GREY = 218 / 255;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
 const COIN_TYPES = {
@@ -41,7 +43,6 @@ let groundMesh;
 let debugBoxMesh;
 let debugSphereMesh;
 
-let groundTexture;
 let whiteTexture;
 let flatNormalTexture;
 let coinNormalTexture;
@@ -420,6 +421,8 @@ async function loadHDRAsCubeTexture(url, size = 192) {
 
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
+    // loadTexture() leaves UNPACK_FLIP_Y_WEBGL on; it would turn every cube face upside down.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     const targets = CUBE_FACE_TARGETS();
     for (let face = 0; face < 6; face++) {
         const faceData = new Uint8Array(size * size * 4);
@@ -429,7 +432,8 @@ async function loadHDRAsCubeTexture(url, size = 192) {
             for (let x = 0; x < size; x++) {
                 const uu = 2 * ((x + 0.5) / size) - 1;
                 const dir = directionForCubeFace(face, uu, vv);
-                const phi = Math.atan2(dir[2], dir[0]);
+                // + 90 deg: turns the panorama like the reference's papermill .env (sunlit bushes on the left)
+                const phi = Math.atan2(dir[2], dir[0]) + Math.PI / 2;
                 const theta = Math.acos(Math.min(Math.max(dir[1], -1), 1));
                 const eu = phi / (2 * Math.PI) + 0.5;
                 const ev = theta / Math.PI;
@@ -671,14 +675,14 @@ function drawCoin(coin) {
 function drawGround() {
     bindMesh(groundMesh);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, groundTexture);
+    gl.bindTexture(gl.TEXTURE_2D, whiteTexture);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, flatNormalTexture);
     gl.uniformMatrix4fv(uniforms.model, false, tmpModel);
-    gl.uniform3fv(uniforms.tint, [1.0, 1.0, 1.0]);
+    gl.uniform3fv(uniforms.tint, [GROUND_GREY, GROUND_GREY, GROUND_GREY]);
     gl.uniform1f(uniforms.metallic, 0.0);
     gl.uniform1f(uniforms.roughness, 1.0);
-    gl.uniform1f(uniforms.bumpStrength, 1.0);
+    gl.uniform1f(uniforms.bumpStrength, 0.0);
     gl.uniform1f(uniforms.normalMapStrength, 0.0);
     gl.uniform1f(uniforms.unlit, 1.0);
     gl.uniform1f(uniforms.hasEnvCube, 0.0);
@@ -886,7 +890,6 @@ async function main() {
     whiteTexture = createSolidTexture(255, 255, 255, 255);
     flatNormalTexture = createSolidTexture(128, 128, 255, 255);
     blackCubeTexture = createSolidCubeTexture(0, 0, 0, 255);
-    groundTexture = await loadTexture(TEXTURE_FLOOR);
     coinNormalTexture = await loadTexture(TEXTURE_COIN_NORMAL);
 
     try {

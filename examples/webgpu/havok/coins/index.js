@@ -3,7 +3,6 @@ const { mat4, vec3, quat } = glMatrix;
 
 const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/Duck.gltf';
 const ENV_HDR_URL = 'https://cx20.github.io/gltf-test/textures/hdr/papermill.hdr';
-const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
 const COIN_NORMAL_TEXTURE_FILE = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
@@ -11,6 +10,9 @@ const PHYSICS_SCALE = 0.1;
 const COIN_INTERVAL = 3;
 const MAX_COINS = 6000;
 const GROUND_Y = -10;
+// The reference's ground is a white StandardMaterial under one hemispheric light (1, 1, 0): a flat
+// 218 grey on screen. Drawn unlit in that grey.
+const GROUND_GREY = 218 / 255;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
 const COIN_TYPES = {
@@ -45,7 +47,6 @@ const coins = [];
 
 let groundMesh;
 let groundRenderItem;
-let groundTextureView;
 
 let cylinderMesh;
 let sphereWireMesh;
@@ -408,7 +409,8 @@ async function loadHDRAsCubeTextureView(url, size = 192) {
             for (let x = 0; x < size; x++) {
                 const uu = 2 * ((x + 0.5) / size) - 1;
                 const dir = directionForCubeFace(face, uu, vv);
-                const phi = Math.atan2(dir[2], dir[0]);
+                // + 90 deg: turns the panorama like the reference's papermill .env (sunlit bushes on the left)
+                const phi = Math.atan2(dir[2], dir[0]) + Math.PI / 2;
                 const theta = Math.acos(Math.min(Math.max(dir[1], -1), 1));
                 const eu = phi / (2 * Math.PI) + 0.5;
                 const ev = theta / Math.PI;
@@ -811,7 +813,7 @@ function render(timeMs) {
     mat4.identity(tmpModel);
     mat4.translate(tmpModel, tmpModel, [0, GROUND_Y, 0]);
     mat4.scale(tmpModel, tmpModel, [20, 1, 20]);
-    writeUniforms(groundRenderItem, tmpModel, [0.9, 0.9, 0.9, 1.0], eye, {
+    writeUniforms(groundRenderItem, tmpModel, [GROUND_GREY, GROUND_GREY, GROUND_GREY, 1.0], eye, {
         ior: 1.5,
         envIntensity: 0.55,
         envExposure: 0.95,
@@ -820,7 +822,7 @@ function render(timeMs) {
         roughness: 1.0,
         hasEnvCube: 0.0,
         unlitTextureOnly: 1.0,
-        bumpStrength: 1.0,
+        bumpStrength: 0.0,
         normalMapStrength: 0.0,
     });
     drawGround(pass, groundRenderItem.bindGroup);
@@ -937,7 +939,6 @@ async function main() {
         console.warn('HDR cube map load failed:', e);
         envCubeTextureView = null;
     }
-    groundTextureView = await loadTextureView(GROUND_TEXTURE_FILE);
     coinNormalTextureView = await loadTextureView(COIN_NORMAL_TEXTURE_FILE);
 
     const skyboxVs = device.createShaderModule({ code: document.getElementById('skybox-vs').textContent });
@@ -1004,7 +1005,7 @@ async function main() {
 
     groundMesh = createGroundMesh();
     groundRenderItem = createRenderItem(
-        groundTextureView,
+        whiteTextureView,
         envCubeTextureView || blackCubeTextureView,
         flatNormalTextureView
     );
