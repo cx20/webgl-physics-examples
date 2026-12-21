@@ -152,7 +152,7 @@ fn main(
         color += specColor * envSpec * ((0.65 + 0.55 * metallic) * envIntensity);
     }
 
-    color = color / (color + vec3<f32>(1.0));
+    color = clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
     color = pow(color, vec3<f32>(1.0 / 2.2));
     return vec4<f32>(color, base.a);
 }
@@ -198,7 +198,7 @@ struct SkyboxUniforms {
 @fragment
 fn main(@location(0) dir : vec3<f32>) -> @location(0) vec4<f32> {
     var env = textureSample(envCubeTex, samp, normalize(dir)).rgb * uniforms.exposure;
-    env = env / (env + vec3<f32>(1.0));
+    env = clamp(env, vec3<f32>(0.0), vec3<f32>(1.0));
     env = pow(env, vec3<f32>(1.0 / 2.2));
     return vec4<f32>(env, 1.0);
 }

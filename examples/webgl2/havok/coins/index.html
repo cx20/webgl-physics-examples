@@ -114,7 +114,7 @@ void main() {
         color += baseRgb * ambientEnv * kd * 0.35;
     }
 
-    color = color / (color + vec3(1.0));
+    color = clamp(color, 0.0, 1.0);
     color = pow(color, vec3(1.0 / 2.2));
     fragColor = vec4(color, 1.0);
 }
@@ -140,7 +140,7 @@ in vec3 vDir;
 out vec4 fragColor;
 void main() {
     vec3 env = texture(uEnvCube, normalize(vDir)).rgb * uExposure;
-    env = env / (env + vec3(1.0));
+    env = clamp(env, 0.0, 1.0);
     env = pow(env, vec3(1.0 / 2.2));
     fragColor = vec4(env, 1.0);
 }

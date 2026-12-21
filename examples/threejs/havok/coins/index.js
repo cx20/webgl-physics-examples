@@ -6,7 +6,6 @@ import HavokPhysics from '@babylonjs/havok';
 
 const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/Duck.gltf';
 const HDR_CUBE_BASE = 'https://cx20.github.io/gltf-test/textures/papermill_hdr/specular/';
-const TEXTURE_FLOOR = '../../../../assets/textures/grass.jpg';
 const TEXTURE_COIN_NORMAL = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
@@ -27,7 +26,6 @@ const COIN_TYPE_NAMES = ['GOLD', 'SILVER', 'COPPER'];
 let HK, worldId;
 let scene, camera, renderer, controls;
 let coinNormalTexture;
-let groundTexture;
 
 const coinInstancedMeshes = {};
 const coinDebugInstancedMeshes = {};
@@ -82,6 +80,10 @@ function initThree() {
         pmrem.compileCubemapShader();
         scene.environment = pmrem.fromCubemap(hdrCubeMap).texture;
         scene.background = hdrCubeMap;
+        // three.js mirrors cube maps in x; turned 180 deg, the panorama faces the camera as in
+        // the reference (sunlit bushes on the left).
+        scene.backgroundRotation.y = Math.PI;
+        scene.environmentRotation.y = Math.PI;
         pmrem.dispose();
     });
 
@@ -112,16 +114,13 @@ function initTextures() {
     const loader = new THREE.TextureLoader();
     coinNormalTexture = loader.load(TEXTURE_COIN_NORMAL);
     coinNormalTexture.wrapS = coinNormalTexture.wrapT = THREE.RepeatWrapping;
-
-    groundTexture = loader.load(TEXTURE_FLOOR);
-    groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
-    groundTexture.repeat.set(3, 3);
-    groundTexture.colorSpace = THREE.SRGBColorSpace;
 }
 
 function buildGround() {
     const groundGeom = new THREE.BoxGeometry(20, 1, 20);
-    const groundMat = new THREE.MeshBasicMaterial({ map: groundTexture });
+    // The reference's ground is a white StandardMaterial under one hemispheric light (1, 1, 0): a flat
+    // 218 grey on screen. Drawn unlit in that grey, outside the tone mapping.
+    const groundMat = new THREE.MeshBasicMaterial({ color: 0xdadada, toneMapped: false });
     const groundMesh = new THREE.Mesh(groundGeom, groundMat);
     groundMesh.position.set(0, GROUND_Y - 0.5, 0);
     scene.add(groundMesh);

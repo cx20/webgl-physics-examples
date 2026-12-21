@@ -889,6 +889,19 @@ Notes:
   ships has a fixed heap and aborts with `OOM` at roughly 400 bodies, so that cell places a coin on
   every 12th Duck triangle (351 coins). ammo.js also multiplies the two bodies' material values,
   so its ground is `0.5 / 1.0` to give a coin on the ground the reference's `0.2 / 0.8`.
+- *Falling Coins* ground and environment. The reference ground is a white `StandardMaterial` under
+  one hemispheric light `(1, 1, 0)`: a flat grey of 218 on screen (not grass). The three.js,
+  WebGL1/2/WebGPU and Rhodonite Havok cells draw it unlit in that grey (Rhodonite: linear
+  `0.7083`). The papermill panorama behind the heap must show the **sunlit bushes on the left**:
+  - Raw WebGL: `loadTexture()` leaves `UNPACK_FLIP_Y_WEBGL` on, and it also flips the
+    `ArrayBufferView` faces of a cube map uploaded later, so the sky came out upside down (brick
+    walls and windows instead of the forest). Reset it before the cube upload.
+  - The equirect → cube conversion of the raw WebGL/WebGPU cells needs `phi + 90°`, and three.js
+    needs `scene.backgroundRotation.y = scene.environmentRotation.y = π` (it mirrors cube maps in
+    `x`).
+  - Babylon applies no tone mapping by default. The raw cells' Reinhard `c / (c + 1)` halved the
+    metal coins and the sky; they now only clamp. Rhodonite's sky needs `makeOutputSrgb` on: its
+    LDR sRGB faces are decoded to linear and came out dark.
 - *Duck* ground grey. The reference ground has no material (white) and the only light is a
   hemispheric one from straight above with intensity 0.7, without shadows: the whole ground is a
   flat grey of `0.7 × 255 ≈ 180`, whatever the view. The cells had 89 to 167, or white. Rather than

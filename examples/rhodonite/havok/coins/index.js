@@ -136,7 +136,8 @@ async function createSkyRenderPass(cameraComponent) {
   });
   material.setTextureParameter('colorEnvTexture', environmentCubeTexture, sampler);
   material.setParameter('envHdriFormat', Rn.HdriFormat.LDR_SRGB.index);
-  material.setParameter('makeOutputSrgb', 0);
+  // The LDR sRGB faces are decoded to linear; encode the output again, or the sky comes out dark.
+  material.setParameter('makeOutputSrgb', 1);
 
   const primitive = new Rn.Sphere(engine);
   primitive.generate({ radius: 1, widthSegments: 40, heightSegments: 40, material });
@@ -484,10 +485,11 @@ async function load() {
   const normalTexture = await Rn.Texture.loadFromUrl(engine, TEXTURE_COIN_NORMAL);
 
   createStaticBody([20, 1, 20], [0, GROUND_Y - 0.5, 0]);
-  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.25, 0.26, 0.28, 1.0]));
-  try { groundMat.setParameter('metallicFactor', 0.05); } catch (e) {}
-  try { groundMat.setParameter('roughnessFactor', 0.85); } catch (e) {}
+  // Unlit: the reference ground (a white StandardMaterial under one hemispheric light (1, 1, 0))
+  // shows as a flat 218 grey. The factor is linear and Rhodonite gamma-encodes the output:
+  // 0.7083 = (218 / 255)^2.2.
+  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
+  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.7083, 0.7083, 0.7083, 1.0]));
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
   groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, GROUND_Y - 0.5, 0]);
   groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([20, 1, 20]);
