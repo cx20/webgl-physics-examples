@@ -57,7 +57,7 @@ function spawnTransform() {
 function initThree() {
     const container = document.getElementById('container');
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x8088cc);
+    scene.background = new THREE.Color(0x8080cc); // (0.5, 0.5, 0.8), as in the reference
     scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x444444, 1.0));
     scene.add(new THREE.AmbientLight(0x666666, 1.0));
 
