@@ -103,26 +103,26 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(0, 2, 60);
+    aimCamera(0, 2, 30);
     const scene = gr("#main")("scene").single();
-    let timer = setInterval(function() {
+    // As in the reference: 150 balls dropped over the container (x, z in -2.5..2.5, y in 5..15),
+    // diameter 1.5 x the scale of the texture. Grimoire's sphere has radius 1, so the node scale
+    // is the radius.
+    for (let i = 0; i < 150; i++) {
         let idx = Math.floor(Math.random() * dataSet.length);
-        const n = scene.addChildByName("rigid-sphere", {
+        scene.addChildByName("rigid-sphere", {
             texture: dataSet[idx].imageFile,
-            scale:dataSet[idx].scale,
-            position: [Math.random() * 4 - 2, Math.random() * 5 + 15, Math.random() * 4 - 2],
+            scale: 1.5 / 2 * dataSet[idx].scale,
+            position: [-2.5 + Math.random() * 5, 5 + Math.random() * 10, -2.5 + Math.random() * 5],
         });
-    }, 30);
-    setTimeout(function(){
-        clearInterval(timer);
-    }, 10000 );
+    }
 });
 gr.register(() => {
     gr.registerComponent("OimoScene", {
         attributes: {
         },
         $awake: function() {
-            this.world = new OIMO.World({gravity: [0, -9.81, 0]});
+            this.world = new OIMO.World({timestep: 1/60, gravity: [0, -9.81, 0]});
         },
         $update: function() {
             this.world.step();
@@ -138,6 +138,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: balls friction 0.4 / restitution 0.6; the ground and
+            // the boards set friction 0.6 / restitution 0.5 in index.html.
+            friction: {
+                converter: "Number",
+                default: 0.4
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.6
             }
         },
         $mount: function() {
@@ -153,7 +163,9 @@ gr.register(() => {
                 pos: [p.X, p.Y, p.Z],
                 rot: [r.X, r.Y, r.Z],
                 move: this.move,
-                density: 1
+                density: 1,
+                friction: this.friction,
+                restitution: this.restitution
             });
 
             // Collider wireframe placed as a sibling (scene child) and synced to the physics
@@ -183,10 +195,11 @@ gr.register(() => {
                 this.wireNode.setAttribute("position", [p.x, p.y, p.z]);
                 this.wireNode.setAttribute("rotation", new Quaternion([r.x, r.y, r.z, r.w]));
             }
-            if ( p.y < -10 ) {
-                x = Math.random() * 4 - 2;
-                y = Math.random() * 5 + 15;
-                z = Math.random() * 4 - 2;
+            if ( this.move && p.y < -10 ) {
+                // A ball that fell off the ground drops again over the container, as in the reference.
+                const x = -2.5 + Math.random() * 5;
+                const y = 10 + Math.random() * 10;
+                const z = -2.5 + Math.random() * 5;
                 this.body.resetPosition(x, y, z);
                 //this.body.linearVelocity = new OIMO.Vec3((Math.random() - 0.5) * 5, 8, (Math.random() - 0.5) * 5);
             }

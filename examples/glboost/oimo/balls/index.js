@@ -37,13 +37,13 @@ function init() {
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
-    // Reference view in this cell's units: eye (0, 3.5, 30) looking at (0, 1.5, 0).
+    // Reference view: eye (0, 2, 30) looking at the origin.
     // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
     // offset given here is pre-divided by that.
     const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 1.5 + 2 * eyeScale, 30 * eyeScale),
-        center: new GLBoost.Vector3(0.0, 1.5, 0.0),
+        eye: new GLBoost.Vector3(0.0, 2 * eyeScale, 30 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
@@ -54,11 +54,20 @@ function init() {
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);
 
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(30, 30, 30));
-    scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(-30, -30, -30));
-    scene.addChild( directionalLight2 );
-
+    // Lights as in the other GLBoost cells: the reference has a hemispheric light from above and a
+    // directional light travelling down and away from the camera. GLBoost's shaders take no
+    // hemispheric light, so directional lights stand in for it (1 from straight above, 0.5 from the
+    // camera's side and from either side).
+    const lights = [
+        [1.0, [Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0]], // the reference's directional light
+        [1.0, [0, 0, 0]],
+        [0.5, [90, 0, 0]],
+        [0.5, [0, 0, -90]],
+        [0.5, [0, 0, 90]]
+    ];
+    for (const [intensity, rotate] of lights) {
+        scene.addChild(glBoostContext.createDirectionalLight(new GLBoost.Vector3(intensity, intensity, intensity), new GLBoost.Vector3(rotate[0], rotate[1], rotate[2])));
+    }
     // oimo init
     world = new OIMO.World({ 
         timestep: 1/60, 
@@ -81,26 +90,28 @@ function init() {
 }
 
 function populate() {
-    let max = 256;
+    // The reference scene: 150 balls, a 40 x 0.4 x 40 grass slab at y = -1.5 and four transparent
+    // 5 x 5 x 0.5 boards around the centre (ground and boards friction 0.6 / restitution 0.5).
+    let max = 150;
 
     let ground2 = world.add({
         type: "box",
-        size: [20, 2, 20],
-        pos: [0, -1, 0],
+        size: [40, 0.4, 40],
+        pos: [0, -1.5, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        friction: 0.6,
+        restitution: 0.5,
     });
-    
-    addStaticBox([20, 2, 20], [0,-1,0], [0,0,0]);
-    
+
+    addStaticBox([40, 0.4, 40], [0,-1.5,0], [0,0,0]);
+
     let boxDataSet = [
-        { size:[5, 5,  0.5], pos:[  0, 2.5,-2.5], rot:[0,0,0] },
-        { size:[5, 5,  0.5], pos:[  0, 2.5, 2.5], rot:[0,0,0] },
-        { size:[ 0.5, 5, 5], pos:[-2.5, 2.5,  0], rot:[0,0,0] },
-        { size:[ 0.5, 5, 5], pos:[ 2.5, 2.5,  0], rot:[0,0,0] } 
+        { size:[5, 5,  0.5], pos:[  0, 1,-2.5], rot:[0,0,0] },
+        { size:[5, 5,  0.5], pos:[  0, 1, 2.5], rot:[0,0,0] },
+        { size:[ 0.5, 5, 5], pos:[-2.5, 1,  0], rot:[0,0,0] },
+        { size:[ 0.5, 5, 5], pos:[ 2.5, 1,  0], rot:[0,0,0] } 
     ];
     
     let surfaces = [];
@@ -116,10 +127,9 @@ function populate() {
             rot: rot,
             move: false,
             density: 1,
-            friction: 0.5,
-            restitution: 0.1,
+            friction: 0.6,
+            restitution: 0.5,
         });
-
         addStaticBox(size, pos, rot, true);
     }
 
@@ -141,15 +151,15 @@ function populate() {
     let x, y, z;
     let i = max;
     while (i--){
-        x = -5 + Math.random()*10;
-        y = 10 + Math.random()*5;
-        z = -5 + Math.random()*10;
-        w = 1 + Math.random()*0.5;
-        h = 0.5 + Math.random()*0.5;
-        d = 0.5 + Math.random()*0.5;
+        // As in the reference: dropped over the container (x, z in -2.5..2.5, y in 5..15), diameter
+        // 1.5 x the scale of its texture, friction 0.4 / restitution 0.6.
+        x = -2.5 + Math.random()*5;
+        y = 5 + Math.random()*10;
+        z = -2.5 + Math.random()*5;
+
         let pos = Math.floor(Math.random() * dataSet.length);
         let scale = dataSet[pos].scale;
-        w *= scale;
+        w = 1.5 * scale;
         bodys[i] = world.add({
             type: "sphere",
             size: [w*0.5],
@@ -157,8 +167,8 @@ function populate() {
             rot: [0, 0, 0],
             move: true,
             density: 1,
-            friction: 0.5,
-            restitution: 0.1,
+            friction: 0.4,
+            restitution: 0.6,
         });
 
         let geoBox = glBoostContext.createSphere(w*0.5, 24, 24, null);
@@ -178,16 +188,32 @@ function populate() {
     setWireframeVisible(showWireframe);
 }
 
+// createCube maps the whole picture on each face; the texcoords stay in geometry._vertices until
+// the first draw uploads them.
+function tileTexcoords(geometry, n) {
+    const uv = geometry._vertices.texcoord;
+    for (let i = 0; i < uv.length; i++) {
+        uv[i] *= n;
+    }
+}
+
 function addStaticBox(size, position, rotation, spec) {
-    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(0.5, 0.5, 0.5, 1));
-    
+    let geo1;
     let material = glBoostContext.createClassicMaterial();
-    material.shaderClass = GLBoost.LambertShader;
-    material.baseColor = new GLBoost.Vector4(0.5, 0.5, 0.5, 0.5);
-    
+    if ( spec ) {
+        // a transparent board of the container
+        geo1 = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(0.5, 0.5, 0.5, 1));
+        material.shaderClass = GLBoost.LambertShader;
+        material.baseColor = new GLBoost.Vector4(0.5, 0.5, 0.5, 0.5);
+    } else {
+        // the grass ground, tiled 2 x 2 as in the reference
+        geo1 = glBoostContext.createCube(new GLBoost.Vector3(size[0], size[1], size[2]), new GLBoost.Vector4(1, 1, 1, 1));
+        tileTexcoords(geo1, 2);
+        material.setTexture(glBoostContext.createTexture('../../../../assets/textures/grass.jpg'));
+        material.baseColor = new GLBoost.Vector4(1, 1, 1, 1);
+    }
     let mground1 = glBoostContext.createMesh(geo1, material);
     mground1.translate = new GLBoost.Vector3(position[0], position[1], position[2]);
-    
     if ( spec ) {
         mground1.opacity = 0.5;
     }
@@ -230,10 +256,11 @@ function animate() {
             debugMesh.translate = new GLBoost.Vector3(p.x, p.y, p.z);
             debugMesh.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
         }
-        if ( p.y < -15 ) {
-            x = -5 + Math.random()*10;
-            y = 10 + Math.random()*5;
-            z = -5 + Math.random()*10;
+        if ( p.y < -10 ) {
+            // A ball that fell off the ground drops again over the container, as in the reference.
+            x = -2.5 + Math.random()*5;
+            y = 10 + Math.random()*10;
+            z = -2.5 + Math.random()*5;
             bodys[i].resetPosition(x, y, z);
         }
     }
