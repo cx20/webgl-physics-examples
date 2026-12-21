@@ -68,16 +68,18 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(0, -1.97, 20);
+    aimCamera(0, 2, 30);
     const scene = gr("#main")("scene").single();
+    // As in the reference: balls of diameter 1.5 on a 1.8 grid from x = -13 and y = 3 (dataSet
+    // row 0 is the top row), with 0..0.1 jitter in x and z. Grimoire's sphere has radius 1, so
+    // the node scale is the radius.
     for (let i = 0; i < dataSet.length; i++) {
-        let x = i % 16 - 8;
-        let y = 16 - Math.floor(i / 16);
-        let z = 0;
-        const n = scene.addChildByName("rigid-ball", {
+        const x = i % 16;
+        const y = 15 - Math.floor(i / 16);
+        scene.addChildByName("rigid-ball", {
             color: getRgbColor(dataSet[i]),
-            scale: 0.5,
-            position: [x + Math.random() * 0.1, y,  Math.random() * 0.1]
+            scale: 0.75,
+            position: [-13 + x * 1.5 * 1.2 + Math.random() * 0.1, 3 + y * 1.5 * 1.2, Math.random() * 0.1]
         });
     }
 
@@ -181,7 +183,7 @@ gr.register(() => {
         attributes: {
         },
         $awake: function() {
-            this.world = new OIMO.World({gravity: [0, -9.81, 0]});
+            this.world = new OIMO.World({timestep: 1/60, gravity: [0, -9.81, 0]});
         },
         $update: function() {
             this.world.step();
@@ -197,6 +199,16 @@ gr.register(() => {
             move: {
                 converter: "Boolean",
                 default: true
+            },
+            // Materials as in the reference: balls friction 0.4 / restitution 0.6, the ground sets
+            // friction 1 / restitution 1 in index.html.
+            friction: {
+                converter: "Number",
+                default: 0.4
+            },
+            restitution: {
+                converter: "Number",
+                default: 0.6
             }
         },
         $mount: function() {
@@ -212,12 +224,19 @@ gr.register(() => {
                 pos: [p.X, p.Y, p.Z],
                 rot: [r.X, r.Y, r.Z],
                 move: this.move,
-                density: 1
+                density: 1,
+                friction: this.friction,
+                restitution: this.restitution
             });
             addColliderWireframe(this.node, this.shape, !this.move);
         },
         $update: function() {
-            const p = this.body.getPosition();
+            let p = this.body.getPosition();
+            if (this.move && p.y < -10) {
+                // A ball that fell off the ground drops again over the centre, as in the reference.
+                this.body.resetPosition(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+                p = this.body.getPosition();
+            }
             this.transform.setAttribute("position", [p.x, p.y, p.z]);
             const r = this.body.getQuaternion();
             this.transform.setAttribute("rotation", new Quaternion([r.x, r.y, r.z, r.w]));
@@ -232,7 +251,7 @@ gr.register(() => {
     gr.registerNode("rigid-ball", ["Rigid"], {
         geometry: "sphere",
         shape: "sphere",
-        scale: 1.0,
+        scale: 0.75,
         texture: "../../../../assets/textures/football.png"
    }, "mesh");
 });

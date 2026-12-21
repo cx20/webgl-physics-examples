@@ -239,6 +239,7 @@ Ball.prototype.initBulletObj = function (m) {
 
     let motionState = new Ammo.btDefaultMotionState(startTransform);
     let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
+    rbInfo.set_m_friction(0.4);
     rbInfo.set_m_restitution(0.6); // 反発係数（0～1）
     let body = new Ammo.btRigidBody(rbInfo);
 
@@ -254,6 +255,17 @@ Ball.prototype.move = function () {
 
     this.bulletObj.getMotionState().getWorldTransform(this._trans);
     let origin = this._trans.getOrigin();
+    if (origin.y() < -10) {
+        // A ball that fell off the ground drops again over the centre, as in the reference.
+        origin.setValue(-2.5 + Math.random() * 5, 20 + Math.random() * 10, -2.5 + Math.random() * 5);
+        this.bulletObj.setWorldTransform(this._trans);
+        this.bulletObj.getMotionState().setWorldTransform(this._trans);
+        let zero = new Ammo.btVector3(0, 0, 0);
+        this.bulletObj.setLinearVelocity(zero);
+        this.bulletObj.setAngularVelocity(zero);
+        Ammo.destroy(zero);
+        this.bulletObj.activate();
+    }
     pos[0] = origin.x();
     pos[1] = origin.y();
     pos[2] = origin.z();
@@ -347,37 +359,36 @@ Box.prototype.move = function () {
     this.glboostObj.quaternion = quat;
 };
 
-function Plane(x, y, z, s, m, color) {
+// The reference ground: a 40 x 0.4 x 40 grass slab (2 x 2 tiles), friction 1 / restitution 1.
+// ammo.js multiplies the two bodies' values, as Babylon's AmmoJSPlugin leaves it.
+function Ground(x, y, z, w, h, d) {
     this.x = x;
     this.y = y;
     this.z = z;
-    this.s = s; // size (length of one side of cube)
-    this.color = color;
+    this.w = w;
+    this.h = h;
+    this.d = d;
     this.bulletObj = null;
     this.glboostObj = null;
     this.initGlboostObj();
-    this.initBulletObj(m);
+    this.initBulletObj();
 }
 
-Plane.prototype.destructor = function () {
-    // TODO:
-};
-
-Plane.prototype.initGlboostObj = function () {
-    let s = this.s;
+Ground.prototype.initGlboostObj = function () {
     let material = glBoostContext.createClassicMaterial();
     let texture = glBoostContext.createTexture("../../../../assets/textures/grass.jpg"); // grass.jpg
     material.setTexture(texture);
-    let planeGeometry = glBoostContext.createPlane(s, s, 5, 5, null, true);
-    let ground = glBoostContext.createMesh(planeGeometry, material);
+    let geometry = glBoostContext.createCube(new GLBoost.Vector3(this.w, this.h, this.d), new GLBoost.Vector4(1, 1, 1, 1));
+    tileTexcoords(geometry, 2);
+    let ground = glBoostContext.createMesh(geometry, material);
+    ground.translate = new GLBoost.Vector3(this.x, this.y, this.z);
 
     this.glboostObj = ground;
-    addColliderWireframe('box', [s, 1, s], null, true, [this.x, this.y, this.z]);
+    addColliderWireframe('box', [this.w, this.h, this.d], null, true, [this.x, this.y, this.z]);
 };
 
-Plane.prototype.initBulletObj = function (m) {
-    let s = this.s;
-    let tmpVec = new Ammo.btVector3(s / 2, 1 / 2, s / 2);
+Ground.prototype.initBulletObj = function () {
+    let tmpVec = new Ammo.btVector3(this.w / 2, this.h / 2, this.d / 2);
     let shape = new Ammo.btBoxShape(tmpVec);
     Ammo.destroy(tmpVec);
     let startTransform = new Ammo.btTransform();
@@ -388,7 +399,8 @@ Plane.prototype.initBulletObj = function (m) {
 
     let localInertia = new Ammo.btVector3(0, 0, 0);
     let motionState = new Ammo.btDefaultMotionState(startTransform);
-    let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
+    let rbInfo = new Ammo.btRigidBodyConstructionInfo(0, motionState, shape, localInertia);
+    rbInfo.set_m_friction(1);
     rbInfo.set_m_restitution(1);
     let body = new Ammo.btRigidBody(rbInfo);
 
@@ -399,9 +411,14 @@ Plane.prototype.initBulletObj = function (m) {
     this.bulletObj = body;
 };
 
-Plane.prototype.move = function () {
-    // TODO:
-};
+// The reference tiles the grass 2 x 2 on each face of the ground. createCube maps the whole picture
+// on each face; the texcoords stay in geometry._vertices until the first draw uploads them.
+function tileTexcoords(geometry, n) {
+    const uv = geometry._vertices.texcoord;
+    for (let i = 0; i < uv.length; i++) {
+        uv[i] *= n;
+    }
+}
 
 function initPhysicsWorld() {
     let gravity = new Ammo.btVector3(0, -9.81, 0);
@@ -428,13 +445,13 @@ window.addEventListener("load", function () {
     renderer.resize(width, height);
     scene = glBoostContext.createScene();
 
-    // Reference view in this cell's units: eye (0, 2.53, 20) looking at (0, 1.2, 0).
+    // Reference view: eye (0, 2, 30) looking at the origin.
     // The camera controller multiplies the centre-to-eye vector by 1 / tan(fovy / 2), so the
     // offset given here is pre-divided by that.
     const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 1.2 + 1.33 * eyeScale, 20 * eyeScale),
-        center: new GLBoost.Vector3(0.0, 1.2, 0.0),
+        eye: new GLBoost.Vector3(0.0, 2 * eyeScale, 30 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
@@ -445,13 +462,28 @@ window.addEventListener("load", function () {
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);
 
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(30, 30, 30));
-    scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(-30, -30, -30));
-    scene.addChild( directionalLight2 );
+    // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
+    // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).
+    // Babylon multiplies the colour by the sum of the two and clamps afterwards, so a face turned up
+    // shows the colour x 1.89 (a pale tint), the faces turned to the camera x 0.95 and the sides x 0.5.
+    // GLBoost's shaders take no hemispheric light, and its ambient term is not multiplied by the colour,
+    // so directional lights stand in for it: 1 from straight above, 0.5 from the camera's side and 0.5
+    // from either side (+x, -x). A GLBoost directional light points toward the light along (0, 1, 0)
+    // turned by its rotation in degrees: 26.57 degrees about x gives (0, 1, 0.5), 90 about x gives
+    // (0, 0, 1), -90 / 90 about z give (1, 0, 0) / (-1, 0, 0).
+    const lights = [
+        [1.0, [Math.atan2(0.5, 1) * 180 / Math.PI, 0, 0]], // the reference's directional light
+        [1.0, [0, 0, 0]],
+        [0.5, [90, 0, 0]],
+        [0.5, [0, 0, -90]],
+        [0.5, [0, 0, 90]]
+    ];
+    for (const [intensity, rotate] of lights) {
+        scene.addChild(glBoostContext.createDirectionalLight(new GLBoost.Vector3(intensity, intensity, intensity), new GLBoost.Vector3(rotate[0], rotate[1], rotate[2])));
+    }
 
     dynamicsWorld = initPhysicsWorld();
-    let ground = new Plane(0, 0, 0, 50, 0, 0xdddddd);
+    let ground = new Ground(0, -2, 0, 40, 0.4, 40);
     scene.addChild(ground.glboostObj);
     dynamicsWorld.addRigidBody(ground.bulletObj);
 
@@ -480,15 +512,16 @@ window.addEventListener("load", function () {
 }, false);
 
 function createBalls() {
-    let ball_size = 0.5;
-    let box_size = 1;
+    // As in the reference: balls of diameter 1.5 (mass 1, friction 0.4 / restitution 0.6) on a
+    // 1.8 grid from x = -13 and y = 3, with 0..0.1 jitter in x and z.
+    let ball_size = 1.5 / 2;
     for (let i = 0; i < dataSet.length; i++) {
-        let x = (-8 + (i % 16)) * ball_size * 2.5;
-        let y = 10 + (15 - Math.floor(i / 16)) * ball_size * 2.5;
-        let z = Math.random();
+        let x = -13 + (i % 16) * ball_size * 2 * 1.2 + Math.random() * 0.1;
+        let y = 3 + (15 - Math.floor(i / 16)) * ball_size * 2 * 1.2;
+        let z = Math.random() * 0.1;
 
         let color = getRgbColor( dataSet[i] );
-        let ball = new Ball(x, y, z, ball_size, 10, color);
+        let ball = new Ball(x, y, z, ball_size, 1, color);
         scene.addChild(ball.glboostObj);
         dynamicsWorld.addRigidBody(ball.bulletObj);
         objs.push(ball);

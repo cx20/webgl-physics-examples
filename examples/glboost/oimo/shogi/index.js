@@ -1,4 +1,10 @@
-﻿let DOT_SIZE = 30;
+﻿// A piece is 1.6 x 1.6 x 0.32 (DOT_SIZE x 0.8), as in the reference.
+let DOT_SIZE = 2;
+const PIECE_COUNT = 300;
+
+// Head-on framing of the reference: 45 deg FOV with the camera 40 units from the origin.
+const CAMERA_FOVY = 45;
+const CAMERA_DISTANCE = 40;
 
 GLBoost.CONSOLE_OUT_FOR_DEBUGGING = true;
 
@@ -35,45 +41,50 @@ function init() {
         clearColor: {red: 0.17, green: 0.18, blue: 0.22, alpha: 1}
     });
     renderer.resize(width, height);
+    // GLBoost's camera controller rescales the eye->center distance by 1 / tan(fovy/2), so
+    // pre-multiply by tan(fovy/2) to keep the framing.
+    let eyeZ = CAMERA_DISTANCE * Math.tan((CAMERA_FOVY / 2) * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0, 100, 200),
+        eye: new GLBoost.Vector3(0, 0, eyeZ),
         center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
-        fovy: 70.0,
+        fovy: CAMERA_FOVY,
         aspect: width/height,
         zNear: 0.1,
-        zFar: 10000.0
+        zFar: 1000.0
     });
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);
 
-    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(0.5, 0.5, 0.5), new GLBoost.Vector3(30, 30, 30));
+    // The same two lights as the GLBoost + Havok cell.
+    let directionalLight1 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(0.8, 0.8, 0.8), new GLBoost.Vector3(30, 30, 30));
     scene.addChild( directionalLight1 );
-    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(-30, -30, -30));
+    let directionalLight2 = glBoostContext.createDirectionalLight(new GLBoost.Vector3(0.6, 0.6, 0.6), new GLBoost.Vector3(-30, -30, -30));
     scene.addChild( directionalLight2 );
-    
-    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(200, 20, 200), new GLBoost.Vector4(0.7, 0.7, 0.7, 1));
+
+    // Ground: a 13 x 0.1 x 13 slab at y = -10 (no walls) that the heap overflows, as in the reference.
+    let geo1 = glBoostContext.createCube(new GLBoost.Vector3(13, 0.1, 13), new GLBoost.Vector4(0.24, 0.25, 0.26, 1));
     let material = glBoostContext.createClassicMaterial();
     //material.shaderClass = GLBoost.PhongShader;
     material.shaderClass = GLBoost.HalfLambertShader;
     let mground1 = glBoostContext.createMesh(geo1, material);
     //mground1.translate.y = -50;
     let tmpVector3 = mground1.translate;
-    mground1.translate = new GLBoost.Vector3(tmpVector3.x, tmpVector3.y - 50, tmpVector3.z);
+    mground1.translate = new GLBoost.Vector3(tmpVector3.x, tmpVector3.y - 10, tmpVector3.z);
     mground1.dirty = true;
     scene.addChild( mground1 );
 
-    // Ground collider wireframe (matches the Oimo ground box, full size 200x20x200)
-    let groundWireGeo = createWireframeBoxGeometry(200, 20, 200, DEBUG_COLOR_STATIC);
+    // Ground collider wireframe (matches the Oimo ground box, full size 13x0.1x13)
+    let groundWireGeo = createWireframeBoxGeometry(13, 0.1, 13, DEBUG_COLOR_STATIC);
     let groundWireMesh = glBoostContext.createMesh(groundWireGeo, glBoostContext.createClassicMaterial());
-    groundWireMesh.translate = new GLBoost.Vector3(0, -50, 0);
+    groundWireMesh.translate = new GLBoost.Vector3(0, -10, 0);
     scene.addChild(groundWireMesh);
     debugMeshs.push(groundWireMesh);
 
     // oimo init
     world = new OIMO.World({ 
-        timestep: 1/10, 
+        timestep: 1/60, 
         iterations: 8, 
         broadphase: 2, // 1 brute force, 2 sweep and prune, 3 volume tree
         worldscale: 1, // scale full world 
@@ -94,20 +105,20 @@ function init() {
 
 function populate() {
     
-    let max = 500;
+    let max = PIECE_COUNT;
 
     // reset old
     clearMesh();
 
     let ground2 = world.add({
         type: "box",
-        size: [200, 20, 200],
-        pos: [0, -50, 0],
+        size: [13, 0.1, 13],
+        pos: [0, -10, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
         friction: 0.5,
-        restitution: 0.1,
+        restitution: 0.0,
     });
 
     let w = DOT_SIZE * 0.8 * 1.0;
@@ -246,33 +257,39 @@ function populate() {
         texcoord: texcoords
     }, [indices], GLBoost.TRIANGLE);
 
+    // The piece's box collider spans the thick end of the wedge (-0.7 d .. 0.7 d), as in the other
+    // Oimo shogi cells.
+    let colliderD = d * 1.4;
+
     // Shared collider wireframe (one geometry/material reused by every piece),
-    // matching the Oimo piece box [w, h, d].
-    let pieceWireGeo = createWireframeBoxGeometry(w, h, d, DEBUG_COLOR_DYNAMIC);
+    // matching the Oimo piece box [w, h, colliderD].
+    let pieceWireGeo = createWireframeBoxGeometry(w, h, colliderD, DEBUG_COLOR_DYNAMIC);
     let pieceWireMaterial = glBoostContext.createClassicMaterial();
 
     for (let i = 0; i < max; i++) {
-        let x = (Math.random() * 8) - 4;
-        let y = (Math.random() * 8*2) + 10;
-        let z = (Math.random() * 8) - 4;
+        // As in the reference: x, z in -7.5..7.5, y in 15..30, random orientation,
+        // friction 0.5 / restitution 0.
+        let x = (Math.random() - 0.5) * 15;
+        let y = (Math.random() + 1.0) * 15;
+        let z = (Math.random() - 0.5) * 15;
         bodys[i] = world.add({
             type: "box",
-            size: [w, h, d],
-            pos: [x * DOT_SIZE, y * DOT_SIZE, z * DOT_SIZE],
-            rot: [0, 0, 0],
+            size: [w, h, colliderD],
+            pos: [x, y, z],
+            rot: [Math.random() * 360, Math.random() * 360, Math.random() * 360],
             move: true,
             density: 1,
             friction: 0.5,
-            restitution: 0.1,
+            restitution: 0.0,
         });
         let mesh = glBoostContext.createMesh(geometry, material);
         meshs[i] = mesh;
-        meshs[i].translate = new GLBoost.Vector3(x * DOT_SIZE, y * DOT_SIZE, z * DOT_SIZE);
+        meshs[i].translate = new GLBoost.Vector3(x, y, z);
         scene.addChild(meshs[i]);
 
         // Per-piece collider wireframe (shares geometry/material with the others)
         let debugMesh = glBoostContext.createMesh(pieceWireGeo, pieceWireMaterial);
-        debugMesh.translate = new GLBoost.Vector3(x * DOT_SIZE, y * DOT_SIZE, z * DOT_SIZE);
+        debugMesh.translate = new GLBoost.Vector3(x, y, z);
         scene.addChild(debugMesh);
         debugMeshs.push(debugMesh);
         pieceDebugMeshs[i] = debugMesh;
@@ -343,7 +360,7 @@ function loop() {
     renderer.clearCanvas();
     renderer.draw(expression);
     
-    world.step(1/10);
+    world.step();
     
     let p, r, m, x, y, z;
     let mesh;
@@ -360,17 +377,15 @@ function loop() {
             debugMesh.translate = new GLBoost.Vector3(p.x, p.y, p.z);
             debugMesh.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
         }
-        if ( p.y < -300 ) {
-            let x = (Math.random() * 8) - 4;
-            let y = (Math.random() * 8*2) + 10;
-            let z = (Math.random() * 8) - 4;
-            bodys[i].resetPosition(x * DOT_SIZE, y * DOT_SIZE, z * DOT_SIZE);
+        if ( p.y < -15 ) {
+            // A piece that fell off the slab drops again from the spawn region, as in the reference.
+            let x = (Math.random() - 0.5) * 15;
+            let y = (Math.random() + 1.0) * 15;
+            let z = (Math.random() - 0.5) * 15;
+            bodys[i].resetPosition(x, y, z);
+            bodys[i].resetRotation(Math.random() * 360, Math.random() * 360, Math.random() * 360);
         }
     }
-
-    let rotateMatrixY = GLBoost.Matrix33.rotateY(1);
-    let rotatedVector = rotateMatrixY.multiplyVector(camera.eye);
-    camera.eye = rotatedVector;
 
     requestAnimationFrame(loop);
 }

@@ -265,9 +265,10 @@ function init() {
     });
 
     // Head-on camera matching the reference Havok eraser sample (eye at (0,0,40) looking at the
-    // origin, 45 deg FOV).
+    // origin, 45 deg FOV). GLBoost's camera controller rescales the eye->center distance by
+    // 1 / tan(fovy/2), so pre-multiply by tan(fovy/2) to keep the framing.
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 0.0, 40.0),
+        eye: new GLBoost.Vector3(0.0, 0.0, 40.0 * Math.tan((45.0 / 2) * Math.PI / 180)),
         center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
