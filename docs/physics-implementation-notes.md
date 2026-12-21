@@ -907,6 +907,10 @@ Notes:
   - Babylon applies no tone mapping by default. The raw cells' Reinhard `c / (c + 1)` halved the
     metal coins and the sky; they now only clamp. Rhodonite's sky needs `makeOutputSrgb` on: its
     LDR sRGB faces are decoded to linear and came out dark.
+  - Rhodonite's metal coins need image‑based lighting (`setIBLCubeMap` with the papermill
+    diffuse / specular cube maps, as in its marbles cells), or they render dark. The ~70 cube
+    images take seconds to load: they are loaded alongside the Duck and applied once they arrive,
+    rather than awaited before the first frame.
 - *Duck* ground grey. The reference ground has no material (white) and the only light is a
   hemispheric one from straight above with intensity 0.7, without shadows: the whole ground is a
   flat grey of `0.7 × 255 ≈ 180`, whatever the view. The cells had 89 to 167, or white. Rather than
