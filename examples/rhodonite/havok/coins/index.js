@@ -5,7 +5,8 @@ const DUCK_GLTF_URL = 'https://cx20.github.io/gltf-test/sampleModels/Duck/glTF/D
 const TEXTURE_COIN_NORMAL = '../../../../assets/textures/rockn.png';
 
 const PHYSICS_SCALE = 0.1;
-const COIN_INTERVAL = 6;
+// One coin per Duck triangle (the first index of every triangle), as in the reference: 4212 coins.
+const COIN_INTERVAL = 3;
 const MAX_COINS = 6000;
 const GROUND_Y = -10;
 const FIXED_TIMESTEP = 1 / 60;
@@ -34,7 +35,7 @@ function rand(min, max) {
 function getNextPosition() {
   return [
     rand(-25, 25) * PHYSICS_SCALE,
-    rand(10, 20) * PHYSICS_SCALE + 10,
+    (rand(0, 10) + 100) * PHYSICS_SCALE, // y in 10..11, as in the reference
     rand(-25, 25) * PHYSICS_SCALE,
   ];
 }
@@ -164,6 +165,8 @@ function createDebugBox(size, pos, color) {
 function createStaticBody(size, pos) {
   const sRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
   checkResult(sRes[0], 'HP_Shape_CreateBox static');
+  // Babylon's default material, which the reference ground has.
+  HK.HP_Shape_SetMaterial(sRes[1], [0.2, 0.2, 0.2, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bRes = HK.HP_Body_Create();
   checkResult(bRes[0], 'HP_Body_Create static');
   const bodyId = bRes[1];
@@ -393,7 +396,10 @@ function createTypeData() {
     checkResult(shapeRes[0], 'HP_Shape_CreateSphere ' + typeName);
     const shapeId = shapeRes[1];
 
-    HK.HP_Shape_SetDensity(shapeId, 1);
+    // Materials as in the reference (Babylon's HavokPlugin combines friction with MINIMUM and
+    // restitution with MAXIMUM): a coin friction 0.4 / restitution 0.8 and mass 1.
+    HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+    HK.HP_Shape_SetDensity(shapeId, 1 / (4 / 3 * Math.PI * radius ** 3));
     const massRes = HK.HP_Shape_BuildMassProperties(shapeId);
     checkResult(massRes[0], 'HP_Shape_BuildMassProperties ' + typeName);
 
