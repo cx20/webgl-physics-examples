@@ -40,14 +40,20 @@ async function init() {
     content = new THREE.Object3D();
     scene.add(content);
 
-    scene.add(new THREE.AmbientLight(0x3D4143));
-
-    light = new THREE.DirectionalLight(0xffffff, 3);
-    light.position.set(30, 100, 50);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+    // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+    // here). three.js shades in linear space, so no one factor matches Babylon's gamma-space
+    // lighting everywhere: 2 x Babylon's intensities gives the reference's ground (0.77 x the grass).
+    light = new THREE.DirectionalLight(0xffffff, 0.2 * 2);
+    light.position.set(-0.2, 1, 0.2).multiplyScalar(20);
     light.target.position.set(0, 0, 0);
     light.castShadow = true;
     light.shadow.camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
     scene.add(light);
+    const mainLight = new THREE.DirectionalLight(0xffffff, 2);
+    mainLight.position.set(0.5, 0.5, 0.5);
+    scene.add(mainLight);
 
     buffgeoSphere = new THREE.SphereGeometry(1, 20, 10);
     buffgeoBox = new THREE.BoxGeometry(1, 1, 1);
@@ -57,6 +63,7 @@ async function init() {
     for (let i = 0; i < dataSet.length; i++) {
         let imageFile = dataSet[i].imageFile;
         textures[i] = loader.load(imageFile);
+        textures[i].colorSpace = THREE.SRGBColorSpace; // the images are sRGB; without this they are drawn washed out
         matSpheres[i] = new THREE.MeshLambertMaterial({
             map: textures[i],
             name: 'sph' + i
@@ -69,8 +76,10 @@ async function init() {
     matGround = new THREE.MeshLambertMaterial({
         map: grassTexture
     });
-    matGroundTrans = new THREE.MeshBasicMaterial({
-        color: 0x808080,
+    // The reference boards: white, lit, emissive 0.5 and half transparent.
+    matGroundTrans = new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        emissive: 0x808080,
         transparent: true,
         opacity: 0.5
     });
@@ -119,8 +128,19 @@ function addStaticBox(size, position, rotation, spec) {
     }
 }
 
+// Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+// friction 0.4 / restitution 0.8 and mass 1, combined like Babylon's HavokPlugin (friction Min,
+// restitution Max).
+function withMaterial(colliderDesc, friction, restitution) {
+    return colliderDesc
+        .setFriction(friction)
+        .setRestitution(restitution)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+}
+
 function initRapierPhysics() {
-    let groundColliderDesc = RAPIER.ColliderDesc.cuboid(20, 0.2, 20);
+    let groundColliderDesc = withMaterial(RAPIER.ColliderDesc.cuboid(20, 0.2, 20), 0.4, 0.6);
     let groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1.5, 0);
     let groundBody = world.createRigidBody(groundBodyDesc);
     world.createCollider(groundColliderDesc, groundBody);
@@ -136,7 +156,7 @@ function initRapierPhysics() {
 
     for (let i = 0; i < boxDataSet.length; i++) {
         const { size, pos, rot } = boxDataSet[i];
-        const colliderDesc = RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2);
+        const colliderDesc = withMaterial(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2), 0.4, 0.6);
         const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(pos[0], pos[1], pos[2]);
         const body = world.createRigidBody(bodyDesc);
         world.createCollider(colliderDesc, body);
@@ -155,7 +175,8 @@ function initRapierPhysics() {
         const scale = dataSet[pos].scale;
         const radius = w * scale * 0.5;
 
-        const colliderDesc = RAPIER.ColliderDesc.ball(radius);
+        const colliderDesc = withMaterial(RAPIER.ColliderDesc.ball(radius), 0.4, 0.8)
+            .setDensity(1 / (4 / 3 * Math.PI * radius * radius * radius));
         const bodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z);
         const body = world.createRigidBody(bodyDesc);
         world.createCollider(colliderDesc, body);

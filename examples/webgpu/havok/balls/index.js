@@ -250,7 +250,10 @@ function initPhysics() {
 
     const groundShapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeR[0], 'HP_Shape_CreateBox ground');
-    HK.HP_Shape_SetMaterial(groundShapeR[1], [0.6, 0.6, 0.3, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+    // friction 0.4 / restitution 0.8 and mass 1, combined like Babylon's HavokPlugin (friction
+    // MINIMUM, restitution MAXIMUM).
+    HK.HP_Shape_SetMaterial(groundShapeR[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     createBody(groundShapeR[1], HK.MotionType.STATIC, [0, -1.5, 0], IDENTITY_QUATERNION, false);
 
     basketWalls = [
@@ -262,7 +265,7 @@ function initPhysics() {
     for (const wall of basketWalls) {
         const shapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, wall.size);
         checkResult(shapeR[0], 'HP_Shape_CreateBox wall');
-        HK.HP_Shape_SetMaterial(shapeR[1], [0.4, 0.4, 0.3, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+        HK.HP_Shape_SetMaterial(shapeR[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
         createBody(shapeR[1], HK.MotionType.STATIC, wall.pos, IDENTITY_QUATERNION, false);
     }
 
@@ -273,8 +276,8 @@ function initPhysics() {
         const shapeR = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
         checkResult(shapeR[0], 'HP_Shape_CreateSphere ball');
         const shapeId = shapeR[1];
-        checkResult(HK.HP_Shape_SetDensity(shapeId, 1), 'HP_Shape_SetDensity');
-            HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.75, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+        checkResult(HK.HP_Shape_SetDensity(shapeId, 1 / (4 / 3 * Math.PI * radius ** 3)), 'HP_Shape_SetDensity');
+        HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
         const bodyId = createBody(
             shapeId,
             HK.MotionType.DYNAMIC,
@@ -310,7 +313,7 @@ function resize() {
 
 function createRenderItem(textureView) {
     const uniformBuffer = device.createBuffer({
-        size: 144,
+        size: 160,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
     const bindGroup = device.createBindGroup({
@@ -342,10 +345,11 @@ function setLineSlot(slotIndex, vpMatrix, modelMat, r, g, b, a) {
     lineUniformData[base + 35] = a;
 }
 
-function writeUniforms(uniformBuffer, tint) {
+function writeUniforms(uniformBuffer, tint, emissive = [0, 0, 0, 0]) {
     device.queue.writeBuffer(uniformBuffer, 0, viewProj);
     device.queue.writeBuffer(uniformBuffer, 64, model);
     device.queue.writeBuffer(uniformBuffer, 128, new Float32Array(tint));
+    device.queue.writeBuffer(uniformBuffer, 144, new Float32Array(emissive));
 }
 
 function drawMesh(pass, mesh, bindGroup) {
@@ -434,7 +438,7 @@ function render(timeMs) {
         const renderItem = staticRenderItems[i + 1];
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, rotationIdentity, wallPos, wall.size);
-        writeUniforms(renderItem.uniformBuffer, [0.5, 0.5, 0.5, 0.5]);
+        writeUniforms(renderItem.uniformBuffer, [1, 1, 1, 0.5], [0.5, 0.5, 0.5, 0]); // the reference boards: white, lit, emissive 0.5
         drawMesh(pass, cubeMesh, renderItem.bindGroup);
     }
 

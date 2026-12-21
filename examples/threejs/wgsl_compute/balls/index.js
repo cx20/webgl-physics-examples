@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const BALL_COUNT   = 180;
+const BALL_COUNT   = 150;
 const SUBSTEPS     = 4;
+// The reference scene: an open 5 x 5 x 5 box of boards 0.5 thick at the centre (top at y = 3.5) on a
+// 40 x 0.4 x 40 ground whose top is at y = -1.3.
 const BASKET_HALF  = 2.5;
-const BASKET_TOP   = 4.0;
-const GROUND_Y     = -1.0;
-const GROUND_HALF  = 10.0;
+const BASKET_TOP   = 3.5;
+const GROUND_Y     = -1.3;
+const GROUND_HALF  = 20.0;
 
-const RESTITUTIONS     = [0.72, 0.82, 0.76, 0.48, 0.72];
-const FRICTIONS        = [0.035, 0.02, 0.035, 0.08, 0.055];
+// Restitution 0.8 for every ball, the reference ball's (Babylon's HavokPlugin takes the larger of two
+// restitutions, so the ground's 0.6 never wins). This solver's friction is a damping of the sliding
+// speed per step rather than a coefficient: one value for every ball, as the reference has one.
+const RESTITUTION      = 0.8;
+const FRICTION         = 0.035;
 const BALL_SIZE_SCALES = [1.0, 0.9, 1.0, 0.3, 0.3];
 const TEXTURE_FILES    = [
     '../../../../assets/textures/Basketball.jpg',
@@ -32,8 +37,18 @@ const staticDebug  = [];
 let readbackBusy  = false;
 let lastTime = -1;
 
-// CPU-side ball radii (needed for scaling debug wireframes)
-const ballRadii = new Float32Array(BALL_COUNT);
+// Each ball's kind, radius (diameter 1.5 x the kind's scale) and drop point, picked at random as in
+// the reference: x, z in -2.5..2.5 and y = 5 + 10 * random + 0.02 * i. The seed feeds the shader's
+// random numbers.
+const balls = Array.from({ length: BALL_COUNT }, (_, i) => {
+    const texIdx = Math.floor(Math.random() * BALL_SIZE_SCALES.length);
+    return {
+        texIdx,
+        radius: 1.5 * BALL_SIZE_SCALES[texIdx] / 2,
+        pos: [-2.5 + Math.random() * 5, 5 + Math.random() * 10 + i * 0.02, -2.5 + Math.random() * 5],
+        seed: Math.random(),
+    };
+});
 
 function makeSphereWireGeo() {
     const segs = 32;
@@ -56,19 +71,32 @@ function makeSphereWireGeo() {
 async function loadTextures() {
     const loader = new THREE.TextureLoader();
     return Promise.all(TEXTURE_FILES.map(src =>
-        new Promise(res => loader.load(src, res))
+        new Promise(res => loader.load(src, (t) => {
+            t.colorSpace = THREE.SRGBColorSpace; // the images are sRGB; without this they are drawn washed out
+            res(t);
+        }))
     ));
 }
 
 async function initScene() {
     scene  = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 150);
-    camera.position.set(0, 2.3, 30);
+    camera.position.set(0, 2, 30);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.5, 0.9, 0.35).normalize();
-    scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x505050));
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+    // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+    // here). three.js shades in linear space, so no one factor matches Babylon's gamma-space
+    // lighting everywhere: 2 x Babylon's intensities gives the reference's ground (0.77 x the grass).
+    const shadowLight = new THREE.DirectionalLight(0xffffff, 0.2 * 2);
+    shadowLight.position.set(-0.2, 1, 0.2).multiplyScalar(20);
+    shadowLight.castShadow = true;
+    shadowLight.shadow.camera.left = shadowLight.shadow.camera.bottom = -20;
+    shadowLight.shadow.camera.right = shadowLight.shadow.camera.top = 20;
+    scene.add(shadowLight);
+    const mainLight = new THREE.DirectionalLight(0xffffff, 2);
+    mainLight.position.set(0.5, 0.5, 0.5);
+    scene.add(mainLight);
 
     const textures = await loadTextures();
     const mats     = textures.map(tex => new THREE.MeshLambertMaterial({ map: tex }));
@@ -78,20 +106,11 @@ async function initScene() {
     const wireMat   = new THREE.LineBasicMaterial({ color: 0xff8844 });
 
     for (let i = 0; i < BALL_COUNT; i++) {
-        const seed        = ((i * 37) % 101) / 101;
-        const texIdx      = (i * 7) % BALL_SIZE_SCALES.length;
-        const radius      = (0.5 + seed * 0.25) * BALL_SIZE_SCALES[texIdx];
-        ballRadii[i]      = radius;
-
-        const col = i % 15;
-        const row = Math.floor(i / 15);
-        const px  = (col - 7) * 0.24 + (seed - 0.5) * 0.35;
-        const py  = 7 + row * 0.35 + seed * 5;
-        const pz  = (seed - 0.5) * BASKET_HALF * 1.2;
-
+        const { texIdx, radius, pos } = balls[i];
         const mesh = new THREE.Mesh(sphereGeo, mats[texIdx]);
+        mesh.castShadow = true;
         mesh.scale.setScalar(radius);
-        mesh.position.set(px, py, pz);
+        mesh.position.set(pos[0], pos[1], pos[2]);
         scene.add(mesh);
         ballMeshes.push(mesh);
 
@@ -102,20 +121,28 @@ async function initScene() {
         debugMeshes.push(dbg);
     }
 
-    // Static items: ground + 4 basket walls
+    // The ground (grass tiled 2 x 2) and the four boards: white, lit, emissive 0.5 and half
+    // transparent, as in the reference.
+    const grassTexture = new THREE.TextureLoader().load('../../../../assets/textures/grass.jpg');
+    grassTexture.colorSpace = THREE.SRGBColorSpace;
+    grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+    grassTexture.repeat.set(2, 2);
+    const matGround = new THREE.MeshLambertMaterial({ map: grassTexture });
+    const matBoard  = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x808080, transparent: true, opacity: 0.5 });
     const staticData = [
-        { pos: [0, -2, 0],    scale: [20, 2, 20],  color: 0x383840 },
-        { pos: [0, 1.5, -2.5], scale: [4.8, 5, 0.4], color: 0x404048 },
-        { pos: [0, 1.5,  2.5], scale: [4.8, 5, 0.4], color: 0x404048 },
-        { pos: [-2.5, 1.5, 0], scale: [0.4, 5, 4.8], color: 0x404048 },
-        { pos: [ 2.5, 1.5, 0], scale: [0.4, 5, 4.8], color: 0x404048 },
+        { pos: [0, -1.5, 0],   size: [40, 0.4, 40], mat: matGround },
+        { pos: [0, 1, -2.5],   size: [5, 5, 0.5],   mat: matBoard },
+        { pos: [0, 1,  2.5],   size: [5, 5, 0.5],   mat: matBoard },
+        { pos: [-2.5, 1, 0],   size: [0.5, 5, 5],   mat: matBoard },
+        { pos: [ 2.5, 1, 0],   size: [0.5, 5, 5],   mat: matBoard },
     ];
     const boxWireMat = new THREE.LineBasicMaterial({ color: 0x44ee88 });
 
     for (const d of staticData) {
-        const geo  = new THREE.BoxGeometry(...d.scale);
-        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: d.color }));
+        const geo  = new THREE.BoxGeometry(...d.size);
+        const mesh = new THREE.Mesh(geo, d.mat);
         mesh.position.set(...d.pos);
+        mesh.receiveShadow = d.mat === matGround;
         scene.add(mesh);
         staticMeshes.push(mesh);
 
@@ -129,21 +156,10 @@ async function initScene() {
 function createInitialStates() {
     const states = new Float32Array(BALL_COUNT * 16);
     for (let i = 0; i < BALL_COUNT; i++) {
-        const seed = ((i * 37) % 101) / 101;
         const base = i * 16;
-        const col  = i % 15;
-        const row  = Math.floor(i / 15);
-        states[base + 0] = (col - 7) * 0.24 + (seed - 0.5) * 0.35;
-        states[base + 1] = 7 + row * 0.35 + seed * 5;
-        states[base + 2] = (seed - 0.5) * BASKET_HALF * 1.2;
-        states[base + 3] = seed;
-        states[base + 4] = (seed - 0.5) * 0.12;
-        states[base + 5] = -0.05;
-        states[base + 6] = (0.5 - seed) * 0.12;
-        states[base + 8] = 0; states[base + 9] = 0; states[base + 10] = 0; states[base + 11] = 1;
-        states[base + 12] = seed * 0.6;
-        states[base + 13] = seed * 0.3;
-        states[base + 14] = -seed * 0.4;
+        states.set(balls[i].pos, base);
+        states[base + 3] = balls[i].seed;
+        states[base + 11] = 1; // rotation (0, 0, 0, 1); the velocities start at 0
     }
     return states;
 }
@@ -151,14 +167,7 @@ function createInitialStates() {
 function createBallInfos() {
     const infos = new Float32Array(BALL_COUNT * 4);
     for (let i = 0; i < BALL_COUNT; i++) {
-        const seed    = ((i * 37) % 101) / 101;
-        const texIdx  = (i * 7) % BALL_SIZE_SCALES.length;
-        const radius  = (0.5 + seed * 0.25) * BALL_SIZE_SCALES[texIdx];
-        const base    = i * 4;
-        infos[base + 0] = radius;
-        infos[base + 1] = texIdx;
-        infos[base + 2] = RESTITUTIONS[texIdx];
-        infos[base + 3] = FRICTIONS[texIdx];
+        infos.set([balls[i].radius, balls[i].texIdx, RESTITUTION, FRICTION], i * 4);
     }
     return infos;
 }
@@ -278,11 +287,12 @@ async function main() {
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
     renderer.setClearColor(0x33334b);
+    renderer.shadowMap.enabled = true;
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.3, 0);
+    controls.target.set(0, 0, 0);
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;

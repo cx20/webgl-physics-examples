@@ -283,6 +283,8 @@ function initPhysics() {
         { size: [0.5, 5, 5], pos: [2.5, 1, 0] }
     ];
 
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+    // friction 0.4 / restitution 0.8 and mass 1.
     world.add({
         type: 'box',
         size: ground.size,
@@ -290,8 +292,8 @@ function initPhysics() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.6,
-        restitution: 0.2
+        friction: 0.4,
+        restitution: 0.6
     });
 
     for (const wall of basketWalls) {
@@ -302,8 +304,8 @@ function initPhysics() {
             rot: [0, 0, 0],
             move: false,
             density: 1,
-            friction: 0.6,
-            restitution: 0.2
+            friction: 0.4,
+            restitution: 0.6
         });
     }
 
@@ -321,9 +323,9 @@ function initPhysics() {
             ],
             rot: [0, 0, 0],
             move: true,
-            density: 1,
+            density: 1 / (4 / 3 * Math.PI * radius ** 3), // mass 1
             friction: 0.4,
-            restitution: 0.65
+            restitution: 0.8
         });
         balls.push({
             body,
@@ -366,7 +368,7 @@ function render(timeMs) {
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
-    gl.uniform3f(uniforms.lightDir, 0.6, 0.9, 0.4);
+    gl.uniform3f(uniforms.emissive, 0, 0, 0);
     gl.uniform1f(uniforms.alpha, 1.0);
 
     mat4.fromRotationTranslationScale(model, quat.create(), ground.pos, ground.size);
@@ -383,16 +385,19 @@ function render(timeMs) {
     }
 
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    // Keep the destination alpha at 1: a translucent canvas lets the page show through the boards.
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false);
     gl.uniform1f(uniforms.alpha, 0.5);
+    gl.uniform3f(uniforms.emissive, 0.5, 0.5, 0.5); // the reference boards: white, lit, emissive 0.5
 
     for (const wall of basketWalls) {
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, quat.create(), wallPos, wall.size);
-        drawMesh(cubeMesh, whiteTexture, [0.5, 0.5, 0.5], model);
+        drawMesh(cubeMesh, whiteTexture, [1, 1, 1], model);
     }
 
+    gl.uniform3f(uniforms.emissive, 0, 0, 0);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
@@ -457,7 +462,7 @@ async function main() {
         model: gl.getUniformLocation(program, 'uModel'),
         texture: gl.getUniformLocation(program, 'uTexture'),
         tint: gl.getUniformLocation(program, 'uTint'),
-        lightDir: gl.getUniformLocation(program, 'uLightDir'),
+        emissive: gl.getUniformLocation(program, 'uEmissive'),
         alpha: gl.getUniformLocation(program, 'uAlpha')
     };
     gl.uniform1i(uniforms.texture, 0);

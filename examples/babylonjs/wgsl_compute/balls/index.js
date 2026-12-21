@@ -1,6 +1,6 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox and environment, while the
+// Babylon.js (WebGPUEngine) provides the camera and the background, while the
 // balls and their basket are simulated and drawn entirely on the GPU through custom WGSL
 // compute + render passes that share Babylon's WebGPU device. Five textured ball types
 // fall into a basket; the physics is O(N^2) sphere-sphere collision plus floor/wall
@@ -9,20 +9,23 @@
 // The balls and basket are rendered into a RenderTargetTexture and composited over the
 // Babylon scene with a Layer. Press W to toggle the collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
-
-const BALL_COUNT = 180;
+const BALL_COUNT = 150;
 const STATIC_COUNT = 5;
 const STATE_FLOATS = 16;
 const INFO_FLOATS = 4;
 const STATIC_FLOATS = 12;
 const SUBSTEPS = 4;
+// The reference scene: an open 5 x 5 x 5 box of boards 0.5 thick at the centre (top at y = 3.5) on a
+// 40 x 0.4 x 40 ground whose top is at y = -1.3.
 const BASKET_HALF = 2.5;
-const BASKET_TOP = 4.0;
-const GROUND_Y = -1.0;
-const GROUND_HALF = 10.0;
-const RESTITUTIONS = [0.72, 0.82, 0.76, 0.48, 0.72];
-const FRICTIONS = [0.035, 0.02, 0.035, 0.08, 0.055];
+const BASKET_TOP = 3.5;
+const GROUND_Y = -1.3;
+const GROUND_HALF = 20.0;
+// Restitution 0.8 for every ball, the reference ball's (Babylon's HavokPlugin takes the larger of two
+// restitutions, so the ground's 0.6 never wins). This solver's friction is a damping of the sliding
+// speed per step rather than a coefficient: one value for every ball, as the reference has one.
+const RESTITUTION = 0.8;
+const FRICTION = 0.035;
 const BALL_SIZE_SCALES = [1.0, 0.9, 1.0, 0.3, 0.3];
 const TEXTURE_FILES = [
     '../../../../assets/textures/Basketball.jpg',
@@ -31,6 +34,20 @@ const TEXTURE_FILES = [
     '../../../../assets/textures/Softball.jpg',
     '../../../../assets/textures/TennisBall.jpg',
 ];
+const GRASS_FILE = '../../../../assets/textures/grass.jpg';
+
+// Each ball's kind, radius (diameter 1.5 x the kind's scale) and drop point, picked at random as in
+// the reference: x, z in -2.5..2.5 and y = 5 + 10 * random + 0.02 * i. The seed feeds the shader's
+// random numbers.
+const balls = Array.from({ length: BALL_COUNT }, (_, i) => {
+    const texIdx = Math.floor(Math.random() * BALL_SIZE_SCALES.length);
+    return {
+        texIdx,
+        radius: 1.5 * BALL_SIZE_SCALES[texIdx] / 2,
+        pos: [-2.5 + Math.random() * 5, 5 + Math.random() * 10 + i * 0.02, -2.5 + Math.random() * 5],
+        seed: Math.random(),
+    };
+});
 
 let engine;
 let scene;
@@ -46,10 +63,6 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
-});
 
 // ---------------------------------------------------------------- geometry helpers
 function createSphereGeometry(segments = 32, rings = 16) {
@@ -111,21 +124,10 @@ function createBoxGeometry() {
 function createInitialStates() {
     const states = new Float32Array(BALL_COUNT * STATE_FLOATS);
     for (let i = 0; i < BALL_COUNT; i++) {
-        const seed = ((i * 37) % 101) / 101;
         const base = i * STATE_FLOATS;
-        const col = i % 15;
-        const row = Math.floor(i / 15);
-        states[base + 0] = (col - 7) * 0.24 + (seed - 0.5) * 0.35;
-        states[base + 1] = 7 + row * 0.35 + seed * 5;
-        states[base + 2] = (seed - 0.5) * BASKET_HALF * 1.2;
-        states[base + 3] = seed;
-        states[base + 4] = (seed - 0.5) * 0.12;
-        states[base + 5] = -0.05;
-        states[base + 6] = (0.5 - seed) * 0.12;
-        states[base + 11] = 1;
-        states[base + 12] = seed * 0.6;
-        states[base + 13] = seed * 0.3;
-        states[base + 14] = -seed * 0.4;
+        states.set(balls[i].pos, base);
+        states[base + 3] = balls[i].seed;
+        states[base + 11] = 1; // rotation (0, 0, 0, 1); the velocities start at 0
     }
     return states;
 }
@@ -133,34 +135,40 @@ function createInitialStates() {
 function createBallInfos() {
     const infos = new Float32Array(BALL_COUNT * INFO_FLOATS);
     for (let i = 0; i < BALL_COUNT; i++) {
-        const textureIndex = (i * 7) % BALL_SIZE_SCALES.length;
-        const seed = ((i * 37) % 101) / 101;
-        const radius = (0.5 + seed * 0.25) * BALL_SIZE_SCALES[textureIndex];
-        const base = i * INFO_FLOATS;
-        infos[base + 0] = radius;
-        infos[base + 1] = textureIndex;
-        infos[base + 2] = RESTITUTIONS[textureIndex];
-        infos[base + 3] = FRICTIONS[textureIndex];
+        infos.set([balls[i].radius, balls[i].texIdx, RESTITUTION, FRICTION], i * INFO_FLOATS);
     }
     return infos;
 }
 
+// The ground (kind 1: grass, tiled 2 x 2) and the four boards (kind 2: white, emissive 0.5 and half
+// transparent), as in the reference. The kind travels in position.w, the alpha in color.a.
 function createStaticItems() {
     const items = new Float32Array(STATIC_COUNT * STATIC_FLOATS);
     const data = [
-        { pos: [0, -2, 0], scale: [20, 2, 20], color: [0.22, 0.22, 0.24, 1] },
-        { pos: [0, 1.5, -2.5], scale: [4.8, 5, 0.4], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [0, 1.5, 2.5], scale: [4.8, 5, 0.4], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [-2.5, 1.5, 0], scale: [0.4, 5, 4.8], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [2.5, 1.5, 0], scale: [0.4, 5, 4.8], color: [0.25, 0.28, 0.3, 1] },
+        { pos: [0, -1.5, 0], scale: [40, 0.4, 40], kind: 1, color: [1, 1, 1, 1] },
+        { pos: [0, 1, -2.5], scale: [5, 5, 0.5], kind: 2, color: [1, 1, 1, 0.5] },
+        { pos: [0, 1, 2.5], scale: [5, 5, 0.5], kind: 2, color: [1, 1, 1, 0.5] },
+        { pos: [-2.5, 1, 0], scale: [0.5, 5, 5], kind: 2, color: [1, 1, 1, 0.5] },
+        { pos: [2.5, 1, 0], scale: [0.5, 5, 5], kind: 2, color: [1, 1, 1, 0.5] },
     ];
     for (let i = 0; i < data.length; i++) {
         const base = i * STATIC_FLOATS;
-        items.set([...data[i].pos, 0], base);
+        items.set([...data[i].pos, data[i].kind], base);
         items.set([...data[i].scale, 0], base + 4);
         items.set(data[i].color, base + 8);
     }
     return items;
+}
+
+async function createGrassTexture(device) {
+    const img = await loadImage(GRASS_FILE);
+    const tex = device.createTexture({
+        size: [img.naturalWidth, img.naturalHeight, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture({ source: img }, { texture: tex }, [img.naturalWidth, img.naturalHeight]);
+    return tex;
 }
 
 async function loadImage(src) {
@@ -194,19 +202,13 @@ const createScene = async function () {
     const camera = new BABYLON.ArcRotateCamera('camera',
         -Math.PI / 180 * 60, Math.PI / 180 * 66, 24,
         BABYLON.Vector3.Zero(), scene);
-    camera.setTarget(new BABYLON.Vector3(0, 0.3, 0));
-    camera.setPosition(new BABYLON.Vector3(0, 2.3, -30));
+    camera.setTarget(new BABYLON.Vector3(0, 0, 0));
+    camera.setPosition(new BABYLON.Vector3(0, 2, -30));
     camera.attachControl(canvas, true);
     camera.minZ = 0.1;
     camera.maxZ = 150;
-
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
-
-    await waitForReady(cubeTexture);
+    // The background is Babylon's default clear colour, as in the reference; the balls, the ground
+    // and the boards are lit by the custom render pass below.
 
     // ============================================================
     // Custom WebGPU path (shares Babylon's device)
@@ -239,6 +241,8 @@ const createScene = async function () {
     });
     const texture = await createTextureAtlas(device);
     const textureView = texture.createView();
+    const grassSampler = device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear' });
+    const grassView = (await createGrassTexture(device)).createView();
 
     // Ping-pong ball-state buffers.
     const initStates = createInitialStates();
@@ -320,6 +324,12 @@ fn quatMul(a : vec4<f32>, b : vec4<f32>) -> vec4<f32> {
     );
 }
 
+// Three pseudo-random numbers in 0..1 from a ball's seed and the time.
+fn hash3(seed : f32, t : f32) -> vec3<f32> {
+    let p = vec3<f32>(seed * 127.1 + t * 3.7, seed * 311.7 + t * 1.3, seed * 74.7 + t * 5.1);
+    return fract(sin(p) * 43758.5453);
+}
+
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     let i = id.x;
@@ -360,7 +370,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         if (abs(vel.y) < 0.03) { vel.y = 0.0; }
     }
 
-    let wallHalfThickness = 0.2;
+    let wallHalfThickness = 0.25;
     let innerHalf = params.basketHalf - wallHalfThickness;
     let outerHalf = params.basketHalf + wallHalfThickness;
     let tangentDecay = max(1.0 - friction, 0.0);
@@ -478,15 +488,13 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         rot = normalize(quatMul(dq, rot));
     }
 
-    if (pos.y < params.groundY - 16.0 || abs(pos.x) > params.groundHalf + 8.0 || abs(pos.z) > params.groundHalf + 8.0) {
-        let col = f32(i % 15u);
-        let row = f32(i / 15u);
-        pos = vec3<f32>((col - 7.0) * 0.24 + (seed - 0.5) * 0.35,
-                        7.0 + row * 0.35 + seed * 5.0,
-                        (seed - 0.5) * params.basketHalf * 1.2);
-        vel = vec3<f32>((seed - 0.5) * 0.12, -0.05, (0.5 - seed) * 0.12);
+    // A ball that fell below y = -10 is dropped into the box again from y = 10..20, as in the reference.
+    if (pos.y < -10.0) {
+        let h = hash3(seed, params.elapsedTime);
+        pos = vec3<f32>(-2.5 + h.x * 5.0, 10.0 + h.y * 10.0, -2.5 + h.z * 5.0);
+        vel = vec3<f32>(0.0);
         rot = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-        angVel = vec3<f32>(seed * 0.6, seed * 0.3, -seed * 0.4);
+        angVel = vec3<f32>(0.0);
     }
 
     dstStates[i].position = vec4<f32>(pos, seed);
@@ -496,8 +504,8 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
 }
 `;
 
-    // Render: instanced textured balls (first COUNT instances) followed by the tinted basket
-    // boxes. The clip-space Y is flipped because the output goes into a RenderTargetTexture.
+    // Render: instanced textured balls (first COUNT instances) followed by the ground and the
+    // boards. The clip-space Y is flipped because the output goes into a RenderTargetTexture.
     const renderWGSL = `
 struct Camera { viewProjection : mat4x4<f32>, }
 struct BallState { position:vec4<f32>, velocity:vec4<f32>, rotation:vec4<f32>, angularVel:vec4<f32>, }
@@ -507,9 +515,9 @@ struct VSOut {
     @builtin(position) position : vec4<f32>,
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>,
-    @location(2) tint : vec3<f32>,
+    @location(2) tint : vec4<f32>,
     @location(3) texIndex : f32,
-    @location(4) texMix : f32,
+    @location(4) kind : f32, // 0 ball, 1 ground, 2 board
 }
 const COUNT : u32 = ${BALL_COUNT}u;
 @group(0) @binding(0) var<uniform>       camera  : Camera;
@@ -518,6 +526,8 @@ const COUNT : u32 = ${BALL_COUNT}u;
 @group(0) @binding(3) var<storage, read> statics : array<StaticItem>;
 @group(0) @binding(4) var                texSampler : sampler;
 @group(0) @binding(5) var                texAtlas   : texture_2d<f32>;
+@group(0) @binding(6) var                grassSampler : sampler;
+@group(0) @binding(7) var                grassTex     : texture_2d<f32>;
 
 fn rotByQuat(v : vec3<f32>, q : vec4<f32>) -> vec3<f32> {
     let t = 2.0 * cross(q.xyz, v);
@@ -539,17 +549,17 @@ fn vs(
         worldPos = rotByQuat(position * info.x, state.rotation) + state.position.xyz;
         worldNormal = normalize(rotByQuat(normal, state.rotation));
         out.uv = uv;
-        out.tint = vec3<f32>(1.0);
+        out.tint = vec4<f32>(1.0);
         out.texIndex = info.y;
-        out.texMix = 1.0;
+        out.kind = 0.0;
     } else {
         let item = statics[instance - COUNT];
         worldPos = position * item.scale.xyz + item.position.xyz;
         worldNormal = normal;
         out.uv = uv;
-        out.tint = item.color.rgb;
+        out.tint = item.color;
         out.texIndex = 0.0;
-        out.texMix = 0.0;
+        out.kind = item.position.w;
     }
     out.normal = worldNormal;
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
@@ -560,16 +570,26 @@ fn vs(
 fn fs(
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>,
-    @location(2) tint : vec3<f32>,
+    @location(2) tint : vec4<f32>,
     @location(3) texIndex : f32,
-    @location(4) texMix : f32,
+    @location(4) kind : f32,
 ) -> @location(0) vec4<f32> {
-    let atlasUv = vec2<f32>((uv.x + texIndex) / 5.0, uv.y);
-    let sampleColor = textureSample(texAtlas, texSampler, atlasUv).rgb;
-    let lightDir = normalize(vec3<f32>(0.55, 0.9, 0.35));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
-    let base = mix(vec3<f32>(1.0), sampleColor, texMix);
-    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), 1.0);
+    // Both textures are sampled before choosing: textureSample needs uniform control flow.
+    let ballColor = textureSample(texAtlas, texSampler, vec2<f32>((uv.x + texIndex) / 5.0, uv.y)).rgb;
+    let grassColor = textureSample(grassTex, grassSampler, uv * 2.0).rgb; // 2 x 2 tiles, as in the reference
+    let isGround = kind > 0.5 && kind < 1.5;
+    let isBoard = kind > 1.5;
+    let base = select(select(ballColor, grassColor, isGround), vec3<f32>(1.0), isBoard);
+    let emissive = select(vec3<f32>(0.0), vec3<f32>(0.5), isBoard); // the boards' emissive 0.5
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+    // camera ((-0.5, -0.5, 0.5)); the directions toward the lights, in Babylon's own (left-handed)
+    // frame. Babylon multiplies the colour by the light sum (plus the emissive term) and clamps
+    // afterwards; a texture multiplies after the clamp.
+    let n = normalize(normal);
+    let light = 0.2 * max(dot(n, normalize(vec3<f32>(-0.2, 1.0, -0.2))), 0.0)
+              + max(dot(n, normalize(vec3<f32>(0.5, 0.5, -0.5))), 0.0);
+    return vec4<f32>(min(tint.rgb * light + emissive, vec3<f32>(1.0)) * base, tint.a);
 }
 `;
 
@@ -628,7 +648,8 @@ fn fs(@location(0) color : vec4<f32>) -> @location(0) vec4<f32> { return color; 
     });
     const ballLayer = new BABYLON.Layer('ballLayer', null, scene, false);
     ballLayer.texture = ballRtt;
-    ballLayer.alphaBlendingMode = BABYLON.Engine.ALPHA_COMBINE;
+    // The boards are blended into the render target, which leaves its colour premultiplied by alpha.
+    ballLayer.alphaBlendingMode = BABYLON.Constants.ALPHA_PREMULTIPLIED;
 
     const depthTex = device.createTexture({
         size: [rttSize.width, rttSize.height],
@@ -636,7 +657,7 @@ fn fs(@location(0) color : vec4<f32>) -> @location(0) vec4<f32> { return color; 
         usage: GPUTextureUsage.RENDER_ATTACHMENT,
     });
 
-    const renderPipeline = device.createRenderPipeline({
+    const meshPipeline = (blend, depthWriteEnabled) => device.createRenderPipeline({
         layout: 'auto',
         vertex: {
             module: renderModule, entryPoint: 'vs',
@@ -646,10 +667,15 @@ fn fs(@location(0) color : vec4<f32>) -> @location(0) vec4<f32> { return color; 
                 { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] },
             ],
         },
-        fragment: { module: renderModule, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+        fragment: { module: renderModule, entryPoint: 'fs', targets: [{ format: 'rgba8unorm', blend }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: { depthWriteEnabled: true, depthCompare: 'less', format: 'depth24plus' },
+        depthStencil: { depthWriteEnabled, depthCompare: 'less', format: 'depth24plus' },
     });
+    const renderPipeline = meshPipeline(undefined, true);
+    const boardPipeline = meshPipeline({
+        color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+    }, false);
 
     const wirePipeline = device.createRenderPipeline({
         layout: 'auto',
@@ -671,8 +697,8 @@ fn fs(@location(0) color : vec4<f32>) -> @location(0) vec4<f32> { return color; 
             { binding: 3, resource: { buffer: simParamsBuffer } },
         ],
     }));
-    const renderBindGroups = [0, 1].map((s) => device.createBindGroup({
-        layout: renderPipeline.getBindGroupLayout(0),
+    const meshBindGroups = (pipeline) => [0, 1].map((s) => device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
         entries: [
             { binding: 0, resource: { buffer: cameraBuffer } },
             { binding: 1, resource: { buffer: stateBuffers[s] } },
@@ -680,8 +706,12 @@ fn fs(@location(0) color : vec4<f32>) -> @location(0) vec4<f32> { return color; 
             { binding: 3, resource: { buffer: staticBuffer } },
             { binding: 4, resource: sampler },
             { binding: 5, resource: textureView },
+            { binding: 6, resource: grassSampler },
+            { binding: 7, resource: grassView },
         ],
     }));
+    const renderBindGroups = meshBindGroups(renderPipeline);
+    const boardBindGroups = meshBindGroups(boardPipeline);
     const wireBindGroups = [0, 1].map((s) => device.createBindGroup({
         layout: wirePipeline.getBindGroupLayout(0),
         entries: [
@@ -750,7 +780,11 @@ fn fs(@location(0) color : vec4<f32>) -> @location(0) vec4<f32> { return color; 
             pass.setPipeline(renderPipeline);
             pass.setBindGroup(0, renderBindGroups[currentState]);
             drawMesh(pass, sphereMesh, BALL_COUNT);
-            drawMesh(pass, cubeMesh, STATIC_COUNT, BALL_COUNT);
+            drawMesh(pass, cubeMesh, 1, BALL_COUNT); // the ground
+            // The half-transparent boards last, blended over the rest without writing depth.
+            pass.setPipeline(boardPipeline);
+            pass.setBindGroup(0, boardBindGroups[currentState]);
+            drawMesh(pass, cubeMesh, STATIC_COUNT - 1, BALL_COUNT + 1);
             if (showWireframe) {
                 pass.setPipeline(wirePipeline);
                 pass.setBindGroup(0, wireBindGroups[currentState]);

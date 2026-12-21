@@ -48,14 +48,20 @@ function init() {
     content = new THREE.Object3D();
     scene.add(content);
 
-    scene.add(new THREE.AmbientLight(0x3D4143));
-
-    light = new THREE.DirectionalLight(0xffffff, 3);
-    light.position.set(30, 100, 50);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+    // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+    // here). three.js shades in linear space, so no one factor matches Babylon's gamma-space
+    // lighting everywhere: 2 x Babylon's intensities gives the reference's ground (0.77 x the grass).
+    light = new THREE.DirectionalLight(0xffffff, 0.2 * 2);
+    light.position.set(-0.2, 1, 0.2).multiplyScalar(20);
     light.target.position.set(0, 0, 0);
     light.castShadow = true;
     light.shadow.camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
     scene.add(light);
+    const mainLight = new THREE.DirectionalLight(0xffffff, 2);
+    mainLight.position.set(0.5, 0.5, 0.5);
+    scene.add(mainLight);
 
     buffgeoSphere = new THREE.SphereGeometry(1, 20, 10);
     buffgeoBox = new THREE.BoxGeometry(1, 1, 1);
@@ -65,6 +71,7 @@ function init() {
     for (let i = 0; i < dataSet.length; i++) {
         let imageFile = dataSet[i].imageFile;
         textures[i] = loader.load(imageFile);
+        textures[i].colorSpace = THREE.SRGBColorSpace; // the images are sRGB; without this they are drawn washed out
         matSpheres[i] = new THREE.MeshLambertMaterial({
             map: textures[i],
             name: 'sph' + i
@@ -77,8 +84,10 @@ function init() {
     matGround = new THREE.MeshLambertMaterial({
         map: grassTexture
     });
-    matGroundTrans = new THREE.MeshBasicMaterial({
-        color: 0x808080,
+    // The reference boards: white, lit, emissive 0.5 and half transparent.
+    matGroundTrans = new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        emissive: 0x808080,
         transparent: true,
         opacity: 0.5
     });
@@ -126,6 +135,8 @@ function addStaticBox(size, position, rotation, spec) {
 
 function initOimoPhysics() {
     let max = 150;
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+    // friction 0.4 / restitution 0.8 and mass 1.
     let groundBody = world.add({
         type: "box",
         size: [40, 0.4, 40],
@@ -133,8 +144,8 @@ function initOimoPhysics() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.6,
-        restitution: 0.5,
+        friction: 0.4,
+        restitution: 0.6,
     });
     addStaticBox([40, 0.4, 40], [0, -1.5, 0], [0, 0, 0]);
 
@@ -157,8 +168,8 @@ function initOimoPhysics() {
             rot: [0, 0, 0],
             move: false,
             density: 1,
-            friction: 0.6,
-            restitution: 0.5,
+            friction: 0.4,
+            restitution: 0.6,
         });
 
         addStaticBox(size, pos, rot, true);
@@ -181,9 +192,9 @@ function initOimoPhysics() {
             pos: [x, y, z],
             rot: [0, 0, 0],
             move: true,
-            density: 1,
+            density: 1 / (4 / 3 * Math.PI * (w / 2) ** 3), // mass 1, as in the reference
             friction: 0.4,
-            restitution: 0.6,
+            restitution: 0.8,
         });
         bodys[i] = ballBody;
 
