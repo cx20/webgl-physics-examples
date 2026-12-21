@@ -3,11 +3,11 @@ import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import HavokPhysics from '@babylonjs/havok';
 
 const dataSet = [
-    { file: 'Basketball.jpg',  scale: 2.0, restitution: 0.6 },
-    { file: 'BeachBall.jpg',   scale: 1.8, restitution: 0.7 },
-    { file: 'Football.jpg',    scale: 2.0, restitution: 0.55 },
-    { file: 'Softball.jpg',    scale: 0.6, restitution: 0.4 },
-    { file: 'TennisBall.jpg',  scale: 0.6, restitution: 0.75 },
+    { file: 'Basketball.jpg',  scale: 1.0 },
+    { file: 'BeachBall.jpg',   scale: 0.9 },
+    { file: 'Football.jpg',    scale: 1.0 },
+    { file: 'Softball.jpg',    scale: 0.3 },
+    { file: 'TennisBall.jpg',  scale: 0.3 },
 ];
 
 const FIXED_TIMESTEP = 1 / 60;
@@ -67,7 +67,7 @@ function drawDebug() {
     }
 }
 
-function createBallMaterial(file) {
+function createBallMaterial(file, address = pc.ADDRESS_CLAMP_TO_EDGE) {
     // Load via the asset system so the texture keeps its native (non-square,
     // equirectangular) size/aspect; pre-allocating a square texture and calling
     // setSource() rescaled these 2:1 ball maps to 1:1 and distorted the mapping.
@@ -76,17 +76,31 @@ function createBallMaterial(file) {
     app.assets.loadFromUrl(BASE_URL + file, 'texture', (err, asset) => {
         if (err) { console.error('Failed to load texture', file, err); return; }
         const tex = asset.resource;
-        tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
-        tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+        tex.addressU = address;
+        tex.addressV = address;
         m.diffuseMap = tex;
         m.update();
     });
     return m;
 }
 
+// A directional light shines along its entity's -Y. lookAt() turns the entity's -Z to the
+// direction, and a quarter turn about its x axis then brings -Y there.
+function addDirectionalLight(dir, intensity, castShadows) {
+    const light = new pc.Entity('light');
+    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity, castShadows, shadowResolution: 2048 });
+    app.root.addChild(light);
+    light.lookAt(dir[0], dir[1], dir[2]);
+    light.rotateLocal(90, 0, 0);
+}
+
 function createStaticBox(hw, pos) {
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
     const shapeId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [hw[0] * 2, hw[1] * 2, hw[2] * 2])[1];
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+    // ball friction 0.4 / restitution 0.8 and mass 1, combined like Babylon's HavokPlugin (friction
+    // MINIMUM, restitution MAXIMUM).
+    HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     const bodyId  = HK.HP_Body_Create()[1];
     HK.HP_Body_SetShape(bodyId, shapeId);
     HK.HP_Body_SetMotionType(bodyId, HK.MotionType.STATIC);
@@ -110,10 +124,14 @@ function initPhysics() {
     createStaticBox([0.25, 2.5, 2.5], [-2.5, 1, 0]);
     createStaticBox([0.25, 2.5, 2.5], [ 2.5, 1, 0]);
 
-    const grassMat = createBallMaterial('grass.jpg');
+    const grassMat = createBallMaterial('grass.jpg', pc.ADDRESS_REPEAT);
+    grassMat.diffuseMapTiling = new pc.Vec2(2, 2); // 2 x 2 tiles, as in the reference
+    grassMat.update();
 
+    // The reference boards are white, lit, emissive 0.5 and half transparent.
     const transMat = new pc.StandardMaterial();
-    transMat.diffuse = new pc.Color(0.5, 0.5, 0.5);
+    transMat.diffuse = new pc.Color(1, 1, 1);
+    transMat.emissive = new pc.Color(0.5, 0.5, 0.5);
     transMat.opacity = 0.5;
     transMat.blendType = pc.BLEND_NORMAL;
     transMat.update();
@@ -146,14 +164,12 @@ function initPhysics() {
         const y = 5 + Math.random() * 10 + i * 0.02;
         const z = -2.5 + Math.random() * 5;
         const idx = Math.floor(Math.random() * dataSet.length);
-        const scale = dataSet[idx].scale * 0.75; // diameter (dataSet scales are 2x the reference ones)
+        const scale = dataSet[idx].scale * 1.5; // diameter
         const radius = scale * 0.5;
-        const restitution = dataSet[idx].restitution;
 
         const shapeId = HK.HP_Shape_CreateSphere([0, 0, 0], radius)[1];
-        if (typeof HK.HP_Shape_SetMaterial === 'function') {
-            HK.HP_Shape_SetMaterial(shapeId, [0.5, 0.5, restitution, HK.MaterialCombine.MAXIMUM, HK.MaterialCombine.MAXIMUM]);
-        }
+        HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+        HK.HP_Shape_SetDensity(shapeId, 1 / (4 / 3 * Math.PI * radius ** 3));
         const massProps = HK.HP_Shape_BuildMassProperties(shapeId)[1];
         const bodyId = HK.HP_Body_Create()[1];
         HK.HP_Body_SetShape(bodyId, shapeId);
@@ -198,15 +214,13 @@ async function main() {
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
     window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
-    app.scene.ambientLight = new pc.Color(0.24, 0.25, 0.26);
-
-    const light = new pc.Entity('light');
-    light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), castShadows: true, shadowResolution: 2048 });
-    // A directional light's direction comes from its rotation, not its position;
-    // setPosition() leaves it pointing the default way, so most balls only got the dim
-    // ambient light and looked black. Orient it like the other examples instead.
-    light.setLocalEulerAngles(45, 45, 45);
-    app.root.addChild(light);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+    // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+    // here). With Babylon's intensities PlayCanvas gives the reference's ground (0.77 x the grass).
+    app.scene.ambientLight = new pc.Color(0, 0, 0);
+    addDirectionalLight([0.2, -1, -0.2], 0.2, true);
+    addDirectionalLight([-0.5, -0.5, -0.5], 1, false);
 
     camera = new pc.Entity('camera');
     camera.addComponent('camera', { clearColor: new pc.Color(0.2, 0.2, 0.3), fov: 45.84, farClip: 300 });

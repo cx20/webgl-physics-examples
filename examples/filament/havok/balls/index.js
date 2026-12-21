@@ -1,14 +1,14 @@
 // Filament + Havok — Falling Balls sample (PBR).
 //
 // Many balls of five kinds (basketball, beach ball, football, softball, tennis ball) — each with its
-// own texture, size and restitution (bounciness) — drop into a walled box, simulated by Havok and
-// rendered by Filament with lit, physically-based materials.
+// own texture and size — drop into a walled box, simulated by Havok and rendered by Filament with
+// lit, physically-based materials.
 //
 // There is no lit .filamat we can load, so the balls are emitted as an in-code glTF (GLB): one
 // textured metallic-roughness sphere mesh per kind (the ball texture as baseColorTexture, plus
-// per-kind roughness) referenced by N nodes, loaded through Filament's gltfio. The papermill IBL
-// and a directional sun light the scene, so the balls are shaded instead of looking flat. Each ball
-// node is matched to a Havok sphere body and synced every frame.
+// per-kind roughness) referenced by N nodes, loaded through Filament's gltfio. Two directional
+// lights shade the scene as in the Babylon.js reference. Each ball node is matched to a Havok
+// sphere body and synced every frame.
 //
 // Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
 // (orange = balls, green = ground + walls), so they render in the same Filament pass — no second
@@ -17,16 +17,15 @@
 // Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
 // (vec3 / quat / mat4).
 
-const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
 // All non-metal; rubber/felt/vinyl surfaces are rough (matte) so they don't read as shiny/metallic.
 const dataSet = [
-  { imageFile: '../../../../assets/textures/Basketball.jpg', scale: 1.0, restitution: 0.6,  roughness: 0.95 },
-  { imageFile: '../../../../assets/textures/BeachBall.jpg',  scale: 0.9, restitution: 0.7,  roughness: 0.85 },
-  { imageFile: '../../../../assets/textures/Football.jpg',   scale: 1.0, restitution: 0.55, roughness: 0.8 },
-  { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3, restitution: 0.4,  roughness: 0.9 },
-  { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3, restitution: 0.75, roughness: 1.0 },
+  { imageFile: '../../../../assets/textures/Basketball.jpg', scale: 1.0, roughness: 0.95 },
+  { imageFile: '../../../../assets/textures/BeachBall.jpg',  scale: 0.9, roughness: 0.85 },
+  { imageFile: '../../../../assets/textures/Football.jpg',   scale: 1.0, roughness: 0.8 },
+  { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3, roughness: 0.9 },
+  { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3, roughness: 1.0 },
 ];
 const BALL_COUNT = 150;
 const SPHERE_SEGMENTS = 24;
@@ -255,16 +254,21 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
   const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2, GROUND_TILES));
   materials.push({
     name: 'ground',
-    pbrMetallicRoughness: { baseColorTexture: { index: dataSet.length }, metallicFactor: 0.0, roughnessFactor: 0.9 },
+    // Matte, with no specular reflection: the reference ground's specular colour is black.
+    pbrMetallicRoughness: { baseColorTexture: { index: dataSet.length }, metallicFactor: 0.0, roughnessFactor: 1.0 },
+    extensions: { KHR_materials_specular: { specularFactor: 0.0 } },
     doubleSided: true,
   });
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
   const groundMeshIndex = meshes.length - 1;
 
   // ---- Transparent wall boards (the open box the balls drop into) ----
+  // White, lit, emissive 0.5 (0.214 in linear light) and half transparent, as in the reference.
+  // (No KHR_materials_specular here: gltfio then draws the boards opaque.)
   materials.push({
     name: 'wall',
-    pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 0.5], metallicFactor: 0.0, roughnessFactor: 1.0 },
+    pbrMetallicRoughness: { baseColorFactor: [1.0, 1.0, 1.0, 0.5], metallicFactor: 0.0, roughnessFactor: 1.0 },
+    emissiveFactor: [0.214, 0.214, 0.214],
     alphaMode: 'BLEND',
     doubleSided: true,
   });
@@ -316,7 +320,7 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
 
   const gltf = {
     asset: { version: '2.0', generator: 'filament-havok-balls' },
-    extensionsUsed: ['KHR_materials_unlit'],
+    extensionsUsed: ['KHR_materials_unlit', 'KHR_materials_specular'],
     scene: 0,
     scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes, meshes, materials, accessors, bufferViews,
@@ -357,6 +361,10 @@ function buildSceneGlb(ballSpecs, ballImages, grassImage) {
 // ---- Scene setup ----
 function createStaticBox(size, pos) {
   const s = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
+  // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+  // ball friction 0.4 / restitution 0.8 and mass 1, combined like Babylon's HavokPlugin (friction
+  // MINIMUM, restitution MAXIMUM).
+  HK.HP_Shape_SetMaterial(s[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const b = HK.HP_Body_Create();
   HK.HP_Body_SetShape(b[1], s[1]);
   HK.HP_Body_SetMotionType(b[1], HK.MotionType.STATIC);
@@ -367,10 +375,10 @@ function createStaticBox(size, pos) {
 
 function createBallShape(typeIndex) {
   const d = dataSet[typeIndex];
-  const s = HK.HP_Shape_CreateSphere([0, 0, 0], d.scale * BALL_DIAMETER * 0.5);
-  if (typeof HK.HP_Shape_SetMaterial === 'function') {
-    HK.HP_Shape_SetMaterial(s[1], [0.5, 0.5, d.restitution, HK.MaterialCombine.MAXIMUM, HK.MaterialCombine.MAXIMUM]);
-  }
+  const radius = d.scale * BALL_DIAMETER * 0.5;
+  const s = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
+  HK.HP_Shape_SetMaterial(s[1], [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+  HK.HP_Shape_SetDensity(s[1], 1 / (4 / 3 * Math.PI * radius ** 3));
   return s[1];
 }
 
@@ -453,7 +461,7 @@ async function fetchBytes(url) {
 }
 
 // ---- Filament app ----
-Filament.init([IBL_URL], () => {
+Filament.init([], () => {
   window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
   window.LightType = Filament.LightManager$Type;
@@ -470,24 +478,33 @@ async function main() {
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
 
-  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
-  const ibl = engine.createIblFromKtx1(IBL_URL);
-  ibl.setIntensity(50000);
-  scene.setIndirectLight(ibl);
-
-  const sun = Filament.EntityManager.get().create();
-  Filament.LightManager.Builder(LightType.SUN)
-    .color([0.98, 0.92, 0.89])
-    .intensity(50000.0)
-    .direction([0.5, -1.0, -0.6])
-    .castShadows(true)
-    .build(engine, sun);
-  scene.addEntity(sun);
+  // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+  // down ((0.2, -1, 0.2), intensity 0.2, which casts the shadows) and the main one travelling
+  // down and away from the camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored
+  // here). Filament shades in linear space, so no one factor matches Babylon's gamma-space
+  // lighting everywhere: with the exposure at 1 (see the camera), LIGHT_SCALE lux per unit of
+  // Babylon's intensity gives the reference's ground (0.77 x the grass).
+  const LIGHT_SCALE = 2.5;
+  for (const [direction, intensity, castShadows] of [
+    [[0.2, -1, -0.2], 0.2 * LIGHT_SCALE, true],
+    [[-0.5, -0.5, -0.5], LIGHT_SCALE, false],
+  ]) {
+    const light = Filament.EntityManager.get().create();
+    Filament.LightManager.Builder(LightType.DIRECTIONAL)
+      .color([1, 1, 1])
+      .intensity(intensity)
+      .direction(direction)
+      .castShadows(castShadows)
+      .build(engine, light);
+    scene.addEntity(light);
+  }
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();
   const camera = engine.createCamera(Filament.EntityManager.get().create());
-  camera.setExposure(16.0, 1.0 / 125.0, 100.0);
+  // Exposure 1: EV100 = log2(aperture^2 / shutter * 100 / ISO) = log2(1 / 1.2) and the exposure is
+  // 1 / (1.2 * 2^EV100), so light values reach the screen unscaled.
+  camera.setExposure(1.0, 1.2, 100.0);
   const view = engine.createView();
   view.setCamera(camera);
   view.setScene(scene);

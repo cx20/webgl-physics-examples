@@ -28,16 +28,22 @@ void main() {
 precision mediump float;
 uniform sampler2D uTexture;
 uniform vec3 uTint;
-uniform vec3 uLightDir;
+uniform vec3 uEmissive;
 uniform float uAlpha;
 varying vec3 vNormal;
 varying vec2 vTexCoord;
 
 void main() {
     vec3 N = normalize(vNormal);
-    float diffuse = max(dot(N, normalize(uLightDir)), 0.25);
+    // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+    // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+    // camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame); the directions toward the lights,
+    // z mirrored. Babylon multiplies the colour by the light sum (plus the emissive term) and clamps
+    // afterwards; a texture multiplies after the clamp.
+    float light = 0.2 * max(dot(N, normalize(vec3(-0.2, 1.0, 0.2))), 0.0)
+                + max(dot(N, normalize(vec3(0.5, 0.5, 0.5))), 0.0);
     vec3 tex = texture2D(uTexture, vTexCoord).rgb;
-    gl_FragColor = vec4(tex * uTint * diffuse, uAlpha);
+    gl_FragColor = vec4(min(uTint * light + uEmissive, 1.0) * tex, uAlpha);
 }
 </script>
 

@@ -13,20 +13,28 @@
   <goml width="fit" height="fit">
       <geometry name="collider-box-wire" type="collider-box-wire"/>
       <geometry name="collider-sphere-wire" type="collider-sphere-wire"/>
+      <geometry name="tiled-cube" type="tiled-cube"/>
       <scene>
-          <light rotation="x(-30d)" color="white" type="directional" position="0,10,0" intensity="3"/>
+          <!-- Lights as in the reference: two directional lights and no ambient term (their directions
+               are set by index.js). Twice Babylon's intensities (0.2 and 1) gives the reference's
+               ground (0.77 x the grass) here. -->
+          <light id="light1" type="directional" color="white" intensity="0.4"/>
+          <light id="light2" type="directional" color="white" intensity="2"/>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
                alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
-          <camera class="camera" near="0.01" far="400.0" aspect="1.0" fovy="45.84d" position="0,2,60">
+          <camera class="camera" near="0.01" far="400.0" aspect="1.0" fovy="45.84d" position="0,2,30">
               <camera.components>
-                  <MouseCameraControl center="0,-2,0"></MouseCameraControl>
+                  <MouseCameraControl center="0,0,0"></MouseCameraControl>
               </camera.components>
           </camera>
-          <rigid-cube position="0,0,-5" scale="5, 5, 0.5" move="false" transparent="true" albedo="#40404070" emission="#000000"/>
-          <rigid-cube position="0,0,+5" scale="5, 5, 0.5" move="false" transparent="true" albedo="#40404070" emission="#000000"/>
-          <rigid-cube position="-5,0,0" scale="0.5, 5, 5" move="false" transparent="true" albedo="#40404070" emission="#000000"/>
-          <rigid-cube position="+5,0,0" scale="0.5, 5, 5" move="false" transparent="true" albedo="#40404070" emission="#000000"/>
-          <rigid-cube position="0,-5,0" scale="20, 0.5, 20" move="false" transparent="false" albedo="#404040FF" emission="#000000"/>
+          <!-- The reference boards: white, lit, emissive 0.5 and half transparent. Grimoire's cube spans
+               -1..1, so the scale is half the size. -->
+          <rigid-cube position="0,1,-2.5" scale="2.5, 2.5, 0.25" move="false" transparent="true" albedo="#FFFFFF80" emission="#808080" roughness="1"/>
+          <rigid-cube position="0,1,2.5" scale="2.5, 2.5, 0.25" move="false" transparent="true" albedo="#FFFFFF80" emission="#808080" roughness="1"/>
+          <rigid-cube position="-2.5,1,0" scale="0.25, 2.5, 2.5" move="false" transparent="true" albedo="#FFFFFF80" emission="#808080" roughness="1"/>
+          <rigid-cube position="2.5,1,0" scale="0.25, 2.5, 2.5" move="false" transparent="true" albedo="#FFFFFF80" emission="#808080" roughness="1"/>
+          <!-- The ground: 40 x 0.4 x 40 with the grass tiled 2 x 2 on each face. -->
+          <rigid-cube geometry="tiled-cube" position="0,-1.5,0" scale="20, 0.2, 20" move="false" texture="../../../../assets/textures/grass.jpg" roughness="1"/>
       </scene>
   </goml>
 </script>

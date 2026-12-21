@@ -5,11 +5,11 @@ const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 
 const dataSet = [
-    { imageFile: '../../../../assets/textures/Basketball.jpg', scale: 1.0, restitution: 0.6 },
-    { imageFile: '../../../../assets/textures/BeachBall.jpg',  scale: 0.9, restitution: 0.7 },
-    { imageFile: '../../../../assets/textures/Football.jpg',   scale: 1.0, restitution: 0.55 },
-    { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3, restitution: 0.4 },
-    { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3, restitution: 0.75 },
+    { imageFile: '../../../../assets/textures/Basketball.jpg', scale: 1.0 },
+    { imageFile: '../../../../assets/textures/BeachBall.jpg',  scale: 0.9 },
+    { imageFile: '../../../../assets/textures/Football.jpg',   scale: 1.0 },
+    { imageFile: '../../../../assets/textures/Softball.jpg',   scale: 0.3 },
+    { imageFile: '../../../../assets/textures/TennisBall.jpg', scale: 0.3 },
 ];
 
 let HK, worldId, engine;
@@ -111,6 +111,10 @@ function checkResult(result, label) {
 function createStaticBody(size, pos) {
   const sRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, size);
   checkResult(sRes[0], 'HP_Shape_CreateBox static');
+  // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+  // ball friction 0.4 / restitution 0.8 and mass 1, combined like Babylon's HavokPlugin (friction
+  // MINIMUM, restitution MAXIMUM).
+  HK.HP_Shape_SetMaterial(sRes[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const bRes = HK.HP_Body_Create();
   checkResult(bRes[0], 'HP_Body_Create static');
   const bodyId = bRes[1];
@@ -160,15 +164,18 @@ const load = async function() {
   createStaticBody([40, 0.4, 40], [0, -1.5, 0]);
   const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
   groundMat.setTextureParameter('baseColorTexture', grassTex, sampler);
+  groundMat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1])); // not metallic: PBR's default metallic 1 reflects no diffuse light
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
   groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -1.5, 0]);
   groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
   entities.push(groundEntity);
   createDebugBox([40, 0.4, 40], [0, -1.5, 0], DEBUG_COLOR_STATIC);
 
-  // Walls (shared material)
+  // Walls (shared material): the reference boards are white, lit, emissive 0.5 and half transparent.
   const wallMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  wallMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.5, 0.5, 0.5, 0.5]));
+  wallMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([1, 1, 1, 0.5]));
+  wallMat.setParameter('emissiveFactor', Rn.Vector3.fromCopyArray3([0.5, 0.5, 0.5]));
+  wallMat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
   wallMat.alphaMode = Rn.AlphaMode.Blend;
   const wallDefs = [
     { size: [5, 5, 0.5], pos: [0, 1, -2.5] },
@@ -191,14 +198,14 @@ const load = async function() {
     const radius = diameter * 0.5;
     const sRes = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
     checkResult(sRes[0], 'HP_Shape_CreateSphere type ' + idx);
-    if (typeof HK.HP_Shape_SetMaterial === 'function') {
-      HK.HP_Shape_SetMaterial(sRes[1], [0.5, 0.5, d.restitution, HK.MaterialCombine.MAXIMUM, HK.MaterialCombine.MAXIMUM]);
-    }
+    HK.HP_Shape_SetMaterial(sRes[1], [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+    HK.HP_Shape_SetDensity(sRes[1], 1 / (4 / 3 * Math.PI * radius ** 3));
     const smRes = HK.HP_Shape_BuildMassProperties(sRes[1]);
     checkResult(smRes[0], 'HP_Shape_BuildMassProperties type ' + idx);
 
     const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
     mat.setTextureParameter('baseColorTexture', textures[idx], sampler);
+    mat.setParameter('metallicRoughnessFactor', Rn.Vector2.fromCopyArray2([0, 1]));
     const helper = Rn.MeshHelper.createSphere(engine, {
       radius: 0.5,
       widthSegments: 20,
@@ -258,17 +265,22 @@ const load = async function() {
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 
-  // Lights
-  const lightEntity1 = Rn.createLightEntity(engine);
-  const lc1 = lightEntity1.getLight();
-  lc1.type = Rn.LightType.Directional;
-  lc1.intensity = 1.5;
-  lightEntity1.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 4, Math.PI / 6, 0]);
-  const lightEntity2 = Rn.createLightEntity(engine);
-  const lc2 = lightEntity2.getLight();
-  lc2.type = Rn.LightType.Directional;
-  lc2.intensity = 0.5;
-  lightEntity2.localEulerAngles = Rn.Vector3.fromCopyArray([Math.PI / 4, -Math.PI / 4, 0]);
+  // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+  // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+  // camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame), z mirrored here. Rhodonite shades
+  // in linear space, so no one factor matches Babylon's gamma-space lighting everywhere: 1.3 x
+  // Babylon's intensities gives the reference's ground (0.77 x the grass). The lights shine along
+  // their local -z: turned by x first, then y, -z becomes (-cos x sin y, sin x, -cos x cos y).
+  const lights = [
+    [0.2 * 1.3, [-Math.asin(1 / Math.hypot(0.2, 1, 0.2)), -Math.PI / 4, 0]], // along (0.2, -1, -0.2)
+    [1.3, [-Math.asin(1 / Math.sqrt(3)), Math.PI / 4, 0]], // along (-0.5, -0.5, -0.5)
+  ];
+  for (const [intensity, euler] of lights) {
+    const lightEntity = Rn.createLightEntity(engine);
+    lightEntity.getLight().type = Rn.LightType.Directional;
+    lightEntity.getLight().intensity = intensity;
+    lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray(euler);
+  }
 
   // RenderPass
   const renderPass = new Rn.RenderPass(engine);

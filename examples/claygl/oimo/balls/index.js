@@ -27,23 +27,23 @@ let app = clay.application.create('#main', {
         this.addBox(app);
         this.addBall(app);
         
-        // Create a orthographic camera
         this._camera = app.createCamera(null, null, 'perspective');
-        this._camera.position.set(0, -1, 60);
         this._camera.fov = 45.84;
-        this._rad = 0;
         app.resize(window.innerWidth, window.innerHeight);
-         
-        app.createAmbientLight("#fff", 0.2);
-        this._mainLight = app.createDirectionalLight([-1, -1, -1]);
+
+        // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
+        // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
+        // camera ((-0.5, -0.5, 0.5) in Babylon's left-handed frame, z mirrored here).
+        app.createDirectionalLight([0.2, -1, -0.2], "#fff", 0.2);
+        this._mainLight = app.createDirectionalLight([-0.5, -0.5, -0.5], "#fff", 1.0);
         this._control = new clay.plugin.OrbitControl({
             target: this._camera,
             domElement: app.container,
             autoRotate: false
         });
-        // Reference view (eye 2 up / 30 back from a point 1.5 above the container floor) in this cell's
-        // units (2x). OrbitControl derives the camera from centre / distance / elevation.
-        this._control.setOption({ center: [0, -5, 0], distance: Math.hypot(4, 60), alpha: Math.atan2(4, 60) * 180 / Math.PI, beta: 0 });
+        // The reference view: from (0, 2, 30) to the origin. OrbitControl derives the camera from
+        // centre / distance / elevation.
+        this._control.setOption({ center: [0, 0, 0], distance: Math.hypot(2, 30), alpha: Math.atan2(2, 30) * 180 / Math.PI, beta: 0 });
 
         setWireframeVisible(showWireframe);
     },
@@ -58,6 +58,8 @@ let app = clay.application.create('#main', {
             gravity: [0,-9.81,0] 
         });
     },
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a
+    // ball friction 0.4 / restitution 0.8 and mass 1.
     addGround: function(app) {
         let geometryGround  = new clay.geometry.Cube();
         geometryGround.generateTangents();
@@ -70,23 +72,29 @@ let app = clay.application.create('#main', {
         diffuse.load("../../../../assets/textures/grass.jpg"); // grass.jpg
 
         this._oimoGround = this._world.add({
-           type: "box",
-            size: [40*2, 0.4*2, 40*2],
-            pos: [0, -8, 0],
+            type: "box",
+            size: [40, 0.4, 40],
+            pos: [0, -1.5, 0],
             rot: [0, 0, 0],
             move: false,
-            density: 1
+            density: 1,
+            friction: 0.4,
+            restitution: 0.6
         });
 
+        // clay.geometry.Cube spans -1..1, so the scale is half the size.
         this._meshGround = app.createMesh(geometryGround, materialGround);
-        this._meshGround.scale.set(40, 0.4, 40);
-        this._meshGround.position.set(0, -8, 0);
+        this._meshGround.scale.set(20, 0.2, 20);
+        this._meshGround.position.set(0, -1.5, 0);
         materialGround.set('diffuseMap', diffuse);
+        materialGround.set('uvRepeat', [2, 2]); // 2 x 2 tiles, as in the reference
+        materialGround.set('specularColor', [0, 0, 0]); // the reference ground's specular colour is black
 
         // Collider wireframe (matches the Oimo ground box, full size)
-        addWireframeBox(app, 40 * 2, 0.4 * 2, 40 * 2, [0, -8, 0], DEBUG_COLOR_STATIC);
+        addWireframeBox(app, 40, 0.4, 40, [0, -1.5, 0], DEBUG_COLOR_STATIC);
     },
     addBox: function(app) {
+        // The reference boards are white, lit, emissive 0.5 and half transparent.
         let shader = clay.shader.library.get('clay.standard', 'diffuseMap');
         let materialSurface = new clay.Material({
             shader: shader
@@ -94,40 +102,41 @@ let app = clay.application.create('#main', {
         let diffuseSurface = new clay.Texture2D();
         diffuseSurface.load("./white.png"); // white.png
         materialSurface.set('diffuseMap', diffuseSurface);
-        materialSurface.set('color', [0x70/0xFF, 0x70/0xFF, 0x70/0xFF]);
+        materialSurface.set('color', [1, 1, 1]);
+        materialSurface.set('emission', [0.5, 0.5, 0.5]);
         materialSurface.depthMask = false;
         materialSurface.transparent = true;
         materialSurface.set('alpha', 0.5);
     
         let boxDataSet = [
-            { size:[10, 10,  1], pos:[  0, 5,-5], rot:[0,0,0] },
-            { size:[10, 10,  1], pos:[  0, 5, 5], rot:[0,0,0] },
-            { size:[ 1, 10, 10], pos:[-5, 5,  0], rot:[0,0,0] },
-            { size:[ 1, 10, 10], pos:[ 5, 5,  0], rot:[0,0,0] } 
+            { size:[5, 5,  0.5], pos:[ 0, 1,-2.5], rot:[0,0,0] },
+            { size:[5, 5,  0.5], pos:[ 0, 1, 2.5], rot:[0,0,0] },
+            { size:[ 0.5, 5, 5], pos:[-2.5, 1, 0], rot:[0,0,0] },
+            { size:[ 0.5, 5, 5], pos:[ 2.5, 1, 0], rot:[0,0,0] }
         ];
         let geometrySurface = new clay.geometry.Cube();
-        let surfaces = [];
         for ( let i = 0; i < boxDataSet.length; i++ ) {
             let size = boxDataSet[i].size;
             let pos  = boxDataSet[i].pos;
-            let rot  = boxDataSet[i].rot;
             let meshSurface = app.createMesh(
                 geometrySurface,
                 materialSurface
             );
-            meshSurface.position.set(pos[0], pos[1] - 8, pos[2]);
+            meshSurface.position.set(pos[0], pos[1], pos[2]);
             meshSurface.scale.set(size[0]/2, size[1]/2, size[2]/2);
-            let oimoGround = this._world.add({
+            this._world.add({
                 type: "box",
                 size: [size[0], size[1], size[2]],
-                pos: [pos[0], pos[1] - 8, pos[2]],
+                pos: [pos[0], pos[1], pos[2]],
                 rot: [0, 0, 0],
                 move: false,
-                density: 1
+                density: 1,
+                friction: 0.4,
+                restitution: 0.6
             });
 
             // Collider wireframe (matches the Oimo wall box, full size)
-            addWireframeBox(app, size[0], size[1], size[2], [pos[0], pos[1] - 8, pos[2]], DEBUG_COLOR_STATIC);
+            addWireframeBox(app, size[0], size[1], size[2], [pos[0], pos[1], pos[2]], DEBUG_COLOR_STATIC);
         }
     },
     addBall: function (app) {
@@ -143,39 +152,36 @@ let app = clay.application.create('#main', {
             materialSpheres.push(materialSphere);
         }
         
-        let geometrySphere = new clay.geometry.Sphere();
-        let n = 400;
-        while (n--){
-            let x = -25 + Math.random()*50;
-            let y = 10 + Math.random()*40;
-            let z = -25 + Math.random()*50;
-            let w = 1;
-            let h = 1;
-            let d = 1;
+        // clay.geometry.Sphere has radius 1, so a mesh is scaled by the ball's radius.
+        let geometrySphere = new clay.geometry.Sphere({ widthSegments: 30, heightSegments: 30 });
+        for (let i = 0; i < 150; i++) {
+            let x = -2.5 + Math.random() * 5;
+            let y = 5 + Math.random() * 10 + i * 0.02;
+            let z = -2.5 + Math.random() * 5;
             let pos = Math.floor(Math.random() * dataSet.length);
-            let scale = dataSet[pos].scale;
+            let radius = 1.5 * dataSet[pos].scale / 2;
             
             let meshSphere = app.createMesh(
                 geometrySphere,
                 materialSpheres[pos]
             );
-            meshSphere.scale.set(w*scale, h*scale, d*scale);
+            meshSphere.scale.set(radius, radius, radius);
             meshSphere.position.set(x, y, z);
             meshSpheres.push(meshSphere);
             let oimoSphere = this._world.add({
                 type: "sphere",
-                size: [w*scale, h*scale, d*scale],
+                size: [radius],
                 pos: [x, y, z],
                 rot: [0, 0, 0],
                 move: true,
-                density: 1,
-                friction: 0.2,
-                restitution: 0.6
+                density: 1 / (4 / 3 * Math.PI * radius ** 3), // mass 1, as in the reference
+                friction: 0.4,
+                restitution: 0.8
             });
             oimoSpheres.push(oimoSphere);
 
-            // Per-ball collider wireframe (matches the Oimo sphere radius w*scale)
-            let debugMesh = addWireframeSphere(app, w * scale, [x, y, z], DEBUG_COLOR_DYNAMIC);
+            // Per-ball collider wireframe (matches the Oimo sphere radius)
+            let debugMesh = addWireframeSphere(app, radius, [x, y, z], DEBUG_COLOR_DYNAMIC);
             ballDebugMeshes.push(debugMesh);
         }
     },
@@ -185,7 +191,7 @@ let app = clay.application.create('#main', {
         this._world.step();
         for ( let i = 0; i < oimoSpheres.length; i++ ) {
             let oimoSphere = oimoSpheres[i];
-           let meshSphere = meshSpheres[i];
+            let meshSphere = meshSpheres[i];
             let pos = oimoSphere.getPosition();
             meshSphere.position.set(pos.x, pos.y, pos.z);
             let rot = oimoSphere.getQuaternion();
@@ -195,11 +201,11 @@ let app = clay.application.create('#main', {
                 debugMesh.position.set(pos.x, pos.y, pos.z);
                 debugMesh.rotation.set(rot.x, rot.y, rot.z, rot.w);
             }
-            if ( meshSphere.position.y < -20 ) {
-                let x = -25 + Math.random()*50;
-                let y = 10 + Math.random()*40;
-                let z = -25 + Math.random()*50;
-               oimoSphere.resetPosition(x, y, z);
+            if ( meshSphere.position.y < -10 ) {
+                let x = -2.5 + Math.random() * 5;
+                let y = 10 + Math.random() * 10;
+                let z = -2.5 + Math.random() * 5;
+                oimoSphere.resetPosition(x, y, z);
             }
         }
     }

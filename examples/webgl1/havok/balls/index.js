@@ -384,8 +384,11 @@ function initPhysics() {
 
     const groundShapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [40, 0.4, 40]);
     checkResult(groundShapeR[0], 'HP_Shape_CreateBox ground');
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+    // friction 0.4 / restitution 0.8 and mass 1, combined like Babylon's HavokPlugin (friction
+    // MINIMUM, restitution MAXIMUM).
     // [staticFriction, dynamicFriction, restitution, frictionCombine, restitutionCombine]
-    HK.HP_Shape_SetMaterial(groundShapeR[1], [0.6, 0.6, 0.3, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+    HK.HP_Shape_SetMaterial(groundShapeR[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     createBody(groundShapeR[1], HK.MotionType.STATIC, [0, -1.5, 0], IDENTITY_QUATERNION, false);
 
     basketWalls = [
@@ -397,7 +400,7 @@ function initPhysics() {
     for (const wall of basketWalls) {
         const shapeR = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, wall.size);
         checkResult(shapeR[0], 'HP_Shape_CreateBox wall');
-        HK.HP_Shape_SetMaterial(shapeR[1], [0.4, 0.4, 0.3, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+        HK.HP_Shape_SetMaterial(shapeR[1], [0.4, 0.4, 0.6, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
         createBody(shapeR[1], HK.MotionType.STATIC, wall.pos, IDENTITY_QUATERNION, false);
     }
 
@@ -408,8 +411,8 @@ function initPhysics() {
         const shapeR = HK.HP_Shape_CreateSphere([0, 0, 0], radius);
         checkResult(shapeR[0], 'HP_Shape_CreateSphere ball');
         const shapeId = shapeR[1];
-        checkResult(HK.HP_Shape_SetDensity(shapeId, 1), 'HP_Shape_SetDensity');
-            HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.75, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+        checkResult(HK.HP_Shape_SetDensity(shapeId, 1 / (4 / 3 * Math.PI * radius ** 3)), 'HP_Shape_SetDensity');
+        HK.HP_Shape_SetMaterial(shapeId, [0.4, 0.4, 0.8, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
         const bodyId = createBody(
             shapeId,
             HK.MotionType.DYNAMIC,
@@ -461,7 +464,7 @@ function render(timeMs) {
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
-    gl.uniform3f(uniforms.lightDir, 0.6, 0.9, 0.4);
+    gl.uniform3f(uniforms.emissive, 0, 0, 0);
     gl.uniform1f(uniforms.alpha, 1.0);
 
     mat4.fromRotationTranslationScale(model, quat.create(), [0, -1.5, 0], [40, 0.4, 40]);
@@ -478,16 +481,19 @@ function render(timeMs) {
     }
 
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    // Keep the destination alpha at 1: a translucent canvas lets the page show through the boards.
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false);
     gl.uniform1f(uniforms.alpha, 0.5);
+    gl.uniform3f(uniforms.emissive, 0.5, 0.5, 0.5); // the reference boards: white, lit, emissive 0.5
 
     for (const wall of basketWalls) {
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, quat.create(), wallPos, wall.size);
-        drawMesh(cubeMesh, whiteTexture, [0.5, 0.5, 0.5], model);
+        drawMesh(cubeMesh, whiteTexture, [1, 1, 1], model);
     }
 
+    gl.uniform3f(uniforms.emissive, 0, 0, 0);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
@@ -524,7 +530,7 @@ async function main() {
         model:    gl.getUniformLocation(program, 'uModel'),
         texture:  gl.getUniformLocation(program, 'uTexture'),
         tint:     gl.getUniformLocation(program, 'uTint'),
-        lightDir: gl.getUniformLocation(program, 'uLightDir'),
+        emissive: gl.getUniformLocation(program, 'uEmissive'),
         alpha:    gl.getUniformLocation(program, 'uAlpha')
     };
     gl.uniform1i(uniforms.texture, 0);

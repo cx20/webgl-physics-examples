@@ -224,6 +224,8 @@ function initPhysics() {
         { size: [0.5, 5, 5], pos: [2.5, 1, 0] }
     ];
 
+    // Materials as in the reference: the ground and the boards friction 0.4 / restitution 0.6, a ball
+    // friction 0.4 / restitution 0.8 and mass 1.
     world.add({
         type: 'box',
         size: ground.size,
@@ -231,8 +233,8 @@ function initPhysics() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.6,
-        restitution: 0.2
+        friction: 0.4,
+        restitution: 0.6
     });
 
     for (const wall of basketWalls) {
@@ -243,8 +245,8 @@ function initPhysics() {
             rot: [0, 0, 0],
             move: false,
             density: 1,
-            friction: 0.6,
-            restitution: 0.2
+            friction: 0.4,
+            restitution: 0.6
         });
     }
 
@@ -262,9 +264,9 @@ function initPhysics() {
             ],
             rot: [0, 0, 0],
             move: true,
-            density: 1,
+            density: 1 / (4 / 3 * Math.PI * radius ** 3), // mass 1
             friction: 0.4,
-            restitution: 0.65
+            restitution: 0.8
         });
         balls.push({
             body,
@@ -294,7 +296,7 @@ function resize() {
 
 function createRenderItem(textureView) {
     const uniformBuffer = device.createBuffer({
-        size: 144,
+        size: 160,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
     const bindGroup = device.createBindGroup({
@@ -317,10 +319,11 @@ function initRenderItems() {
     ballRenderItems = balls.map((ball) => createRenderItem(textureViews[ball.textureIndex]));
 }
 
-function writeUniforms(uniformBuffer, tint) {
+function writeUniforms(uniformBuffer, tint, emissive = [0, 0, 0, 0]) {
     device.queue.writeBuffer(uniformBuffer, 0, viewProj);
     device.queue.writeBuffer(uniformBuffer, 64, model);
     device.queue.writeBuffer(uniformBuffer, 128, new Float32Array(tint));
+    device.queue.writeBuffer(uniformBuffer, 144, new Float32Array(emissive));
 }
 
 function drawMesh(pass, mesh, bindGroup) {
@@ -395,7 +398,7 @@ function render(timeMs) {
         const renderItem = staticRenderItems[i + 1];
         const wallPos = [wall.pos[0], wall.pos[1] + WALL_RENDER_Y_OFFSET, wall.pos[2]];
         mat4.fromRotationTranslationScale(model, rotationIdentity, wallPos, wall.size);
-        writeUniforms(renderItem.uniformBuffer, [0.5, 0.5, 0.5, 0.5]);
+        writeUniforms(renderItem.uniformBuffer, [1, 1, 1, 0.5], [0.5, 0.5, 0.5, 0]); // the reference boards: white, lit, emissive 0.5
         drawMesh(pass, cubeMesh, renderItem.bindGroup);
         const base = (1 + i) * (LINE_ALIGN / 4);
         lineUniformData.set(viewProj, base); lineUniformData.set(model, base + 16);
