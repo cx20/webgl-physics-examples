@@ -141,12 +141,14 @@ function initPhysics(coinPositions) {
     HK.HP_World_SetGravity(worldId, [0, -9.81, 0]);
     HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
-    // Open ground (no walls), slate-grey: a 20 x 1 x 20 slab with its top at y = -10.
+    // Open ground (no walls): a 20 x 1 x 20 slab with its top at y = -10. The reference's ground is a
+    // white StandardMaterial under one hemispheric light (1, 1, 0): a flat 218 grey on screen.
+    // Drawn unlit in that grey.
     const floorMat = new pc.StandardMaterial();
-    floorMat.useMetalness = true;
-    floorMat.metalness = 0.0;
-    floorMat.diffuse = new pc.Color(0.18, 0.19, 0.21);
-    floorMat.gloss = 0.2;
+    floorMat.useLighting = false;
+    floorMat.useSkybox = false;
+    floorMat.diffuse = new pc.Color(0, 0, 0);
+    floorMat.emissive = new pc.Color(218 / 255, 218 / 255, 218 / 255);
     floorMat.update();
 
     // Materials as in the reference (Babylon's HavokPlugin combines friction with MINIMUM and
@@ -259,7 +261,10 @@ async function main() {
 
     app.scene.ambientLight = new pc.Color(0.5, 0.5, 0.5);
     app.scene.skyboxIntensity = 1.0;
-    app.scene.skyboxMip = 1;
+    // Sharp panorama (mip 1 blurred it to a yellow haze), turned 180 deg so that it faces the
+    // camera as in the reference (sunlit bushes on the left).
+    app.scene.skyboxMip = 0;
+    app.scene.skyboxRotation = new pc.Quat().setFromEulerAngles(0, 180, 0);
 
     // HDR environment so the metals have something to reflect.
     app.assets.loadFromUrl(HDR_URL, 'texture', (err, asset) => {
