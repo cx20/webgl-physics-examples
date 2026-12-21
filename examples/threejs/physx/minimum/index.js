@@ -51,7 +51,7 @@ class Box {
         let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
         let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
 
-        // create a small dynamic box with size 5x5x5, which will fall on the ground
+        // create a dynamic box, which will fall on the ground
         let tmpVec = new PhysX.PxVec3(0, 0, 0);
         tmpVec.set_x(0);
         tmpVec.set_y(this.y);
@@ -120,7 +120,9 @@ class Ground {
         let tmpPose = new PhysX.PxTransform(PhysX.PxIDENTITYEnum.PxIdentity);
         let tmpFilterData = new PhysX.PxFilterData(1, 1, 0, 0);
 
-        // create a large static box with size 20x1x20 as ground
+        // create a large static box as ground, at the position of the visual mesh
+        let tmpVec = new PhysX.PxVec3(this.x, this.y, this.z);
+        tmpPose.set_p(tmpVec);
         let groundGeometry = new PhysX.PxBoxGeometry(this.w / 2, this.h / 2, this.d / 2);   // PxBoxGeometry uses half-sizes
         let groundShape = physics.createShape(groundGeometry, material, true, shapeFlags);
         let ground = physics.createRigidStatic(tmpPose);
@@ -155,10 +157,10 @@ function init(module) {
     console.log('Created scene');
     
     // create three.js scene
-    const camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100 );
+    const camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.x = 0;
-    camera.position.y = 0.8;
-    camera.position.z = 4;
+    camera.position.y = 2;
+    camera.position.z = 20;
 
     const sceneThree = new THREE.Scene();
 
@@ -166,23 +168,24 @@ function init(module) {
     const texture = loader.load('../../../../assets/textures/frog.jpg');
     texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
     
-    let ground = new Ground(0, 0, 0, 4, 0.1, 4, texture);
+    let ground = new Ground(0, -2, 0, 20, 0.1, 20, texture);
     sceneThree.add(ground.threeObj);
     scenePhysx.addActor(ground.physxObj);
     debugGround = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(4, 0.1, 4)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
         new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    debugGround.position.y = -2;
     sceneThree.add(debugGround);
 
-    let box = new Box(0, 2, 0, 1, 1, 1, texture);
+    let box = new Box(0, 10, 0, 5, 5, 5, texture);
     sceneThree.add(box.threeObj);
     scenePhysx.addActor(box.physxObj);
     debugCube = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5)),
         new THREE.LineBasicMaterial({ color: 0xff8844 })
     );
-    debugCube.position.set(0, 2, 0);
+    debugCube.position.set(0, 10, 0);
     sceneThree.add(debugCube);
     box.move();
 
@@ -192,7 +195,7 @@ function init(module) {
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
     const controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(0, 0.4, 0);
+    controls.target.set(0, 0, 0);
     controls.update();
 
     function animation( time ) {

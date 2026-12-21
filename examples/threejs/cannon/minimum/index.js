@@ -33,18 +33,18 @@ function initCannon() {
     // Create a plane
     let groundBody = new CANNON.Body({
         mass: 0, // mass == 0 makes the body static
-        position: new CANNON.Vec3(0, 0, 0),
+        position: new CANNON.Vec3(0, -2, 0),
         //material: groundMaterial
     });
-    let groundShape = new CANNON.Box(new CANNON.Vec3(2, 0.05, 2));
+    let groundShape = new CANNON.Box(new CANNON.Vec3(10, 0.05, 10));
     groundBody.addShape(groundShape);
     world.addBody(groundBody);
 
     // Create a box
-    shape = new CANNON.Box(new CANNON.Vec3(0.5, 0.5, 0.5));
+    shape = new CANNON.Box(new CANNON.Vec3(2.5, 2.5, 2.5));
     body = new CANNON.Body({
         mass: 100, // kg
-        position: new CANNON.Vec3(0, 2, 0), // m
+        position: new CANNON.Vec3(0, 10, 0), // m
         shape: shape,
         material: groundMaterial
     });
@@ -54,9 +54,9 @@ function initCannon() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.y = 0.8;
-    camera.position.z = 4;
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.y = 2;
+    camera.position.z = 20;
     scene = new THREE.Scene();
 
     let loader = new THREE.TextureLoader();
@@ -64,25 +64,26 @@ function initThree() {
     texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
 
     let material = new THREE.MeshBasicMaterial({map: texture});
-    let geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(4, 0.1, 4));
+    let geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(20, 0.1, 20));
     meshGround = new THREE.Mesh(geometryGround, material);
-    meshGround.position.y = 0;
+    meshGround.position.y = -2;
     scene.add(meshGround);
     debugGround = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(4, 0.1, 4)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
         new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    debugGround.position.y = -2;
     scene.add(debugGround);
 
-    let geometryCube = new THREE.BoxGeometry(1, 1, 1);
+    let geometryCube = new THREE.BoxGeometry(5, 5, 5);
     meshCube = new THREE.Mesh(geometryCube, material);
     meshCube.rigidBody = body; // THREE.Object3D#rigidBody has a field of CANNON.RigidBody
     scene.add(meshCube);
     debugCube = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5)),
         new THREE.LineBasicMaterial({ color: 0xff8844 })
     );
-    debugCube.position.set(0, 2, 0);
+    debugCube.position.set(0, 10, 0);
     scene.add(debugCube);
 
     renderer = new THREE.WebGLRenderer();
@@ -91,7 +92,7 @@ function initThree() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(0, 0.4, 0);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();

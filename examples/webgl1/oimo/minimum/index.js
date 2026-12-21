@@ -53,8 +53,8 @@ function initWebGL() {
     eye = vec3.create();
     center = vec3.create();
     up = vec3.create();
-    vec3.set(eye, 0, 0.8, 4);
-    vec3.set(center, 0, 0.4, 0);
+    vec3.set(eye, 0, 2, 20);
+    vec3.set(center, 0, 0, 0);
     vec3.set(up, 0, 1, 0);
     view = mat4.create();
     mat4.lookAt(view, eye, center, up);
@@ -254,8 +254,8 @@ function initBuffers() {
 function addGround() {
     oimoGround = world.add({
         type: "box",
-        size: [4, 0.1, 4],
-        pos: [0, 0, 0],
+        size: [20, 0.1, 20],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1
@@ -265,8 +265,8 @@ function addGround() {
 function addBox() {
     oimoBox = world.add({
         type: "box",
-        size: [1, 1, 1],
-        pos: [0, 2, 0],
+        size: [5, 5, 5],
+        pos: [0, 10, 0],
         rot: [10, 10, 10],
         move: true,
         density: 1
@@ -279,23 +279,24 @@ function draw() {
     world.step();
 
     // Camera
-    // Fixed reference view (ground is 4 wide at y = 0), 0.8 rad vertical FOV.
-    vec3.set(eye, 0, 0.8, 4);
-    vec3.set(center, 0, 0.4, 0);
+    // Fixed reference view (eye (0, 2, 20) -> origin), 0.8 rad vertical FOV.
+    vec3.set(eye, 0, 2, 20);
+    vec3.set(center, 0, 0, 0);
     vec3.set(up, 0, 1, 0);
     mat4.lookAt(view, eye, center, up);
-    mat4.perspective(pMatrix, 0.8, c.width / c.height, 0.1, 100.0);
+    mat4.perspective(pMatrix, 0.8, c.width / c.height, 0.1, 1000.0);
     mat4.multiply(pMatrix, pMatrix, view);
 
     // Ground
     mat4.identity(mvMatrix);
     p = oimoGround.getPosition();
     r = oimoGround.getQuaternion();
-    vec3.set(scale, 4, 0.1, 4);
+    vec3.set(scale, 20, 0.1, 20);
     vec3.set(translation, p.x, p.y, p.z);
     mat4.translate(mvMatrix, mvMatrix, translation);
     q = quat.fromValues(r.x, r.y, r.z, r.w);
-    mat4.fromQuat(mvMatrix, q);
+    mat4.fromQuat(qMatrix, q);
+    mat4.multiply(mvMatrix, mvMatrix, qMatrix);
     mat4.scale(mvMatrix, mvMatrix, scale);
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, vertexIndexBuffer);
@@ -306,7 +307,7 @@ function draw() {
 
     // Box
     mat4.identity(mvMatrix);
-    vec3.set(scale, 1.0, 1.0, 1.0);
+    vec3.set(scale, 5.0, 5.0, 5.0);
     p = oimoBox.getPosition();
     r = oimoBox.getQuaternion();
     vec3.set(translation, p.x, p.y, p.z);
@@ -331,13 +332,13 @@ function draw() {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, boxWireIB);
     let gp = oimoGround.getPosition();
     let gr = oimoGround.getQuaternion();
-    mat4.fromRotationTranslationScale(wm, quat.fromValues(gr.x, gr.y, gr.z, gr.w), [gp.x, gp.y, gp.z], [4, 0.1, 4]);
+    mat4.fromRotationTranslationScale(wm, quat.fromValues(gr.x, gr.y, gr.z, gr.w), [gp.x, gp.y, gp.z], [20, 0.1, 20]);
     gl.uniformMatrix4fv(lineModelLoc, false, wm);
     gl.uniform4fv(lineColorLoc, [0, 1, 0, 1]);
     if (showWireframe) gl.drawElements(gl.LINES, 24, gl.UNSIGNED_SHORT, 0);
     let bp = oimoBox.getPosition();
     let br = oimoBox.getQuaternion();
-    mat4.fromRotationTranslationScale(wm, quat.fromValues(br.x, br.y, br.z, br.w), [bp.x, bp.y, bp.z], [1, 1, 1]);
+    mat4.fromRotationTranslationScale(wm, quat.fromValues(br.x, br.y, br.z, br.w), [bp.x, bp.y, bp.z], [5, 5, 5]);
     gl.uniformMatrix4fv(lineModelLoc, false, wm);
     gl.uniform4fv(lineColorLoc, [1, 1, 0, 1]);
     if (showWireframe) gl.drawElements(gl.LINES, 24, gl.UNSIGNED_SHORT, 0);

@@ -1,7 +1,6 @@
 ﻿import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const SCALE = 1 / 20;
 const deltaT = 60;
 
 let showWireframe = true;
@@ -115,7 +114,7 @@ class Plane {
 
     initThreeObj() {
         let s = this.s;
-        let geometry = rotateTopFaceUV(new THREE.BoxGeometry(s, 2 * SCALE, s));
+        let geometry = rotateTopFaceUV(new THREE.BoxGeometry(s, 0.1, s));
         let material = new THREE.MeshBasicMaterial({
             map: texture
         });
@@ -171,21 +170,22 @@ function init() {
     let width = window.innerWidth;
     let height = window.innerHeight;
 
-    let camera = new THREE.PerspectiveCamera(45.84, width / height, 0.1, 100);
+    let camera = new THREE.PerspectiveCamera(45.84, width / height, 0.1, 1000);
     camera.position.x = 0;
-    camera.position.y = 16 * SCALE;
-    camera.position.z = 80 * SCALE;
+    camera.position.y = 2;
+    camera.position.z = 20;
 
     scene = new THREE.Scene();
 
     world = initWorld();
-    let ground = new Plane(0, 0, 0, 80 * SCALE, 0, 0xdddddd);
+    let ground = new Plane(0, -2, 0, 20, 0, 0xdddddd);
     scene.add(ground.threeObj);
     world.addRigidBody(ground.bulletObj);
     debugGround = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(80 * SCALE, 2 * SCALE, 80 * SCALE)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
         new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    debugGround.position.y = -2;
     scene.add(debugGround);
 
     createBox();
@@ -196,7 +196,7 @@ function init() {
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(0, 8 * SCALE, 0);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();
@@ -228,11 +228,11 @@ function init() {
 function createBox() {
     let z = 0;
     let x1 = 0;
-    let y1 = 40 * SCALE;
+    let y1 = 10;
     let z1 = 0;
-    let w = 20 * SCALE;
-    let h = 20 * SCALE;
-    let d = 20 * SCALE;
+    let w = 5;
+    let h = 5;
+    let d = 5;
     let box = new Box(x1, y1, z1, w, h, d, 10);
     scene.add(box.threeObj);
     world.addRigidBody(box.bulletObj);

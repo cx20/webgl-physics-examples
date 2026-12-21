@@ -14,13 +14,13 @@ async function initRapier() {
     await RAPIER.init();
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
-    const groundColliderDesc = RAPIER.ColliderDesc.cuboid(2, 0.05, 2).setRestitution(0.1).setFriction(0.5);
-    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, 0, 0);
+    const groundColliderDesc = RAPIER.ColliderDesc.cuboid(10, 0.05, 10).setRestitution(0.1).setFriction(0.5);
+    const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2, 0);
     groundBody = world.createRigidBody(groundBodyDesc);
     world.createCollider(groundColliderDesc, groundBody);
 
-    const boxColliderDesc = RAPIER.ColliderDesc.cuboid(0.5, 0.5, 0.5);
-    const boxBodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 2, 0);
+    const boxColliderDesc = RAPIER.ColliderDesc.cuboid(2.5, 2.5, 2.5);
+    const boxBodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 10, 0);
     boxBody = world.createRigidBody(boxBodyDesc);
     world.createCollider(boxColliderDesc, boxBody);
 
@@ -33,9 +33,9 @@ async function initRapier() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.y = 0.8;
-    camera.position.z = 4;
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.y = 2;
+    camera.position.z = 20;
     scene = new THREE.Scene();
 
     const loader = new THREE.TextureLoader();
@@ -43,24 +43,25 @@ function initThree() {
     texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
     const material = new THREE.MeshBasicMaterial({ map: texture });
 
-    const geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(4, 0.1, 4));
+    const geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(20, 0.1, 20));
     meshGround = new THREE.Mesh(geometryGround, material);
-    meshGround.position.y = 0;
+    meshGround.position.y = -2;
     scene.add(meshGround);
     debugGround = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(4, 0.1, 4)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
         new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    debugGround.position.y = -2;
     scene.add(debugGround);
 
-    const geometryCube = new THREE.BoxGeometry(1, 1, 1);
+    const geometryCube = new THREE.BoxGeometry(5, 5, 5);
     meshCube = new THREE.Mesh(geometryCube, material);
     scene.add(meshCube);
     debugCube = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5)),
         new THREE.LineBasicMaterial({ color: 0xff8844 })
     );
-    debugCube.position.set(0, 2, 0);
+    debugCube.position.set(0, 10, 0);
     scene.add(debugCube);
 
     renderer = new THREE.WebGLRenderer();
@@ -69,7 +70,7 @@ function initThree() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.4, 0);
+    controls.target.set(0, 0, 0);
 
     setInterval(() => {
         updatePhysics();

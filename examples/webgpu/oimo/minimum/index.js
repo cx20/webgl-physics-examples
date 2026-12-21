@@ -59,7 +59,7 @@ async function init() {
     // Setup matrices
     const aspect = canvas.width / canvas.height;
     projectionMatrix = mat4.create();
-    mat4.perspective(projectionMatrix, 0.8, aspect, 0.1, 100.0);
+    mat4.perspective(projectionMatrix, 0.8, aspect, 0.1, 1000.0);
 
     // Create shaders
     const vShaderModule = device.createShaderModule({ code: vertexShaderWGSL });
@@ -303,8 +303,8 @@ function initWorld() {
 function addGround() {
     groundBody = world.add({
         type: 'box',
-        size: [4, 0.1, 4],
-        pos: [0, 0, 0],
+        size: [20, 0.1, 20],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1
@@ -314,8 +314,8 @@ function addGround() {
 function addBox() {
     boxBody = world.add({
         type: 'box',
-        size: [1, 1, 1],
-        pos: [0, 2, 0],
+        size: [5, 5, 5],
+        pos: [0, 10, 0],
         rot: [10, 10, 10],
         move: true,
         density: 1
@@ -372,9 +372,9 @@ async function render() {
     world.step();
 
     // Calculate view matrix
-    // Fixed reference view (ground is 4 wide at y = 0), 0.8 rad vertical FOV.
-    const eyePos = vec3.fromValues(0, 0.8, 4);
-    const centerPos = vec3.fromValues(0, 0.4, 0);
+    // Fixed reference view (eye (0, 2, 20) -> origin), 0.8 rad vertical FOV.
+    const eyePos = vec3.fromValues(0, 2, 20);
+    const centerPos = vec3.fromValues(0, 0, 0);
     const upVec = vec3.fromValues(0, 1, 0);
 
     const viewMatrix = mat4.create();
@@ -394,7 +394,7 @@ async function render() {
         const groundRotationMatrix = mat4.create();
         mat4.fromQuat(groundRotationMatrix, groundQuaternion);
         mat4.multiply(groundWorldMatrix, groundWorldMatrix, groundRotationMatrix);
-        mat4.scale(groundWorldMatrix, groundWorldMatrix, [4, 0.1, 4]);
+        mat4.scale(groundWorldMatrix, groundWorldMatrix, [20, 0.1, 20]);
 
         const groundMVPMatrix = mat4.create();
         mat4.multiply(groundMVPMatrix, projectionMatrix, viewMatrix);
@@ -441,7 +441,7 @@ async function render() {
         const boxRotationMatrix = mat4.create();
         mat4.fromQuat(boxRotationMatrix, boxQuaternion);
         mat4.multiply(boxWorldMatrix, boxWorldMatrix, boxRotationMatrix);
-        mat4.scale(boxWorldMatrix, boxWorldMatrix, [1, 1, 1]);
+        mat4.scale(boxWorldMatrix, boxWorldMatrix, [5, 5, 5]);
 
         const boxMVPMatrix = mat4.create();
         mat4.multiply(boxMVPMatrix, projectionMatrix, viewMatrix);
@@ -456,12 +456,12 @@ async function render() {
         mat4.multiply(lineVP, projectionMatrix, viewMatrix);
         const gp = groundBody.getPosition(); const gr = groundBody.getQuaternion();
         const gm = mat4.create();
-        mat4.fromRotationTranslationScale(gm, quat.fromValues(gr.x,gr.y,gr.z,gr.w), [gp.x,gp.y,gp.z], [4,0.1,4]);
+        mat4.fromRotationTranslationScale(gm, quat.fromValues(gr.x,gr.y,gr.z,gr.w), [gp.x,gp.y,gp.z], [20,0.1,20]);
         lineUniformData.set(lineVP, 0); lineUniformData.set(gm, 16);
         lineUniformData[32] = 0; lineUniformData[33] = 1; lineUniformData[34] = 0; lineUniformData[35] = 1;
         const bp = boxBody.getPosition(); const bq = boxBody.getQuaternion();
         const bm = mat4.create();
-        mat4.fromRotationTranslationScale(bm, quat.fromValues(bq.x,bq.y,bq.z,bq.w), [bp.x,bp.y,bp.z], [1,1,1]);
+        mat4.fromRotationTranslationScale(bm, quat.fromValues(bq.x,bq.y,bq.z,bq.w), [bp.x,bp.y,bp.z], [5,5,5]);
         const s1 = LINE_ALIGN / 4;
         lineUniformData.set(lineVP, s1); lineUniformData.set(bm, s1 + 16);
         lineUniformData[s1+32] = 1; lineUniformData[s1+33] = 1; lineUniformData[s1+34] = 0; lineUniformData[s1+35] = 1;

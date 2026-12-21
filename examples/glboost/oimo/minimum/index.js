@@ -168,8 +168,8 @@ function initOimo() {
 
     groundBody = world.add({
         type: "box",
-        size: [4, 0.1, 4],
-        pos: [0, 0, 0],
+        size: [20, 0.1, 20],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -178,8 +178,8 @@ function initOimo() {
     });
     body = world.add({
         type: "box",
-        size: [1, 1, 1],
-        pos: [0, 2, 0],
+        size: [5, 5, 5],
+        pos: [0, 10, 0],
         rot: [10, 0, 10],
         move: true,
         density: 1,
@@ -203,38 +203,38 @@ function initBoost() {
     material.setTexture(texture);
     material.baseColor = new GLBoost.Vector4(1, 1, 1, 1);
     
-    let geometryGround = glBoostContext.createCube(new GLBoost.Vector3(4, 0.1, 4), new GLBoost.Vector4(1, 1, 1, 1));
+    let geometryGround = glBoostContext.createCube(new GLBoost.Vector3(20, 0.1, 20), new GLBoost.Vector4(1, 1, 1, 1));
     setFrogUVs(geometryGround);
     meshGround = glBoostContext.createMesh(geometryGround, material);
     scene.addChild(meshGround);
-    addColliderWireframe('box', [4, 0.1, 4], meshGround, true);
+    addColliderWireframe('box', [20, 0.1, 20], meshGround, true);
 
     let p = groundBody.getPosition();
     let q = groundBody.getQuaternion();
     meshGround.translate = new GLBoost.Vector3(p.x, p.y, p.z);
     meshGround.quaternion = new GLBoost.Quaternion(q.x, q.y, q.z, q.w);
 
-    let geometryCube = glBoostContext.createCube(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector4(1, 1, 1, 1));
+    let geometryCube = glBoostContext.createCube(new GLBoost.Vector3(5, 5, 5), new GLBoost.Vector4(1, 1, 1, 1));
     setFrogUVs(geometryCube);
     meshCube = glBoostContext.createMesh(geometryCube, material);
     scene.addChild(meshCube);
-    addColliderWireframe('box', [1, 1, 1], meshCube, false);
+    addColliderWireframe('box', [5, 5, 5], meshCube, false);
     
     let directionalLight = glBoostContext.createDirectionalLight(new GLBoost.Vector3(1, 1, 1), new GLBoost.Vector3(0, 0, -1));
     scene.addChild( directionalLight );
     
-    // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0). The camera controller multiplies the
+    // Reference view: eye (0, 2, 20) looking at the origin. The camera controller multiplies the
     // centre-to-eye vector by 1 / tan(fovy / 2), so the offset given here is pre-divided by that.
     const eyeScale = Math.tan(45.84 / 2 * Math.PI / 180);
     camera = glBoostContext.createPerspectiveCamera({
-        eye: new GLBoost.Vector3(0.0, 0.4 + 0.4 * eyeScale, 4.0 * eyeScale),
-        center: new GLBoost.Vector3(0.0, 0.4, 0.0),
+        eye: new GLBoost.Vector3(0.0, 2.0 * eyeScale, 20.0 * eyeScale),
+        center: new GLBoost.Vector3(0.0, 0.0, 0.0),
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
         aspect: width/height,
-        zNear: 0.001,
-        zFar: 100.0
+        zNear: 0.1,
+        zFar: 500.0
     });
     camera.cameraController = glBoostContext.createCameraController();
     scene.addChild(camera);

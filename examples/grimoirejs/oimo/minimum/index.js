@@ -15,10 +15,10 @@ function aimCamera(ex, ey, ez) {
 }
 
 gr(function() {
-    aimCamera(0, 0.8, 4);
+    aimCamera(0, 2, 20);
     const scene = gr("#main")("scene").single();
     const n = scene.addChildByName("rigid-cube", {
-        position: [Math.random() * 1 - 0.5, Math.random() * 0.5 + 2, Math.random() * 1 - 0.5]
+        position: [Math.random() * 5 - 2.5, Math.random() * 2.5 + 10, Math.random() * 5 - 2.5]
     });
 });
 
@@ -200,7 +200,7 @@ gr.register(() => {
     });
     gr.registerNode("rigid-cube", ["Rigid"], {
         geometry: "cube",
-        scale: 0.5,
+        scale: 2.5,
         texture: "../../../../assets/textures/frog.jpg"
     }, "mesh");
 });

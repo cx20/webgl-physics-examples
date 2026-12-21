@@ -232,8 +232,8 @@ async function initBuffers() {
 function addGround() {
     oimoGround = world.add({
         type: "box",
-        size: [4, 0.1, 4],
-        pos: [0, 0, 0],
+        size: [20, 0.1, 20],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1
@@ -243,8 +243,8 @@ function addGround() {
 function addCube() {
     oimoCube = world.add({
         type: "box",
-        size: [1, 1, 1],
-        pos: [0, 2, 0],
+        size: [5, 5, 5],
+        pos: [0, 10, 0],
         rot: [10, 10, 10],
         move: true,
         density: 1
@@ -266,21 +266,21 @@ async function draw() {
     let rot = oimoCube.getQuaternion();
 
     // Camera
-    const camera = new Vector3(0, 0.8, 4);
-    const lookAt = new Vector3(0, 0.4, 0);
+    const camera = new Vector3(0, 2, 20);
+    const lookAt = new Vector3(0, 0, 0);
     const cameraUpDirection = new Vector3(0, 1, 0);
     const view = Matrix4.lookAt(camera, lookAt, cameraUpDirection);
     
     // Cube
-    let pMatrix = Matrix4.perspective({fovYRadian: 0.8, aspectRatio: window.innerWidth/window.innerHeight, near: 0.1, far: 100});
+    let pMatrix = Matrix4.perspective({fovYRadian: 0.8, aspectRatio: window.innerWidth/window.innerHeight, near: 0.1, far: 1000});
     let identity = Matrix4.identity();
     let translation = Matrix4.translation(pos.x, pos.y, pos.z);
     let q = new Quaternion(rot.x, rot.y, rot.z, rot.w);
     let rotation = q.toRotationMatrix4();
-    let mvMatrix = identity.mulByMatrix4(translation)
-                           .mulByMatrix4(view)
+    let mvMatrix = identity.mulByMatrix4(view)
+                           .mulByMatrix4(translation)
                            .mulByMatrix4(rotation)
-                           .scale(1, 1, 1)
+                           .scale(5, 5, 5)
     
     if ( uMVMatrix !== undefined ) uMVMatrix.setMatrix(mvMatrix.values);
     if ( uPMatrix !== undefined ) uPMatrix.setMatrix(pMatrix.values);
@@ -295,10 +295,10 @@ async function draw() {
     q = new Quaternion(rot.x, rot.y, rot.z, rot.w);
     rotation = q.toRotationMatrix4();
 
-    mvMatrix = identity.mulByMatrix4(translation)
-                       .mulByMatrix4(view)
+    mvMatrix = identity.mulByMatrix4(view)
+                       .mulByMatrix4(translation)
                        .mulByMatrix4(rotation)
-                       .scale(4, 0.1, 4)
+                       .scale(20, 0.1, 20)
     
     if ( uMVMatrix !== undefined ) uMVMatrix.setMatrix(mvMatrix.values);
     if ( uPMatrix !== undefined ) uPMatrix.setMatrix(pMatrix.values);

@@ -128,32 +128,32 @@ function init() {
     camera.addComponent("camera", {
         clearColor: new pc.Color(1, 1, 1),
         fov: 45.84,
-        farClip: 50
+        farClip: 1000
     });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    // Fixed reference view (ground is 10 wide at y = 0): eye (0, 2, 10) looking at (0, 1, 0).
-    cc.reset(new pc.Vec3(0, 1, 0), new pc.Vec3(0, 2, 10));
+    // Fixed reference view: eye (0, 2, 20) looking at the origin.
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 2, 20));
 
     let box = new pc.Entity("box");
-    box.setLocalPosition(0, 6, 0);
-    box.addComponent("collision", { type: "box", halfExtents: [1.25, 1.25, 1.25] });
+    box.setLocalPosition(0, 10, 0);
+    box.addComponent("collision", { type: "box", halfExtents: [2.5, 2.5, 2.5] });
     box.addComponent("rigidbody", { type: "dynamic", restitution: 0.5 });
     let boxModel = new pc.Entity("boxModel");
-    boxModel.setLocalScale(2.5, 2.5, 2.5);
+    boxModel.setLocalScale(5, 5, 5);
     boxModel.addComponent("model", { type: "box", material: textureMaterial });
     box.addChild(boxModel);
     app.root.addChild(box);
 
-    // A 10 x 0.25 x 10 slab with its top at y = 0 (the reference's thin slab, at this sample's scale).
+    // The reference's 20 x 0.1 x 20 slab centred at y = -2.
     let floor = new pc.Entity("floor");
-    floor.setLocalPosition(0, -0.125, 0);
-    floor.addComponent("collision", { type: "box", halfExtents: [5, 0.125, 5] });
+    floor.setLocalPosition(0, -2, 0);
+    floor.addComponent("collision", { type: "box", halfExtents: [10, 0.05, 10] });
     floor.addComponent("rigidbody", { type: "static", restitution: 0.5 });
     let floorModel = new pc.Entity("floorModel");
-    floorModel.setLocalScale(10, 0.25, 10);
+    floorModel.setLocalScale(20, 0.1, 20);
     floorModel.addComponent("render", {
         meshInstances: [new pc.MeshInstance(createFrogGroundMesh(app.graphicsDevice), textureMaterial)]
     });

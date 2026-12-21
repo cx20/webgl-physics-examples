@@ -12,11 +12,11 @@ async function main() {
 
     // Set default position
     let cameraTrans = mainCamera.components.Transform;
-    // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0). Ashes 0.3.0 applies the camera
+    // Reference view: eye (0, 2, 20) looking at the origin. Ashes 0.3.0 applies the camera
     // translation twice (in lookAt and again as the inverse world matrix), so the translation is
     // half the eye position and the lookAt point is translation + view direction.
-    vec3.set(cameraTrans.translate, 0, 0.4, 2);
-    vec3.set(cam.lookAt, 0, 0, -2);
+    vec3.set(cameraTrans.translate, 0, 1, 10);
+    vec3.set(cam.lookAt, 0, -1, -10);
 
     // Add it to scene
     scene.appendChild(mainCamera);
@@ -49,15 +49,15 @@ async function main() {
     EntityMgr.addComponent(entityCube2, textureMR2);
     EntityMgr.addComponent(entityCube1, new OimoComponent(
         "box",
-        [1, 1, 1],
-        [0, 2, 0],
+        [5, 5, 5],
+        [0, 10, 0],
         [10, 0, 10],
         true
     ));
     EntityMgr.addComponent(entityCube2, new OimoComponent(
         "box",
-        [4, 0.1, 4],
-        [0, 0, 0],
+        [20, 0.1, 20],
+        [0, -2, 0],
         [0, 0, 0],
         false
     ));

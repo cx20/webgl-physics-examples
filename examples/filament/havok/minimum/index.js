@@ -21,10 +21,10 @@ const TEXTURE_URL = '../../../../assets/textures/frog.jpg';
 
 const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
-// Ground top surface sits at Y=0; body centre is half-height below.
-// Height 0.5 prevents fast-falling cube from tunnelling through a thin slab.
-const GROUND = { size: [4, 0.1, 4], pos: [0, -0.05, 0] };
-const CUBE_SIZE = [1, 1, 1];
+// The reference scene: a 20 x 0.1 x 20 ground centred at y = -2 and a cube of size 5 dropped from y = 10.
+const GROUND = { size: [20, 0.1, 20], pos: [0, -2, 0] };
+const CUBE_SIZE = [5, 5, 5];
+const CUBE_START = [0, 10, 0];
 const CUBE_ROUGHNESS = 0.7;
 
 // Unit cube geometry (24 verts so each face has its own UVs + flat normal).
@@ -117,8 +117,7 @@ function initPhysics() {
   HK.HP_Body_SetMotionType(cubeBodyId, HK.MotionType.DYNAMIC);
   const mp = HK.HP_Shape_BuildMassProperties(cs[1]);
   HK.HP_Body_SetMassProperties(cubeBodyId, mp[1]);
-  const groundTopY = GROUND.pos[1] + GROUND.size[1] / 2; // = 0
-  HK.HP_Body_SetPosition(cubeBodyId, [0, groundTopY + CUBE_SIZE[1] / 2 + 2, 0]);
+  HK.HP_Body_SetPosition(cubeBodyId, CUBE_START);
   const angle = Math.PI * 10 / 180;
   const sn = Math.sin(angle / 2), cs2 = Math.cos(angle / 2), inv = 1 / Math.sqrt(2);
   HK.HP_Body_SetOrientation(cubeBodyId, [inv * sn, 0, inv * sn, cs2]);
@@ -188,7 +187,10 @@ function buildSceneGlb(textureBytes) {
   }
 
   // Cube mesh.
-  const cube = addTriMeshAccessors(CUBE_POSITIONS, CUBE_NORMALS, CUBE_UVS, CUBE_INDICES, [-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]);
+  // The unit cube scaled to the collider size.
+  const cubePositions = CUBE_POSITIONS.map((v, i) => v * CUBE_SIZE[i % 3]);
+  const cubeHalf = CUBE_SIZE.map(s => s / 2);
+  const cube = addTriMeshAccessors(cubePositions, CUBE_NORMALS, CUBE_UVS, CUBE_INDICES, cubeHalf.map(h => -h), cubeHalf);
 
   // Ground: full 6-face box so it looks solid from any angle (not just a top-face quad).
   const gcx = GROUND.pos[0], gcy = GROUND.pos[1], gcz = GROUND.pos[2];
@@ -415,12 +417,11 @@ async function main() {
   if (!cubeWireframeEntity || !groundWireframeEntity) console.warn('[Filament+Havok] wireframe entities not found');
 
   // Orbit camera state (spherical coordinates around camTarget).
-  // Initial view = the reference view (ground is 4 wide at y = 0): eye (0, 0.8, 4) looking at
-  // (0, 0.4, 0).
-  const camTarget = [0, 0.4, 0];
+  // Initial view = the reference view: eye (0, 2, 20) looking at the origin.
+  const camTarget = [0, 0, 0];
   let camTheta  = 0;                       // azimuth (rad)
-  let camPhi    = Math.atan2(0.4, 4);      // elevation above horizon (rad)
-  let camRadius = Math.hypot(0.4, 4);      // distance from target
+  let camPhi    = Math.atan2(2, 20);       // elevation above horizon (rad)
+  let camRadius = Math.hypot(2, 20);       // distance from target
 
   let aspect = 1;
   function resize() {
@@ -449,7 +450,7 @@ async function main() {
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     camRadius *= 1 + e.deltaY * 0.001;
-    camRadius = Math.max(1.0, Math.min(50.0, camRadius));
+    camRadius = Math.max(5.0, Math.min(250.0, camRadius));
   }, { passive: false });
 
   setWireframeVisible(showWireframe);
