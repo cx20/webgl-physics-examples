@@ -884,7 +884,9 @@ Notes:
   and recomputes the angles, so the eye stays at `(20.17, 5.81, -11.64)` (left‑handed), 27.07 from
   the new target and 30.66° above it (`beta` 59.34°). Applying the original angles and radius to
   the new target puts the eye 8 too low (`y = -2.19`); every cell did that until it was read back
-  from the running reference (`scene.activeCamera.position`).
+  from the running reference (`scene.activeCamera.position`). The same trap made
+  `babylonjs/wgsl_compute/marbles` look steeply down from far away: it meant the reference view
+  about a lower target, so the target now goes into the `ArcRotateCamera` constructor.
 - *Falling Coins* body count. `playcanvas/ammo` is the exception: the ammo.js build PlayCanvas
   ships has a fixed heap and aborts with `OOM` at roughly 400 bodies, so that cell places a coin on
   every 12th Duck triangle (351 coins). ammo.js also multiplies the two bodies' material values,
