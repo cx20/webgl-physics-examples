@@ -237,11 +237,14 @@ function buildSceneGlb(coinSpecs, normalImageBytes) {
     return meshes.length - 1;
   });
 
-  // ---- Ground PBR ----
+  // ---- Ground ----
+  // Unlit: the reference ground (a white StandardMaterial under one hemispheric light (1, 1, 0))
+  // shows as a flat 218 grey. The factor is linear: 0.7083 = (218 / 255)^2.2.
   const groundAccs = addTriMesh(buildQuadGeometry(GROUND.size[0] / 2, GROUND.size[2] / 2, GROUND.pos[1] + GROUND.size[1] / 2));
   materials.push({
     name: 'ground',
-    pbrMetallicRoughness: { baseColorFactor: [0.18, 0.19, 0.21, 1.0], metallicFactor: 0.0, roughnessFactor: 0.9 },
+    extensions: { KHR_materials_unlit: {} },
+    pbrMetallicRoughness: { baseColorFactor: [0.7083, 0.7083, 0.7083, 1.0] },
     doubleSided: true,
   });
   meshes.push({ primitives: [{ attributes: { POSITION: groundAccs.POSITION, NORMAL: groundAccs.NORMAL, TEXCOORD_0: groundAccs.TEXCOORD_0 }, indices: groundAccs.indices, material: materials.length - 1 }] });
@@ -485,6 +488,9 @@ async function main() {
 
   const ibl = engine.createIblFromKtx1(IBL_URL);
   ibl.setIntensity(50000);
+  // Turned 180 deg about y so that the panorama faces the camera as in the reference (sunlit
+  // bushes on the left); the skybox follows the IBL rotation.
+  ibl.setRotation([-1, 0, 0, 0, 1, 0, 0, 0, -1]);
   scene.setIndirectLight(ibl);
   scene.setSkybox(engine.createSkyFromKtx1(SKY_URL));
 
