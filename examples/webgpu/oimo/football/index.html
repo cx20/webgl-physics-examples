@@ -21,6 +21,7 @@ struct VSOut {
     @builtin(position) Position : vec4<f32>,
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>,
+    @location(2) worldPos : vec3<f32>,
 };
 
 @vertex
@@ -30,7 +31,9 @@ fn main(
     @location(2) uv : vec2<f32>
 ) -> VSOut {
     var out : VSOut;
-    out.Position = uniforms.viewProj * uniforms.model * vec4<f32>(position, 1.0);
+    let worldPos = uniforms.model * vec4<f32>(position, 1.0);
+    out.worldPos = worldPos.xyz;
+    out.Position = uniforms.viewProj * worldPos;
     out.normal = normalize((uniforms.model * vec4<f32>(normal, 0.0)).xyz);
     out.uv = uv;
     return out;
@@ -48,15 +51,26 @@ struct Uniforms {
 @group(0) @binding(1) var samp : sampler;
 @group(0) @binding(2) var tex : texture_2d<f32>;
 
+const EYE = vec3<f32>(0.0, 2.0, 30.0); // the camera position in index.js
+
 @fragment
 fn main(
     @location(0) normal : vec3<f32>,
-    @location(1) uv : vec2<f32>
+    @location(1) uv : vec2<f32>,
+    @location(2) worldPos : vec3<f32>
 ) -> @location(0) vec4<f32> {
-    let lightDir = normalize(vec3<f32>(0.6, 0.9, 0.4));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
     let base = textureSample(tex, samp, uv).rgb;
-    return vec4<f32>(base * uniforms.tint.rgb * diffuse, uniforms.tint.a);
+    // The reference's StandardMaterial: emissiveColor = diffuseColor under a hemispheric light from above
+    // and a directional light (0, -1, 0.5) (z mirrored here). The sum is clamped before the texture is
+    // applied, so the balls are bright and the grass (tint white) shows as it is.
+    let N = normalize(normal);
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    let L = normalize(vec3<f32>(0.0, 1.0, 0.5));
+    let V = normalize(EYE - worldPos);
+    let light = 0.5 + 0.5 * N.y + max(dot(N, L), 0.0);
+    let specular = pow(max(dot(N, normalize(V + up)), 0.0), 64.0) + pow(max(dot(N, normalize(V + L)), 0.0), 64.0);
+    let color = min(uniforms.tint.rgb * (1.0 + light), vec3<f32>(1.0)) * base + specular;
+    return vec4<f32>(color, uniforms.tint.a);
 }
 </script>
 

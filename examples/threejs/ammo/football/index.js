@@ -1,6 +1,10 @@
 ﻿import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// Babylon's StandardMaterial adds up light in gamma space, so three.js does the same here: no colour
+// management, colours and textures are used as they are.
+THREE.ColorManagement.enabled = false;
+
 // Collider wireframe overlay; the W key toggles it.
 let showWireframe = true;
 const colliderWireframes = [];
@@ -145,10 +149,10 @@ class Ball {
     }
 
     initThreeObj() {
-        let geometry = new THREE.SphereGeometry(this.r, 10, 10);
-        let material = new THREE.MeshBasicMaterial({
-            color: Math.round(this.color),
-            map: texture_football
+        let geometry = new THREE.SphereGeometry(this.r, 36, 36);
+        let material = new THREE.MeshPhongMaterial({
+            color: this.color, emissive: this.color, specular: 0x1f1f1f, shininess: 64,
+            map: texture_football, emissiveMap: texture_football
         });
         let ball = new THREE.Mesh(geometry, material);
         ball.position.x = this.x;
@@ -300,8 +304,11 @@ function init() {
 
     scene = new THREE.Scene();
 
-    let directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.z = 3;
+    // The reference's lights: a hemispheric one from above (black ground colour) and a directional one
+    // along (0, -1, 0.5) (z mirrored here). PI cancels the 1 / PI of three.js' diffuse term.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
 
     dynamicsWorld = initPhysicsWorld();
@@ -314,6 +321,7 @@ function init() {
     let renderer = new THREE.WebGLRenderer();
     renderer.setSize(width, height);
     renderer.setClearColor(0x33334b);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
@@ -366,7 +374,7 @@ window.addEventListener("load", function () {
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
     texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
     texture_grass.repeat.set( 2, 2 );
-    texture_grass.colorSpace = THREE.SRGBColorSpace; // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
+    // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
     texture_football = loader.load('../../../../assets/textures/football.png');
 
     Ammo().then(function(Ammo) {

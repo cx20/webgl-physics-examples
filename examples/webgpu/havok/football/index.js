@@ -524,7 +524,7 @@ async function init() {
     });
 
     sphereMesh = createMesh(createSphereGeometry(0.75, 18, 24));
-    planeMesh = createMesh(createPlaneGeometry(40, 6));
+    planeMesh = createMesh(createPlaneGeometry(40, 2));
 
     footballTextureView = await loadTextureView(FOOTBALL_TEXTURE);
     grassTextureView = await loadTextureView(GROUND_TEXTURE);

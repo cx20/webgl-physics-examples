@@ -47,7 +47,7 @@ let uniformViewProj;
 let uniformModel;
 let uniformTexture;
 let uniformTint;
-let uniformLightDir;
+let uniformEye;
 let uniformAlpha;
 
 let sphereMesh;
@@ -482,7 +482,7 @@ function render(timeMs) {
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uniformViewProj, false, viewProjMatrix);
-    gl.uniform3fv(uniformLightDir, [0.6, 0.9, 0.4]);
+    gl.uniform3fv(uniformEye, eye);
     gl.uniform1i(uniformTexture, 0);
 
     drawMesh(planeMesh, grassTexture, [1, 1, 1], 1.0, [0, -1.8, 0], IDENTITY_QUATERNION, [1, 1, 1]);
@@ -538,7 +538,7 @@ async function init() {
     uniformModel = gl.getUniformLocation(program, 'uModel');
     uniformTexture = gl.getUniformLocation(program, 'uTexture');
     uniformTint = gl.getUniformLocation(program, 'uTint');
-    uniformLightDir = gl.getUniformLocation(program, 'uLightDir');
+    uniformEye = gl.getUniformLocation(program, 'uEye');
     uniformAlpha = gl.getUniformLocation(program, 'uAlpha');
 
     lineProgram = createProgram(
@@ -566,7 +566,7 @@ window.addEventListener('keydown', event => {
     debugSphereMesh = createDebugWireframeSphereMesh();
 
     sphereMesh = createSphereGeometry(0.75, 18, 24);
-    planeMesh = createPlaneGeometry(40, 6);
+    planeMesh = createPlaneGeometry(40, 2);
 
     footballTexture = await loadTexture(FOOTBALL_TEXTURE);
     grassTexture = await loadTexture(GROUND_TEXTURE);

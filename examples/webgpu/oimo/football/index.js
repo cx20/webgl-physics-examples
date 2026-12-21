@@ -25,7 +25,7 @@ const TEXTURE_FILES = [
     '../../../../assets/textures/Football.jpg'
 ];
 const GROUND_TEXTURE_FILE = '../../../../assets/textures/grass.jpg';
-const GROUND_UV_REPEAT = 6;
+const GROUND_UV_REPEAT = 2;
 
 let canvas;
 let device;

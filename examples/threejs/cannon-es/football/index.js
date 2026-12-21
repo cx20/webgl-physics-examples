@@ -2,6 +2,10 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as CANNON from 'cannon';
 
+// Babylon's StandardMaterial adds up light in gamma space, so three.js does the same here: no colour
+// management, colours and textures are used as they are.
+THREE.ColorManagement.enabled = false;
+
 // Collider wireframe overlay; the W key toggles it.
 let showWireframe = true;
 const colliderWireframes = [];
@@ -125,7 +129,6 @@ function init() {
     loader = new THREE.TextureLoader();
     texture_grass = loader.load('../../../../assets/textures/grass.jpg');
     // The reference shows the grass as is (its lights add up to more than 1 and are clamped), tiled 2 x 2.
-    texture_grass.colorSpace = THREE.SRGBColorSpace;
     texture_grass.wrapS = texture_grass.wrapT = THREE.RepeatWrapping;
     texture_grass.repeat.set(2, 2);
     texture_football = loader.load('../../../../assets/textures/football.png');
@@ -140,6 +143,7 @@ function init() {
     renderer = new THREE.WebGLRenderer();
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setClearColor(0x33334b);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     parentElement.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
@@ -162,12 +166,12 @@ function init() {
 }
 
 function initLights() {
-    let directionalLight, ambientLight;
-    directionalLight = new THREE.DirectionalLight(0xffffff, 3);
-    directionalLight.position.set(0.4, 1, 0.3);
+    // The reference's lights: a hemispheric one from above (black ground colour) and a directional one
+    // along (0, -1, 0.5) (z mirrored here). PI cancels the 1 / PI of three.js' diffuse term.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI));
+    const directionalLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    directionalLight.position.set(0, 1, 0.5);
     scene.add(directionalLight);
-    ambientLight = new THREE.AmbientLight(0x404040);
-    scene.add(ambientLight);
 }
 
 function initGround() {
@@ -202,9 +206,9 @@ function createBall(x, y, z, w, h, d, mass, color) {
     world.addBody(body);
 
     geometry = new THREE.SphereGeometry(w/2, 36, 36);
-    material = new THREE.MeshLambertMaterial({
-        color: Math.round(color),
-        map: texture_football
+    material = new THREE.MeshPhongMaterial({
+        color: color, emissive: color, specular: 0x1f1f1f, shininess: 64,
+        map: texture_football, emissiveMap: texture_football
     });
     mesh = new THREE.Mesh(geometry, material);
     mesh.rigidBody = body;

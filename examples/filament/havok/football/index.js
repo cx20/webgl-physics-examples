@@ -1,15 +1,14 @@
-// Filament + Havok — Falling Football sample (PBR).
+// Filament + Havok — Falling Football sample.
 //
 // 256 balls (a 16x16 bitmap picture) fall and pile up, simulated by Havok and rendered by Filament
-// with lit, physically-based materials. Each ball is a sphere textured with the football image
+// with unlit materials. Each ball is a sphere textured with the football image
 // tinted by its picture colour.
 //
 // The scene is emitted as an in-code glTF (GLB) and loaded through Filament's gltfio: one sphere
 // mesh per picture colour (football texture x baseColorFactor) referenced by 256 nodes, plus a
-// grass-textured ground quad. gltfio's own PBR materials are used, so the sample loads no
-// precompiled .filamat (a .filamat only works with the Filament version that compiled it). The
-// papermill IBL and a directional sun light the scene. Each ball node is matched to a Havok sphere
-// body and synced every frame.
+// grass-textured ground quad. gltfio's own materials (KHR_materials_unlit) are used, so the sample
+// loads no precompiled .filamat (a .filamat only works with the Filament version that compiled it)
+// and needs no lights. Each ball node is matched to a Havok sphere body and synced every frame.
 //
 // Collider wireframes are baked into the same GLB as LINES primitives with KHR_materials_unlit
 // (orange = balls, green = ground), so they render in the same Filament pass — no second canvas.
@@ -18,7 +17,6 @@
 // Libraries are loaded as globals via <script> tags: Filament, HavokPhysics, gl-matrix
 // (vec3 / quat / mat4).
 
-const IBL_URL = 'https://cx20.github.io/gltf-test/textures/ktx/papermill/papermill_ibl.ktx';
 const FOOTBALL_URL = '../../../../assets/textures/football.png';
 const GRASS_URL = '../../../../assets/textures/grass.jpg';
 
@@ -58,7 +56,6 @@ const FIXED_TIMESTEP = 1 / 60;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const BALL_SIZE = 1.5;
 const BALL_RADIUS = BALL_SIZE / 2;
-const BALL_ROUGHNESS = 0.8;
 const SPHERE_SEGMENTS = 20;
 const SPHERE_RINGS = 14;
 const RESET_Y_THRESHOLD = -10;
@@ -244,17 +241,20 @@ function buildSceneGlb(ballSpecs, footballImage, grassImage) {
   const meshes = [];
   const materials = [];
 
-  // ---- PBR ball meshes: the same accessors, one material (= tint colour) per mesh. glTF
+  // ---- Ball meshes: the same accessors, one unlit material (= tint colour) per mesh. glTF
   // multiplies baseColorTexture by baseColorFactor, which is exactly the tinted football. ----
+  // The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+  // to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
   const ballAccs = addTriMesh(buildSphereGeometry(BALL_RADIUS, SPHERE_SEGMENTS, SPHERE_RINGS));
   const ballMeshIndexByKey = {};
   for (const [key, rgb] of Object.entries(colorHash)) {
     materials.push({
       name: 'ball_' + key,
+      extensions: { KHR_materials_unlit: {} },
       pbrMetallicRoughness: {
         baseColorTexture: { index: 0 },
-        baseColorFactor: [srgbToLinear(rgb[0]), srgbToLinear(rgb[1]), srgbToLinear(rgb[2]), 1.0],
-        metallicFactor: 0.0, roughnessFactor: BALL_ROUGHNESS,
+        baseColorFactor: [...rgb.map((c) => srgbToLinear(Math.min(1, c * 1.95))), 1.0],
+        metallicFactor: 0.0, roughnessFactor: 1.0,
       },
     });
     meshes.push({ primitives: [{ attributes: { POSITION: ballAccs.POSITION, NORMAL: ballAccs.NORMAL, TEXCOORD_0: ballAccs.TEXCOORD_0 }, indices: ballAccs.indices, material: materials.length - 1 }] });
@@ -433,10 +433,9 @@ async function fetchBytes(url) {
 }
 
 // ---- Filament app ----
-Filament.init([IBL_URL], () => {
+Filament.init([], () => {
   window.gltfio = Filament.gltfio;
   window.Fov = Filament.Camera$Fov;
-  window.LightType = Filament.LightManager$Type;
   window.ToneMapping = Filament.ColorGrading$ToneMapping;
   main().catch(e => console.error(e));
 });
@@ -449,20 +448,6 @@ async function main() {
   const canvas = document.getElementsByTagName('canvas')[0];
   engine = Filament.Engine.create(canvas);
   scene = engine.createScene();
-
-  // IBL for lighting + reflections; no skybox, so the background stays the dark clear colour.
-  const ibl = engine.createIblFromKtx1(IBL_URL);
-  ibl.setIntensity(50000);
-  scene.setIndirectLight(ibl);
-
-  const sun = Filament.EntityManager.get().create();
-  Filament.LightManager.Builder(LightType.SUN)
-    .color([0.98, 0.92, 0.89])
-    .intensity(50000.0)
-    .direction([0.5, -1.0, -0.6])
-    .castShadows(true)
-    .build(engine, sun);
-  scene.addEntity(sun);
 
   const swapChain = engine.createSwapChain();
   const renderer = engine.createRenderer();

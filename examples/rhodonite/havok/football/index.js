@@ -174,8 +174,10 @@ const load = async function() {
   HK.HP_Body_SetOrientation(groundId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundId, false);
 
-  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
+  // The reference shows the grass as it is, tiled 2 x 2.
+  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
   groundMat.setTextureParameter('baseColorTexture', grassTex, sampler);
+  groundMat.setParameter('baseColorTextureTransformScale', Rn.Vector2.fromCopyArray2([2, 2]));
   const groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
   groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -2, 0]);
   groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([40, 0.4, 40]);
@@ -194,8 +196,12 @@ const load = async function() {
   // Pre-build one sphere mesh per unique color key (all share the football texture)
   const sphereMeshByKey = {};
   for (const [key, color] of Object.entries(colorHash)) {
-    const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-    mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([color[0], color[1], color[2], 1]));
+    // The reference balls use their colour as emissive as well and are lit by about 0.95 on the side turned
+    // to the camera: Babylon shows the picture times min(1, colour x 1.95). Drawn unlit with that colour.
+    // The factor is linear, hence the power.
+    const shown = color.map((c) => Math.min(1, c * 1.95) ** 2.2);
+    const mat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
+    mat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([shown[0], shown[1], shown[2], 1]));
     mat.setTextureParameter('baseColorTexture', footballTex, sampler);
     const helper = Rn.MeshHelper.createSphere(engine, {
       radius,
@@ -251,13 +257,6 @@ const load = async function() {
   cameraComponent.zFar = 300;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
-
-  // Light
-  const lightEntity = Rn.createLightEntity(engine);
-  const lightComponent = lightEntity.getLight();
-  lightComponent.type = Rn.LightType.Directional;
-  lightComponent.intensity = 1.5;
-  lightEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.PI / 4, Math.PI / 6, 0]);
 
   // RenderPass
   const renderPass = new Rn.RenderPass(engine);

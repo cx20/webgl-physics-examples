@@ -447,7 +447,9 @@ struct VSOut {
     @location(0) normal : vec3<f32>,
     @location(1) uv : vec2<f32>,
     @location(2) tint : vec3<f32>,
+    @location(3) worldPos : vec3<f32>,
 }
+const EYE = vec3<f32>(0.0, 0.53, -20.0); // the initial camera position
 const RADIUS : f32 = ${RADIUS};
 @group(0) @binding(0) var<uniform>       camera : Camera;
 @group(0) @binding(1) var<storage, read> states : array<BallState>;
@@ -466,16 +468,25 @@ fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @locat
     out.normal = normalize(rotByQuat(normal, state.rotation));
     out.uv = uv;
     out.tint = colors[instance].rgb;
+    out.worldPos = worldPos;
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
     out.position = vec4<f32>(clip.x, -clip.y, clip.z, clip.w);
     return out;
 }
 @fragment
-fn fs(@location(0) normal : vec3<f32>, @location(1) uv : vec2<f32>, @location(2) tint : vec3<f32>) -> @location(0) vec4<f32> {
-    let lightDir = normalize(vec3<f32>(0.55, 0.9, 0.35));
-    let diffuse = max(dot(normalize(normal), lightDir), 0.25);
+fn fs(@location(0) normal : vec3<f32>, @location(1) uv : vec2<f32>, @location(2) tint : vec3<f32>, @location(3) worldPos : vec3<f32>) -> @location(0) vec4<f32> {
     let sampleColor = textureSample(tex, texSampler, uv).rgb;
-    return vec4<f32>(pow(sampleColor * tint * diffuse, vec3<f32>(0.82)), 1.0);
+    // The reference's StandardMaterial: emissiveColor = diffuseColor under a hemispheric light from above
+    // and a directional light (0, -1, 0.5). The sum is clamped before the texture is
+    // applied, so the balls are bright.
+    let N = normalize(normal);
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    let L = normalize(vec3<f32>(0.0, 1.0, -0.5));
+    let V = normalize(EYE - worldPos);
+    let light = 0.5 + 0.5 * N.y + max(dot(N, L), 0.0);
+    let specular = pow(max(dot(N, normalize(V + up)), 0.0), 64.0) + pow(max(dot(N, normalize(V + L)), 0.0), 64.0);
+    let color = min(tint * (1.0 + light), vec3<f32>(1.0)) * sampleColor + specular;
+    return vec4<f32>(color, 1.0);
 }
 `;
 
