@@ -32,20 +32,20 @@ function checkResult(result, label) {
 function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.y = 0.8;
-  camera.position.z = 4;
+  camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.y = 2;
+  camera.position.z = 20;
 
   const loader = new THREE.TextureLoader();
   const texture = loader.load('../../../../assets/textures/frog.jpg');
   texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
   const material = new THREE.MeshBasicMaterial({ map: texture });
 
-  meshGround = new THREE.Mesh(rotateTopFaceUV(new THREE.BoxGeometry(4, 0.1, 4)), material);
-  meshGround.position.y = 0;
+  meshGround = new THREE.Mesh(rotateTopFaceUV(new THREE.BoxGeometry(20, 0.1, 20)), material);
+  meshGround.position.y = -2;
   scene.add(meshGround);
 
-  meshCube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+  meshCube = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), material);
   scene.add(meshCube);
 
   renderer = new THREE.WebGLRenderer();
@@ -54,7 +54,7 @@ function initThree() {
   container.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0.4, 0);
+  controls.target.set(0, 0, 0);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -71,26 +71,27 @@ function initPhysics() {
   checkResult(HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP), 'HP_World_SetIdealStepTime');
 
   // Ground (static)
-  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [4, 0.1, 4]);
+  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   groundBodyId = gbRes[1];
   HK.HP_Body_SetShape(groundBodyId, gsRes[1]);
   HK.HP_Body_SetMotionType(groundBodyId, HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(groundBodyId, [0, 0, 0]);
+  HK.HP_Body_SetPosition(groundBodyId, [0, -2, 0]);
   HK.HP_Body_SetOrientation(groundBodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundBodyId, false);
   if (SHOW_DEBUG_COLLIDERS) {
     debugGround = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(4, 0.1, 4)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
       new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    debugGround.position.y = -2;
     scene.add(debugGround);
   }
 
   // Cube (dynamic)
-  const csRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [1, 1, 1]);
+  const csRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [5, 5, 5]);
   checkResult(csRes[0], 'HP_Shape_CreateBox cube');
   const cbRes = HK.HP_Body_Create();
   checkResult(cbRes[0], 'HP_Body_Create cube');
@@ -100,7 +101,7 @@ function initPhysics() {
   const mRes = HK.HP_Shape_BuildMassProperties(csRes[1]);
   checkResult(mRes[0], 'HP_Shape_BuildMassProperties cube');
   HK.HP_Body_SetMassProperties(cubeBodyId, mRes[1]);
-  HK.HP_Body_SetPosition(cubeBodyId, [0, 2, 0]);
+  HK.HP_Body_SetPosition(cubeBodyId, [0, 10, 0]);
   const rotQuat = new THREE.Quaternion().setFromAxisAngle(
     new THREE.Vector3(1, 0, 1).normalize(), Math.PI * 10 / 180
   );
@@ -108,10 +109,10 @@ function initPhysics() {
   HK.HP_World_AddBody(worldId, cubeBodyId, false);
   if (SHOW_DEBUG_COLLIDERS) {
     debugCube = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5)),
       new THREE.LineBasicMaterial({ color: 0xff8844 })
     );
-    debugCube.position.set(0, 2, 0);
+    debugCube.position.set(0, 10, 0);
     scene.add(debugCube);
   }
 }

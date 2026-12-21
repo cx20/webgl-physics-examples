@@ -75,24 +75,24 @@ function initPhysics() {
   HK.HP_World_SetIdealStepTime(worldId, FIXED_TIMESTEP);
 
   // Ground (static)
-  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [4, 0.1, 4]);
+  const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
   const gbRes = HK.HP_Body_Create();
   groundBodyId = gbRes[1];
   HK.HP_Body_SetShape(groundBodyId, gsRes[1]);
   HK.HP_Body_SetMotionType(groundBodyId, HK.MotionType.STATIC);
-  HK.HP_Body_SetPosition(groundBodyId, [0, 0, 0]);
+  HK.HP_Body_SetPosition(groundBodyId, [0, -2, 0]);
   HK.HP_Body_SetOrientation(groundBodyId, IDENTITY_QUATERNION);
   HK.HP_World_AddBody(worldId, groundBodyId, false);
 
   // Cube (dynamic)
-  const csRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [1, 1, 1]);
+  const csRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [5, 5, 5]);
   const cbRes = HK.HP_Body_Create();
   cubeBodyId = cbRes[1];
   HK.HP_Body_SetShape(cubeBodyId, csRes[1]);
   HK.HP_Body_SetMotionType(cubeBodyId, HK.MotionType.DYNAMIC);
   const mRes = HK.HP_Shape_BuildMassProperties(csRes[1]);
   HK.HP_Body_SetMassProperties(cubeBodyId, mRes[1]);
-  HK.HP_Body_SetPosition(cubeBodyId, [0, 2, 0]);
+  HK.HP_Body_SetPosition(cubeBodyId, [0, 10, 0]);
   const angle = Math.PI * 10 / 180;
   const s = Math.sin(angle / 2);
   const c = Math.cos(angle / 2);
@@ -145,28 +145,28 @@ const load = async function() {
   // Ground
   entityGround = Rn.MeshHelper.createCube(engine, { material });
   setFrogUVs(entityGround);
-  entityGround.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, 0, 0]);
-  entityGround.getTransform().localScale = Rn.Vector3.fromCopyArray([4, 0.1, 4]);
+  entityGround.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -2, 0]);
+  entityGround.getTransform().localScale = Rn.Vector3.fromCopyArray([20, 0.1, 20]);
 
   // Cube
   entityCube = Rn.MeshHelper.createCube(engine, { material });
   setFrogUVs(entityCube);
-  entityCube.getTransform().localScale = Rn.Vector3.fromCopyArray([1, 1, 1]);
+  entityCube.getTransform().localScale = Rn.Vector3.fromCopyArray([5, 5, 5]);
 
   initPhysics();
 
   // Collider wireframes (green = static ground, orange = dynamic cube)
-  createDebugBox([4, 0.1, 4], [0, 0, 0], DEBUG_COLOR_STATIC);
-  cubeDebugEntity = createDebugBox([1, 1, 1], [0, 2, 0], DEBUG_COLOR_DYNAMIC);
+  createDebugBox([20, 0.1, 20], [0, -2, 0], DEBUG_COLOR_STATIC);
+  cubeDebugEntity = createDebugBox([5, 5, 5], [0, 10, 0], DEBUG_COLOR_DYNAMIC);
 
   // Camera
   const cameraEntity = Rn.createCameraControllerEntity(engine);
-  // Fixed reference view (ground is 4 wide at y = 0): eye (0, 0.8, 4) looking at (0, 0.4, 0).
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 0.8, 4]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(0.4, 4), 0, 0]);
+  // Fixed reference view: eye (0, 2, 20) looking at the origin.
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 2, 20]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(2, 20), 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
   cameraComponent.zNear = 0.1;
-  cameraComponent.zFar = 100;
+  cameraComponent.zFar = 500;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
 

@@ -14,8 +14,8 @@ function initOimo() {
 
     let groundBody = world.add({
         type: "box",
-        size: [4, 0.1, 4],
-        pos: [0, 0, 0],
+        size: [20, 0.1, 20],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1,
@@ -24,8 +24,8 @@ function initOimo() {
     });
     body = world.add({
         type: "box",
-        size: [1, 1, 1],
-        pos: [0, 2, 0],
+        size: [5, 5, 5],
+        pos: [0, 10, 0],
         rot: [10, 0, 10],
         move: true,
         density: 1,
@@ -112,15 +112,15 @@ function initCzpg() {
     // setSize() above set the viewport while the canvas was still 150 px high (its parent has no
     // height), so the scene was drawn into the bottom strip of the canvas. Set it for the new size.
     context.viewport(0, 0, context.canvas.width, context.canvas.height);
-    camera = new CZPG.PerspectiveCamera(45.84, context.canvas.width/context.canvas.height, 0.01, 100);
-    camera.position = [0, 0.8, 4];
+    camera = new CZPG.PerspectiveCamera(45.84, context.canvas.width/context.canvas.height, 0.1, 500);
+    camera.position = [0, 2, 20];
     camera.updateViewMatrix(); // lookAt target is [0,0,0] by default
     // Is there need a orbit control? cause it rotate by default...
     cameraControler = new CZPG.OrbitControls(camera, context.canvas, controler);
     cameraControler.enableDamping = true;
     cameraControler.autoRotate = false;
-    // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0).
-    cameraControler.target.set(0, 0.4, 0);
+    // Reference view: eye (0, 2, 20) looking at the origin.
+    cameraControler.target.set(0, 0, 0);
 
     const textures = CZPG.createTextures(context, { 
         pic: {
@@ -131,7 +131,7 @@ function initCzpg() {
     });
 
     modelCube = CZPG.Cube.createModel();
-    modelCube.scale = [1, 1, 1];
+    modelCube.scale = [5, 5, 5];
     shader = new CZPG.FlatTextureShader(context, camera, textures.pic);
     scene.add({shader: shader, model: modelCube});
 
@@ -142,13 +142,13 @@ function initCzpg() {
     const groundArrays = CZPG.Cube.createVertices();
     groundArrays[CZPG.ATTRIB_UV_NAME].data.splice(40, 8, 1, 0, 0, 0, 0, 1, 1, 1);
     modelGround = new CZPG.Model(new CZPG.Mesh('Ground', groundArrays, { cullFace: false }));
-    modelGround.position = [0, 0, 0];
-    modelGround.scale = [4, 0.1, 4];
+    modelGround.position = [0, -2, 0];
+    modelGround.scale = [20, 0.1, 20];
     scene.add({shader: shader, model: modelGround});
 
-    wireCube = addColliderWireframe([1, 1, 1], false);
-    wireGround = addColliderWireframe([4, 0.1, 4], true);
-    wireGround.position = [0, 0, 0];
+    wireCube = addColliderWireframe([5, 5, 5], false);
+    wireGround = addColliderWireframe([20, 0.1, 20], true);
+    wireGround.position = [0, -2, 0];
 
 }
 

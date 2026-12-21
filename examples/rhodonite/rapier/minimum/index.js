@@ -132,7 +132,8 @@ const load = async function() {
         tag: "type",
         value: "ground"
     });
-    entity1.scale = Rn.Vector3.fromCopyArray([4, 0.1, 4]);
+    entity1.position = Rn.Vector3.fromCopyArray([0, -2, 0]);
+    entity1.scale = Rn.Vector3.fromCopyArray([20, 0.1, 20]);
     entities.push(entity1);
     setFrogUVs(entity1);
 
@@ -152,24 +153,24 @@ const load = async function() {
         tag: "type",
         value: "cube"
     });
-    entity2.position = Rn.Vector3.fromCopyArray([0, 2, 0]);
-    entity2.scale = Rn.Vector3.fromCopyArray([1, 1, 1]);
+    entity2.position = Rn.Vector3.fromCopyArray([0, 10, 0]);
+    entity2.scale = Rn.Vector3.fromCopyArray([5, 5, 5]);
     entities.push(entity2);
     setFrogUVs(entity2);
     entityCube = entity2;
 
     // Collider wireframes (green = static ground, orange = dynamic cube)
-    createDebugBox([4, 0.1, 4], [0, 0, 0], DEBUG_COLOR_STATIC);
-    cubeDebugEntity = createDebugBox([1, 1, 1], [0, 2, 0], DEBUG_COLOR_DYNAMIC);
+    createDebugBox([20, 0.1, 20], [0, -2, 0], DEBUG_COLOR_STATIC);
+    cubeDebugEntity = createDebugBox([5, 5, 5], [0, 10, 0], DEBUG_COLOR_DYNAMIC);
 
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
-    // Fixed reference view (ground is 4 wide at y = 0): eye (0, 0.8, 4) looking at (0, 0.4, 0).
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 0.8, 4]);
-    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(0.4, 4), 0, 0]);
+    // Fixed reference view: eye (0, 2, 20) looking at the origin.
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 2, 20]);
+    cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(2, 20), 0, 0]);
     const cameraComponent = cameraEntity.getCamera();
     cameraComponent.zNear = 0.1;
-    cameraComponent.zFar = 100;
+    cameraComponent.zFar = 500;
     cameraComponent.setFovyAndChangeFocalLength(45.84);
     cameraComponent.aspect = window.innerWidth / window.innerHeight;
 

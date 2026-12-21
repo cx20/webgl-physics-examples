@@ -134,7 +134,7 @@ let app = clay.application.create('#main', {
         
         // Create a orthographic camera
         this._camera = app.createCamera(null, null, 'perspective');
-        this._camera.position.set(0, 0.8, 4);
+        this._camera.position.set(0, 2, 20);
         this._camera.fov = 45.84;
         app.resize(window.innerWidth, window.innerHeight);
         
@@ -152,34 +152,34 @@ let app = clay.application.create('#main', {
                 
         this._oimoCube = this._world.add({
             type: "box",
-            size: [1, 1, 1],
-            pos: [0, 2, 0],
+            size: [5, 5, 5],
+            pos: [0, 10, 0],
             rot: [10, 0, 10],
             move: true,
             density: 1
         });
-        addColliderWireframe(app, 'box', [1, 1, 1], this._oimoCube, false);
+        addColliderWireframe(app, 'box', [5, 5, 5], this._oimoCube, false);
         
         this._oimoGround = this._world.add({
            type: "box",
-            size: [4, 0.1, 4],
-            pos: [0, 0, 0],
+            size: [20, 0.1, 20],
+            pos: [0, -2, 0],
             rot: [0, 0, 0],
             move: false,
             density: 1
         });
-        addColliderWireframe(app, 'box', [4, 0.1, 4], this._oimoGround, true);
+        addColliderWireframe(app, 'box', [20, 0.1, 20], this._oimoGround, true);
         
         this._rad = 0;
          
         this._meshCube = app.createMesh(geometryCube, material);
-        // clay.geometry.Cube has a base size of 2, so use half scale to match Oimo size 1.
-        this._meshCube.scale.set(0.5, 0.5, 0.5);
-        this._meshCube.position.set(0, 2, 0);
+        // clay.geometry.Cube has a base size of 2, so use half the Oimo size (5) as scale.
+        this._meshCube.scale.set(2.5, 2.5, 2.5);
+        this._meshCube.position.set(0, 10, 0);
         this._meshGround = app.createMesh(geometryGround, material);
-        // Keep render scale aligned with Oimo size [4, 0.1, 4].
-        this._meshGround.scale.set(2, 0.05, 2);
-        this._meshGround.position.set(0, 0, 0);
+        // Keep render scale aligned with Oimo size [20, 0.1, 20].
+        this._meshGround.scale.set(10, 0.05, 10);
+        this._meshGround.position.set(0, -2, 0);
         let diffuse = new clay.Texture2D;
         diffuse.load("../../../../assets/textures/frog.jpg");
         material.set('diffuseMap', diffuse);
@@ -192,9 +192,9 @@ let app = clay.application.create('#main', {
             autoRotateSpeed: 10,
             autoRotate :false
         });
-        // Reference view: eye (0, 0.8, 4) looking at (0, 0.4, 0). OrbitControl derives the camera
+        // Reference view: eye (0, 2, 20) looking at the origin. OrbitControl derives the camera
         // from centre / distance / elevation, so the view is set through it.
-        this._control.setOption({ center: [0, 0.4, 0], distance: Math.hypot(0.4, 4), alpha: Math.atan2(0.4, 4) * 180 / Math.PI, beta: 0 });
+        this._control.setOption({ center: [0, 0, 0], distance: Math.hypot(2, 20), alpha: Math.atan2(2, 20) * 180 / Math.PI, beta: 0 });
     },
     loop: function () {
         this._control.update(app.deltaTime);

@@ -224,10 +224,10 @@ async function initBuffers() {
 
 function addGround() {
     let groundShapec = new OIMO.ShapeConfig();
-    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(2, 0.05, 2));
+    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(10, 0.05, 10));
     let groundBodyc = new OIMO.RigidBodyConfig();
     groundBodyc.type = OIMO.RigidBodyType.STATIC;
-    groundBodyc.position = new OIMO.Vec3(0, 0, 0);
+    groundBodyc.position = new OIMO.Vec3(0, -2, 0);
     groundBody = new OIMO.RigidBody(groundBodyc);
     groundBody.addShape(new OIMO.Shape(groundShapec));
     world.addRigidBody(groundBody);
@@ -235,10 +235,10 @@ function addGround() {
 
 function addCube() {
     let shapec = new OIMO.ShapeConfig();
-    shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(0.5, 0.5, 0.5));
+    shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(2.5, 2.5, 2.5));
     let bodyc = new OIMO.RigidBodyConfig();
     bodyc.type = OIMO.RigidBodyType.DYNAMIC;
-    bodyc.position = new OIMO.Vec3(0, 2, 0);
+    bodyc.position = new OIMO.Vec3(0, 10, 0);
     body = new OIMO.RigidBody(bodyc);
     body.setRotationXyz(new OIMO.Vec3(Math.PI*10/180, 0, Math.PI*10/180));
     body.addShape(new OIMO.Shape(shapec));
@@ -259,21 +259,21 @@ async function draw() {
     let rot = body.getOrientation();
 
     // Camera
-    const camera = new Vector3(0, 0.8, 4);
-    const lookAt = new Vector3(0, 0.4, 0);
+    const camera = new Vector3(0, 2, 20);
+    const lookAt = new Vector3(0, 0, 0);
     const cameraUpDirection = new Vector3(0, 1, 0);
     const view = Matrix4.lookAt(camera, lookAt, cameraUpDirection);
     
     // Cube
-    let pMatrix = Matrix4.perspective({fovYRadian: 0.8, aspectRatio: window.innerWidth/window.innerHeight, near: 0.1, far: 100});
+    let pMatrix = Matrix4.perspective({fovYRadian: 0.8, aspectRatio: window.innerWidth/window.innerHeight, near: 0.1, far: 1000});
     let identity = Matrix4.identity();
     let translation = Matrix4.translation(pos.x, pos.y, pos.z);
     let q = new Quaternion(rot.x, rot.y, rot.z, rot.w);
     let rotation = q.toRotationMatrix4();
-    let mvMatrix = identity.mulByMatrix4(translation)
-                           .mulByMatrix4(view)
+    let mvMatrix = identity.mulByMatrix4(view)
+                           .mulByMatrix4(translation)
                            .mulByMatrix4(rotation)
-                           .scale(1, 1, 1)
+                           .scale(5, 5, 5)
     
     if ( uMVMatrix !== undefined ) uMVMatrix.setMatrix(mvMatrix.values);
     if ( uPMatrix !== undefined ) uPMatrix.setMatrix(pMatrix.values);
@@ -288,10 +288,10 @@ async function draw() {
     q = new Quaternion(rot.x, rot.y, rot.z, rot.w);
     rotation = q.toRotationMatrix4();
 
-    mvMatrix = identity.mulByMatrix4(translation)
-                       .mulByMatrix4(view)
+    mvMatrix = identity.mulByMatrix4(view)
+                       .mulByMatrix4(translation)
                        .mulByMatrix4(rotation)
-                       .scale(4, 0.1, 4)
+                       .scale(20, 0.1, 20)
     
     if ( uMVMatrix !== undefined ) uMVMatrix.setMatrix(mvMatrix.values);
     if ( uPMatrix !== undefined ) uPMatrix.setMatrix(pMatrix.values);

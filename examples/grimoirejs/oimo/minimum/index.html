@@ -17,12 +17,12 @@
       <scene>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
                alone leaves the camera level and off-axis whenever the eye is not level with the centre. -->
-          <camera class="camera" position="0,0.8,4">
+          <camera class="camera" position="0,2,20">
               <camera.components>
-                  <MouseCameraControl center="0,0.4,0"></MouseCameraControl>
+                  <MouseCameraControl center="0,0,0"></MouseCameraControl>
               </camera.components>
           </camera>
-          <rigid-cube geometry="frog-ground" position="0,0,0" scale="2, 0.05, 2" texture="../../../../assets/textures/frog.jpg" move="false">
+          <rigid-cube geometry="frog-ground" position="0,-2,0" scale="10, 0.05, 10" texture="../../../../assets/textures/frog.jpg" move="false">
           </rigid-cube>
           <light type="directional" rotation="-30d,30d,0d"  color="white" intensity="4.0"/>
           <light type="directional" rotation="0d,-150d,0d" color="white" intensity="4.0"/>

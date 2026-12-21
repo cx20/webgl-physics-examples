@@ -73,12 +73,12 @@ window.addEventListener('keydown', (event) => {
 function initScene() {
     camera = new Hilo3d.PerspectiveCamera({
         aspect: innerWidth / innerHeight,
-        far: 100,
+        far: 500,
         near: 0.1,
         x: 0,
         fov: 45.84,
-        y: 0.8,
-        z: 4
+        y: 2,
+        z: 20
     });
 
     stage = new Hilo3d.Stage({
@@ -110,11 +110,11 @@ function addGround() {
     geometryGround.setTopUV([[0, 0], [0, 1], [1, 1], [1, 0]]);
 
     meshGround = new Hilo3d.Mesh({
-        scaleX: 4,
+        scaleX: 20,
         scaleY: 0.1,
-        scaleZ: 4,
+        scaleZ: 20,
         x: 0,
-        y: 0,
+        y: -2,
         z: 0,
         geometry: geometryGround,
         material: new Hilo3d.BasicMaterial({
@@ -127,8 +127,8 @@ function addGround() {
 
     oimoGround = world.add({
         type: "box",
-        size: [4, 0.1, 4],
-        pos: [0, 0, 0],
+        size: [20, 0.1, 20],
+        pos: [0, -2, 0],
         rot: [0, 0, 0],
         move: false,
         density: 1
@@ -147,11 +147,11 @@ function addBox() {
     geometryBox.setAllRectUV([[0, 1], [1, 1], [1, 0], [0, 0]]);
 
     meshBox = new Hilo3d.Mesh({
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
+        scaleX: 5,
+        scaleY: 5,
+        scaleZ: 5,
         x: 0,
-        y: 2,
+        y: 10,
         z: 0,
         geometry: geometryBox,
         material: new Hilo3d.BasicMaterial({
@@ -166,8 +166,8 @@ function addBox() {
 
     oimoBox = world.add({
         type: "box",
-        size: [1, 1, 1],
-        pos: [0, 2, 0],
+        size: [5, 5, 5],
+        pos: [0, 10, 0],
         rot: [10, 0, 10],
         move: true,
         density: 1
@@ -187,8 +187,8 @@ function animate() {
         let rot = oimoBox.getQuaternion();
         meshBox.quaternion.set(rot.x, rot.y, rot.z, rot.w);
         
-        camera.setPosition(0, 0.8, 4);
-        camera.lookAt(new Hilo3d.Vector3(0, 0.4, 0));
+        camera.setPosition(0, 2, 20);
+        camera.lookAt(new Hilo3d.Vector3(0, 0, 0));
 
     };
 

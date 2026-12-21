@@ -114,16 +114,15 @@ function initPhysics() {
     frogMat.diffuseMap = getTexture('frog.jpg', 256, 256);
     frogMat.update();
 
-    // Floor (static): a 10 x 0.25 x 10 slab with its top at y = 0 (the reference's thin slab, at
-    // this sample's scale).
-    createBoxBody(0, -0.125, 0, 5, 0.125, 5, false);
-    createBoxEntity(0, -0.125, 0, 10, 0.25, 10, frogMat, createFrogGroundMesh(app.graphicsDevice));
-    staticDebugShapes.push({ pos: [0, -0.125, 0], hw: [5, 0.125, 5] });
+    // Floor (static): the reference's 20 x 0.1 x 20 slab centred at y = -2.
+    createBoxBody(0, -2, 0, 10, 0.05, 10, false);
+    createBoxEntity(0, -2, 0, 20, 0.1, 20, frogMat, createFrogGroundMesh(app.graphicsDevice));
+    staticDebugShapes.push({ pos: [0, -2, 0], hw: [10, 0.05, 10] });
 
     // Cube (dynamic)
-    const bodyId = createBoxBody(0, 6, 0, 1.25, 1.25, 1.25, true);
-    const entity = createBoxEntity(0, 6, 0, 2.5, 2.5, 2.5, frogMat);
-    physicsObjects.push({ entity, bodyId, hw: [1.25, 1.25, 1.25] });
+    const bodyId = createBoxBody(0, 10, 0, 2.5, 2.5, 2.5, true);
+    const entity = createBoxEntity(0, 10, 0, 5, 5, 5, frogMat);
+    physicsObjects.push({ entity, bodyId, hw: [2.5, 2.5, 2.5] });
 }
 
 function updatePhysics() {
@@ -154,13 +153,13 @@ async function main() {
     app.root.addChild(light);
 
     camera = new pc.Entity('camera');
-    camera.addComponent('camera', { clearColor: new pc.Color(1, 1, 1), fov: 45.84, farClip: 50 });
+    camera.addComponent('camera', { clearColor: new pc.Color(1, 1, 1), fov: 45.84, farClip: 1000 });
     camera.addComponent('script');
     app.root.addChild(camera);
     const cc = camera.script.create(CameraControls);
     cc.enableFly = false;
-    // Fixed reference view (ground is 10 wide at y = 0): eye (0, 2, 10) looking at (0, 1, 0).
-    cc.reset(new pc.Vec3(0, 1, 0), new pc.Vec3(0, 2, 10));
+    // Fixed reference view: eye (0, 2, 20) looking at the origin.
+    cc.reset(new pc.Vec3(0, 0, 0), new pc.Vec3(0, 2, 20));
 
     initPhysics();
     setInterval(updatePhysics, 1000 / 60);

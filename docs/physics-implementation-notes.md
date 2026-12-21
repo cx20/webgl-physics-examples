@@ -826,10 +826,13 @@ on by default.
 When a scene exists in several renderer × engine cells, line them up against these. (Concrete
 values are from *Falling Shogi*; the principle is general.)
 
-- [ ] **World scale / units.** If one sample models at `1/10` scale, **everything** must scale —
-      including **gravity**. Falling speed for a height `h` is `t = sqrt(2h/g)`; a `1/10`‑scale
-      world with unchanged `g = 9.81` falls `~sqrt(10) ≈ 3×` too fast. Scale gravity by the length
-      scale (`g → g * 0.1`) so the motion matches. "Everything" includes **hard‑coded spawn
+- [ ] **World scale / units.** Model the scene at the **reference's size**, so that gravity can
+      stay `-9.81` (next item). Falling time for a height `h` is `t = sqrt(2h/g)`: a `1/10`‑scale
+      world with unchanged `g = 9.81` falls `~sqrt(10) ≈ 3×` too fast even when the scaled camera
+      frames it the same (*Minimum* did, at 1/5; see §6.1). Scaling gravity by the length scale
+      (`g → g * 0.1`) also fixes the motion, but leaves sleep thresholds and solver tolerances at
+      the wrong scale; use it only where a cell cannot be rebuilt. A rescale has to cover
+      everything, including **hard‑coded spawn
       offsets**: when Hilo3d + Oimo domino was rescaled, `-60 + x * DOT_SIZE` kept its `-60` and
       the pieces spawned far outside the ground. Write offsets as multiples of the unit size
       (`-7.5 * DOT_SIZE + x * DOT_SIZE`) so they follow a rescale.
@@ -1061,12 +1064,20 @@ Notes:
   lighting). *Minimum* and *Falling Balls* are the exceptions: their `wgsl_compute` cells use the
   reference scene (for *Minimum* see below; *Falling Balls* has the 150 balls of the reference
   sizes and drop region, the ground, the boards and the lights).
-- *Minimum* is mostly drawn at a smaller world scale (a `4 × 0.1 × 4` floor with its top at
-  `y = 0` and a unit cube at `y = 2`; PlayCanvas `10 × 0.25 × 10`), which frames the same from
-  the scaled camera. The raw Havok, Babylon Lite and `wgsl_compute` cells use the reference's
-  `20 × 0.1 × 20`. The floor stays 0.1 thick in the small cells rather than a scaled 0.02,
-  which risks tunnelling. Gravity is **not** scaled with the world, so the small cells fall
-  noticeably faster than the reference.
+- *Minimum* is built at the reference's scale in every cell: the `20 × 0.1 × 20` floor centred
+  at `y = -2`, the size‑5 cube dropped from `y = 10`, the eye at `(0, 2, 20)`. Most cells used to
+  model it at 1/5 (a `4 × 0.1 × 4` floor, a unit cube; PlayCanvas at 1/2) with a scaled camera,
+  which framed the same but, with the unscaled `-9.81`, fell `√5 ≈ 2.2×` faster. Of the two ways
+  out — scaling gravity or modelling at the reference size — the samples take the second, so
+  that gravity stays `-9.81` everywhere (#579).
+  Moving the floor off the origin (the small cells had its top at `y = 0`) exposed code that only
+  worked there: `threejs/physx` created the static body with an identity pose and moved only the
+  mesh (the cube stopped in mid‑air above the drawn floor); `webgl1/oimo` overwrote the floor's
+  translation with the rotation matrix; the XenoGL cells applied the body position in view
+  space (translation × view × rotation instead of view × translation × rotation); Filament's
+  cube mesh was a hard‑coded unit cube. Renderer specifics at this size: Ashes applies the camera
+  translation twice (`translate` = eye / 2, `lookAt` = `translate` + target − eye); ClayGL's and
+  Grimoire.js' built‑in cube is 2 units wide, so the draw scale is half the size.
 - *Minimum* is judged mostly by the texture, so its orientation is part of the scene: on the
   cube's **front** face the frog is upright and not mirrored; on the floor's **top** face it
   lies with its head to the **left** as seen from the camera (picture‑up → `-x`, picture‑right

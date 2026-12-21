@@ -16,19 +16,19 @@ function initOimo() {
     world.gravity = new OIMO.Vec3(0, -9.81, 0);
     
     let groundShapec = new OIMO.ShapeConfig();
-    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(2, 0.05, 2));
+    groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(10, 0.05, 10));
     let groundBodyc = new OIMO.RigidBodyConfig();
     groundBodyc.type = OIMO.RigidBodyType.STATIC;
-    groundBodyc.position = new OIMO.Vec3(0, 0, 0);
+    groundBodyc.position = new OIMO.Vec3(0, -2, 0);
     let groundBody = new OIMO.RigidBody(groundBodyc);
     groundBody.addShape(new OIMO.Shape(groundShapec));
     world.addRigidBody(groundBody);
     
     let shapec = new OIMO.ShapeConfig();
-    shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(0.5, 0.5, 0.5));
+    shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(2.5, 2.5, 2.5));
     let bodyc = new OIMO.RigidBodyConfig();
     bodyc.type = OIMO.RigidBodyType.DYNAMIC;
-    bodyc.position = new OIMO.Vec3(0, 2, 0);
+    bodyc.position = new OIMO.Vec3(0, 10, 0);
     body = new OIMO.RigidBody(bodyc);
     body.setRotationXyz(new OIMO.Vec3(Math.PI*10/180, 0, Math.PI*10/180));
     body.addShape(new OIMO.Shape(shapec));
@@ -37,9 +37,9 @@ function initOimo() {
 
 function initThree() {
     container = document.getElementById('container');
-    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.y = 0.8;
-    camera.position.z = 4;
+    camera = new THREE.PerspectiveCamera(45.84, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.y = 2;
+    camera.position.z = 20;
     scene = new THREE.Scene();
 
     let loader = new THREE.TextureLoader();
@@ -47,24 +47,25 @@ function initThree() {
     texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
 
     let material = new THREE.MeshBasicMaterial({map: texture});
-    let geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(4, 0.1, 4));
+    let geometryGround = rotateTopFaceUV(new THREE.BoxGeometry(20, 0.1, 20));
     meshGround = new THREE.Mesh(geometryGround, material);
-    meshGround.position.y = 0;
+    meshGround.position.y = -2;
     scene.add(meshGround);
     debugGround = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(4, 0.1, 4)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(20, 0.1, 20)),
         new THREE.LineBasicMaterial({ color: 0x44ee88 })
     );
+    debugGround.position.y = -2;
     scene.add(debugGround);
 
-    let geometryCube = new THREE.BoxGeometry(1, 1, 1);
+    let geometryCube = new THREE.BoxGeometry(5, 5, 5);
     meshCube = new THREE.Mesh(geometryCube, material);
     scene.add(meshCube);
     debugCube = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5)),
         new THREE.LineBasicMaterial({ color: 0xff8844 })
     );
-    debugCube.position.set(0, 2, 0);
+    debugCube.position.set(0, 10, 0);
     scene.add(debugCube);
 
     renderer = new THREE.WebGLRenderer();
@@ -73,7 +74,7 @@ function initThree() {
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls( camera, renderer.domElement );
-    controls.target.set(0, 0.4, 0);
+    controls.target.set(0, 0, 0);
 
     setInterval( () => {
         updatePhysics();
