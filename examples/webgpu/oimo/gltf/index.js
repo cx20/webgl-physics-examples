@@ -683,7 +683,8 @@ function render(timeMs) {
 
     const groundModel = mat4.create();
     mat4.scale(groundModel, groundModel, [20, 1, 20]);
-    writeTriangleUniforms(groundRenderItem.uniformBuffer, groundModel, [0.7, 0.7, 0.7, 1.0]);
+    // 0.896 x the shader's diffuse term for a face turned up (0.788) = 0.706: the reference's grey of 180.
+    writeTriangleUniforms(groundRenderItem.uniformBuffer, groundModel, [0.896, 0.896, 0.896, 1.0]);
     drawTriangleMesh(pass, groundMesh, groundRenderItem.bindGroup);
 
     drawDuckNodes(pass);

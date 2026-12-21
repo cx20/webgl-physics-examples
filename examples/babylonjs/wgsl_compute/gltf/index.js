@@ -52,10 +52,11 @@ const createScene = async function () {
 
     const ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 20, height: 20 }, scene);
     ground.position.y = GROUND_Y;
-    const groundMat = new BABYLON.PBRMaterial('groundMat', scene);
-    groundMat.metallic = 0;
-    groundMat.roughness = 0.9;
-    groundMat.albedoColor = new BABYLON.Color3(0.5, 0.5, 0.52);
+    // Unlit grey of 180: what the reference's white ground shows under its hemispheric light of 0.7.
+    // (A PBR ground lit by the environment texture came out white.)
+    const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+    groundMat.disableLighting = true;
+    groundMat.emissiveColor = new BABYLON.Color3(180 / 255, 180 / 255, 180 / 255);
     ground.material = groundMat;
 
     // Load the Duck, scale it up and re-centre it under a node we can drive from physics.

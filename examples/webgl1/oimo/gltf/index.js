@@ -693,7 +693,8 @@ function drawGround() {
 
     bindMesh(groundMesh);
     gl.uniformMatrix4fv(uniforms.model, false, groundModel);
-    gl.uniform4fv(uniforms.baseColor, [0.7, 0.7, 0.7, 1.0]);
+    // 0.896 x the shader's diffuse term for a face turned up (0.788) = 0.706: the reference's grey of 180.
+    gl.uniform4fv(uniforms.baseColor, [0.896, 0.896, 0.896, 1.0]);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, groundTexture);

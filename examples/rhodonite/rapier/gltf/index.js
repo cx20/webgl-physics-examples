@@ -124,8 +124,10 @@ const load = async function() {
   initPhysics();
 
   // Ground plane (visual)
-  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: true });
-  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.7, 0.7, 0.7, 1]));
+  // Unlit: the reference ground renders as a uniform grey of 180 (white under a hemispheric light of 0.7).
+  // The factor is linear and Rhodonite gamma-encodes the output: 0.4647 = (180 / 255)^2.2.
+  const groundMat = Rn.MaterialHelper.createPbrUberMaterial(engine, { isLighting: false });
+  groundMat.setParameter('baseColorFactor', Rn.Vector4.fromCopyArray4([0.4647, 0.4647, 0.4647, 1]));
   groundEntity = Rn.MeshHelper.createCube(engine, { material: groundMat });
   groundEntity.getTransform().localPosition = Rn.Vector3.fromCopyArray([0, -0.1, 0]);
   groundEntity.getTransform().localScale = Rn.Vector3.fromCopyArray([20, 0.2, 20]);
