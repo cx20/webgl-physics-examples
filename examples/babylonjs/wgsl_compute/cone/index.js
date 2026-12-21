@@ -1,6 +1,6 @@
 'use strict';
 
-// Babylon.js (WebGPUEngine) provides the camera, skybox and environment, while the cones and
+// Babylon.js (WebGPUEngine) provides the camera and the background colour, while the cones and
 // their basket are simulated and drawn entirely on the GPU through custom WGSL compute +
 // render passes that share Babylon's WebGPU device. 160 carrot-textured cones fall into a
 // basket; the physics is O(N^2) collision (each cone approximated by an oriented two-sphere
@@ -10,7 +10,6 @@
 // The cones and basket are rendered into a RenderTargetTexture and composited over the
 // Babylon scene with a Layer. Press W to toggle the collider wireframe.
 
-const BASE_URL = 'https://cx20.github.io/gltf-test';
 const CONE_TEXTURE = '../../../../assets/textures/carrot.jpg';
 
 const CONE_COUNT = 160;
@@ -36,11 +35,6 @@ window.addEventListener('keydown', (e) => {
         const hint = document.getElementById('hint');
         if (hint) hint.textContent = 'W: wireframe ' + (showWireframe ? 'ON' : 'OFF');
     }
-});
-
-const waitForReady = (t) => new Promise((resolve) => {
-    if (t.isReady()) resolve();
-    else t.onLoadObservable.addOnce(() => resolve());
 });
 
 async function loadTexture(device, url) {
@@ -191,11 +185,16 @@ function createConeInfos() {
 function createStaticItems() {
     const items = new Float32Array(STATIC_COUNT * STATIC_FLOATS);
     const data = [
-        { pos: [0, -2, 0], scale: [20, 2, 20], color: [0.22, 0.22, 0.24, 1] },
-        { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [0, 1.53, 3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 1] },
+        // Slab tint chosen so that its top shows the reference's grey-blue (about 106, 112, 124)
+        // under this shader's light; darker, it disappeared into the background.
+        { pos: [0, -2, 0], scale: [20, 2, 20], color: [0.42, 0.45, 0.51, 1] },
+        // Walls see-through (alpha 0.6) as in the reference, so the cones inside stay visible. They
+        // are drawn last, the far walls (z -, x -) before the near ones, so the blending order holds
+        // for this camera.
+        { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 0.6] },
+        { pos: [0, 1.53, 3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 0.6] },
+        { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 0.6] },
+        { pos: [3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 0.6] },
     ];
     for (let i = 0; i < data.length; i++) {
         const base = i * STATIC_FLOATS;
@@ -218,13 +217,8 @@ const createScene = async function () {
     camera.minZ = 0.1;
     camera.maxZ = 150;
 
-    const cubeTexture = new BABYLON.CubeTexture(
-        BASE_URL + '/textures/env/papermillSpecularHDR.env', scene);
-    scene.createDefaultSkybox(cubeTexture, true);
-    scene.environmentTexture = cubeTexture;
-    new BABYLON.HemisphericLight('light0', new BABYLON.Vector3(0.4, 1, 0.3), scene);
-
-    await waitForReady(cubeTexture);
+    // The reference's plain background (no skybox).
+    scene.clearColor = new BABYLON.Color4(0.24, 0.25, 0.28, 1.0);
 
     // ============================================================
     // Custom WebGPU path (shares Babylon's device)
@@ -566,6 +560,7 @@ struct VSOut {
     @location(1) uv : vec2<f32>,
     @location(2) tint : vec3<f32>,
     @location(3) texMix : f32,
+    @location(4) alpha : f32,
 }
 const COUNT : u32 = ${CONE_COUNT}u;
 @group(0) @binding(0) var<uniform>       camera  : Camera;
@@ -591,6 +586,7 @@ fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @locat
         out.uv = uv;
         out.tint = vec3<f32>(1.0);
         out.texMix = 1.0;
+        out.alpha = 1.0;
     } else {
         let item = statics[instance - COUNT];
         worldPos = position * item.scale.xyz + item.position.xyz;
@@ -598,6 +594,7 @@ fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @locat
         out.uv = uv;
         out.tint = item.color.rgb;
         out.texMix = 0.0;
+        out.alpha = item.color.a;
     }
     out.normal = worldNormal;
     let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
@@ -605,12 +602,12 @@ fn vs(@location(0) position : vec3<f32>, @location(1) normal : vec3<f32>, @locat
     return out;
 }
 @fragment
-fn fs(@location(0) normal : vec3<f32>, @location(1) uv : vec2<f32>, @location(2) tint : vec3<f32>, @location(3) texMix : f32) -> @location(0) vec4<f32> {
+fn fs(@location(0) normal : vec3<f32>, @location(1) uv : vec2<f32>, @location(2) tint : vec3<f32>, @location(3) texMix : f32, @location(4) alpha : f32) -> @location(0) vec4<f32> {
     let sampleColor = textureSample(coneTexture, texSampler, uv).rgb;
     let lightDir = normalize(vec3<f32>(0.55, 0.9, 0.35));
     let diffuse = max(dot(normalize(normal), lightDir), 0.25);
     let base = mix(vec3<f32>(1.0), sampleColor, texMix);
-    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), 1.0);
+    return vec4<f32>(pow(base * tint * diffuse, vec3<f32>(0.82)), alpha);
 }
 `;
 
@@ -670,7 +667,9 @@ fn fs(@location(0) color : vec3<f32>) -> @location(0) vec4<f32> { return vec4<f3
     });
     const coneLayer = new BABYLON.Layer('coneLayer', null, scene, false);
     coneLayer.texture = coneRtt;
-    coneLayer.alphaBlendingMode = BABYLON.Engine.ALPHA_COMBINE;
+    // The RTT holds colours already blended with their alpha (see the render pipeline's blend):
+    // composite them premultiplied.
+    coneLayer.alphaBlendingMode = BABYLON.Engine.ALPHA_PREMULTIPLIED;
 
     const depthTex = device.createTexture({
         size: [rttSize.width, rttSize.height],
@@ -688,7 +687,17 @@ fn fs(@location(0) color : vec3<f32>) -> @location(0) vec4<f32> { return vec4<f3
                 { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] },
             ],
         },
-        fragment: { module: renderModule, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+        fragment: {
+            module: renderModule,
+            entryPoint: 'fs',
+            targets: [{
+                format: 'rgba8unorm',
+                blend: {
+                    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                },
+            }],
+        },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { depthWriteEnabled: true, depthCompare: 'less', format: 'depth24plus' },
     });

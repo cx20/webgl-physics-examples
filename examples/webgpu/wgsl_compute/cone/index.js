@@ -231,11 +231,16 @@ function createConeInfos() {
 function createStaticItems() {
     const items = new Float32Array(STATIC_COUNT * STATIC_FLOATS);
     const data = [
-        { pos: [0, -2, 0], scale: [20, 2, 20], color: [0.22, 0.22, 0.24, 1] },
-        { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [0, 1.53, 3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 1] },
-        { pos: [3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 1] },
+        // Slab tint chosen so that its top shows the reference's grey-blue (about 106, 112, 124)
+        // under this shader's light; darker, it disappeared into the background.
+        { pos: [0, -2, 0], scale: [20, 2, 20], color: [0.42, 0.45, 0.51, 1] },
+        // Walls see-through (alpha 0.6) as in the reference, so the cones inside stay visible. They
+        // are drawn last, the far walls (z -, x -) before the near ones, so the blending order holds
+        // for this camera.
+        { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 0.6] },
+        { pos: [0, 1.53, 3.25], scale: [6.2, 5, 0.5], color: [0.25, 0.28, 0.3, 0.6] },
+        { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 0.6] },
+        { pos: [3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: [0.25, 0.28, 0.3, 0.6] },
     ];
     for (let i = 0; i < data.length; i++) {
         const base = i * STATIC_FLOATS;
@@ -396,7 +401,13 @@ async function init() {
         fragment: {
             module: device.createShaderModule({ code: fragmentShaderWGSL }),
             entryPoint: 'main',
-            targets: [{ format }],
+            targets: [{
+                format,
+                blend: {
+                    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                },
+            }],
         },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
