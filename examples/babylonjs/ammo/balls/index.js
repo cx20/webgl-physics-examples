@@ -1,7 +1,7 @@
 let engine;
 let scene;
 let canvas;
-const PHYSICS_SCALE = 1/100;
+const PHYSICS_SCALE = 1/10;
 // Off by default: the white debug lines hide the textured bodies (W toggles).
 let showWireframe = false;
 let physicsViewer = null;

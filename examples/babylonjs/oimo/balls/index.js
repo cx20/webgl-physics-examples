@@ -1,7 +1,7 @@
 let engine;
 let scene;
 let canvas;
-const PHYSICS_SCALE = 1/100;
+const PHYSICS_SCALE = 1/10;
 // Off by default: the white debug lines hide the textured bodies (W toggles).
 let showWireframe = false;
 let physicsViewer = null;
@@ -186,6 +186,28 @@ const createScene = function() {
         matSphere[i].specularColor = BABYLON.Color3.Black();
     }
     const shadowGenerator = new BABYLON.ShadowGenerator(1024, light1);
+
+    // The spawn region is too dense for 150 balls, so random spawn points overlap. Havok
+    // separates overlapping balls gently, but Oimo.js pushes them apart at tens of metres per
+    // second and scatters them. Of up to 200 points in the same region, take the one that
+    // overlaps the balls already there the least.
+    const radii = [];
+    const getFreePosition = function(y, radius) {
+        let best = null;
+        let bestOverlap = Infinity;
+        for (let tries = 0; tries < 200 && bestOverlap > 0; tries++) {
+            const p = getPosition(y);
+            let overlap = 0;
+            for (let i = 0; i < objects.length; i++) {
+                overlap = Math.max(overlap, radii[i] + radius - BABYLON.Vector3.Distance(objects[i].position, p));
+            }
+            if (overlap < bestOverlap) {
+                best = p;
+                bestOverlap = overlap;
+            }
+        }
+        return best;
+    };
     
     // Creates
     for (let index = 0; index < max; index++) {
@@ -193,7 +215,7 @@ const createScene = function() {
         const pos = Math.floor(Math.random() * dataSet.length);
         const scale = dataSet[pos].scale;
         const s = BABYLON.Mesh.CreateSphere("s", 30, 15 * scale * PHYSICS_SCALE, scene);
-        s.position = getPosition(y);
+        s.position = getFreePosition(y, 15 * scale * PHYSICS_SCALE / 2);
         s.material = matSphere[pos];
         s.physicsImpostor = new BABYLON.PhysicsImpostor(s, BABYLON.PhysicsImpostor.SphereImpostor, { mass: 1, friction:0.4, restitution:0.8 }, scene);
 
@@ -202,13 +224,14 @@ const createScene = function() {
         g.receiveShadows = true;
         
         objects.push(s);
+        radii.push(15 * scale * PHYSICS_SCALE / 2);
 
         y += 0.2; // per-ball stagger in pre-scale units, as in the Havok reference
     }
     scene.registerBeforeRender(function() {
-        objects.forEach(function(obj) {
+        objects.forEach(function(obj, i) {
             if (obj.position.y < -100 * PHYSICS_SCALE) {
-                obj.position = getPosition(100);
+                obj.position = getFreePosition(100, radii[i]);
                 obj.physicsImpostor.setLinearVelocity(new BABYLON.Vector3(0,0,0));
                 obj.physicsImpostor.setAngularVelocity(new BABYLON.Vector3(0,0,0));
             }

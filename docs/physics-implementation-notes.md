@@ -1059,6 +1059,14 @@ Notes:
   Havok, Rapier, ammo.js and OimoPhysics push them apart gently; **Oimo.js separates them
   explosively** and throws cones across the scene. The Oimo cells therefore spread the *first*
   drop in height (`y = 20 + rand * 10 + i * 0.5`) and use the plain region only for recycling.
+- *Falling Balls* drops 150 balls into a region that cannot hold them without overlap (even
+  thousands of random tries leave about 20 overlapping pairs). Havok and ammo.js separate them
+  gently. In the Babylon.js cells at the reference scale (`PHYSICS_SCALE = 1/10`), cannon and
+  Oimo.js throw them out at 100–200 m/s. Those two cells therefore take, of up to 200 random points
+  in the same region, the one that overlaps the balls already placed the least (at most about
+  0.25), and use the same search when recycling. Cannon still turns a 0.2 overlap into about
+  40 m/s, so its cell also sets `contactEquationRelaxation` 30 (stiffness `1e6`, 20 iterations).
+  Resting balls then sink at most a few centimetres.
 - The `wgsl_compute` cells keep their own body count and world scale; only their camera
   direction and background follow the reference (in *Stacked Boxes* also the grass floor and the
   lighting). *Minimum* and *Falling Balls* are the exceptions: their `wgsl_compute` cells use the
