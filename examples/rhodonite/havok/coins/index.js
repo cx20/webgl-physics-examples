@@ -119,6 +119,28 @@ function sphereLinePoints(radius, segments = 24) {
 
 // Environment background: an inside-out sphere textured with the papermill cube map, drawn in its
 // own pass before the scene (same idiom as the Rhodonite marbles samples).
+// Image-based lighting for the metal coins: without an environment to reflect they render dark,
+// unlike the reference's PBR coins. Same papermill cube maps as the Rhodonite marbles cells.
+async function loadIblCubeMaps() {
+  const diffuseCubeTexture = new Rn.CubeTexture(engine);
+  const specularCubeTexture = new Rn.CubeTexture(engine);
+  await Promise.all([
+    diffuseCubeTexture.loadTextureImages({
+      baseUrl: 'https://cx20.github.io/gltf-test/textures/papermill_hdr/diffuse/diffuse',
+      isNamePosNeg: true,
+      hdriFormat: Rn.HdriFormat.RGBE_PNG,
+      mipmapLevelNumber: 1,
+    }),
+    specularCubeTexture.loadTextureImages({
+      baseUrl: 'https://cx20.github.io/gltf-test/textures/papermill_hdr/specular/specular',
+      isNamePosNeg: true,
+      hdriFormat: Rn.HdriFormat.RGBE_PNG,
+      mipmapLevelNumber: 10,
+    }),
+  ]);
+  return [diffuseCubeTexture, specularCubeTexture];
+}
+
 async function createSkyRenderPass(cameraComponent) {
   const environmentCubeTexture = new Rn.CubeTexture(engine);
   await environmentCubeTexture.loadTextureImages({
@@ -502,10 +524,17 @@ async function load() {
   try { debugHelper.getSceneGraph().isVisible = false; } catch (e) {}
   const debugSphereMesh = debugHelper.getMesh().mesh;
 
+  // The cube maps (about 70 images) take seconds to arrive: load them alongside the Duck and
+  // light the coins once they are there, instead of holding back the first frame.
+  const iblPromise = loadIblCubeMaps();
   const typeData = createTypeData();
   const coinPositions = await loadDuckCoinPositions();
   spawnCoins(coinPositions, meshesByType, debugSphereMesh, typeData);
   console.log('Total coins:', coins.length);
+  iblPromise.then(([diffuseCubeTexture, specularCubeTexture]) => Promise.all(entities.map((entity) => {
+    const meshRenderer = entity.tryToGetMeshRenderer ? entity.tryToGetMeshRenderer() : null;
+    return meshRenderer ? meshRenderer.setIBLCubeMap(diffuseCubeTexture, specularCubeTexture) : null;
+  }))).catch((e) => console.error('IBL cube maps failed:', e));
 
   const cameraEntity = Rn.createCameraControllerEntity(engine);
   cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, 5.81, 11.64]);
