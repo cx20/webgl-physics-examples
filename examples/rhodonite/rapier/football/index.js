@@ -248,6 +248,8 @@ const load = async function() {
 
     populate(matByKey);
 
+    const rapierWorld = Rn.RapierPhysicsStrategy._getWorld();
+
     // camera
     const cameraEntity = Rn.createCameraControllerEntity(engine);
     cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0 * PHYSICS_SCALE, 20.0 * PHYSICS_SCALE, 300 * PHYSICS_SCALE]);
@@ -283,6 +285,14 @@ const load = async function() {
     expression.addRenderPasses([renderPass, createDebugRenderPass(cameraComponent)]);
 
     const draw = function(time) {
+        // A ball that fell off the ground drops again over the centre, as in the reference.
+        rapierWorld.forEachRigidBody((body) => {
+            if (body.isDynamic() && body.translation().y < -10) {
+                body.setTranslation({ x: -2.5 + Math.random() * 5, y: 20 + Math.random() * 10, z: -2.5 + Math.random() * 5 }, true);
+                body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+                body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+            }
+        });
         syncColliderWireframes();
         engine.process([expression]);
         requestAnimationFrame(draw);
