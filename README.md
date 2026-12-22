@@ -1,6 +1,8 @@
 # webgl-physics-examples
 Examples of WebGL Physics Library. 
 
+The *WebGPU*, *Babylon Lite* and *WGSL compute* samples need a browser with WebGPU: Chrome / Edge 113 or later, or Safari 26 or later (iPhone: iOS 26). The other samples run on WebGL.
+
 
 ## Minimum examples
 

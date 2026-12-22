@@ -211,5 +211,5 @@ main().catch((err) => {
     document.body.style.padding = '1rem';
     document.body.style.fontFamily = 'monospace';
     document.body.innerHTML = '<b>Error:</b> ' + err.message +
-        '<br><br>This example requires a WebGPU-capable browser (Chrome 113+, Edge 113+).';
+        '<br><br>This example requires a WebGPU-capable browser (Chrome 113+, Edge 113+, Safari 26+).';
 });
