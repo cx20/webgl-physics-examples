@@ -108,6 +108,35 @@ function setObjectWorldTransform(object, worldPosition, worldQuaternion) {
   object.quaternion.copy(tmpParentQuaternion.clone().invert().multiply(worldQuaternion));
 }
 
+// Rapier has no tapered capsule or cone primitive. Like the reference (the Babylon.js glTF
+// rigid-body loader), a shape whose radiusTop differs from its radiusBottom becomes a convex hull:
+// two rings of 30 points for a cylinder, the points of the two end spheres (centred at +-height / 2)
+// for a capsule. The shape is along Y and centred on the origin.
+function taperedShapePoints(type, rTop, rBottom, height) {
+  const points = [];
+  const hh = height * 0.5;
+  if (type === 'cylinder') {
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const c = Math.cos(2 * Math.PI * i / (n - 1)), s = Math.sin(2 * Math.PI * i / (n - 1));
+      points.push(c * rTop, hh, s * rTop, c * rBottom, -hh, s * rBottom);
+    }
+  } else {
+    const segments = 16, steps = 8;
+    for (const [y, r] of [[hh, rTop], [-hh, rBottom]]) {
+      for (let j = 0; j <= steps; j++) {
+        const phi = Math.PI * j / steps, ring = r * Math.sin(phi);
+        const count = (j === 0 || j === steps) ? 1 : segments; // one point at each pole
+        for (let k = 0; k < count; k++) {
+          const t = 2 * Math.PI * k / segments;
+          points.push(ring * Math.cos(t), y + r * Math.cos(phi), ring * Math.sin(t));
+        }
+      }
+    }
+  }
+  return new Float32Array(points);
+}
+
 function buildColliderDesc(shapeDef, worldScale, friction, restitution) {
   if (!shapeDef) {
     return null;
@@ -135,21 +164,30 @@ function buildColliderDesc(shapeDef, worldScale, friction, restitution) {
     const radiusTop = capsuleDef.radiusTop !== undefined ? capsuleDef.radiusTop : 0.5;
     const radiusBottom = capsuleDef.radiusBottom !== undefined ? capsuleDef.radiusBottom : 0.5;
     const height = capsuleDef.height !== undefined ? capsuleDef.height : 1.0;
-    const avgRadius = (radiusTop + radiusBottom) * 0.5;
     const scaleXZ = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.z));
-    const scaledRadius = Math.max(avgRadius * scaleXZ, 0.0001);
-    const scaledHalfShaft = Math.max(height * Math.abs(worldScale.y) * 0.5, 0);
-    colliderDesc = RAPIER.ColliderDesc.capsule(scaledHalfShaft, scaledRadius);
+    if (radiusTop !== radiusBottom) {
+      colliderDesc = RAPIER.ColliderDesc.convexHull(
+        taperedShapePoints('capsule', radiusTop * scaleXZ, radiusBottom * scaleXZ, height * Math.abs(worldScale.y)));
+    } else {
+      const scaledRadius = Math.max(radiusTop * scaleXZ, 0.0001);
+      const scaledHalfShaft = Math.max(height * Math.abs(worldScale.y) * 0.5, 0);
+      colliderDesc = RAPIER.ColliderDesc.capsule(scaledHalfShaft, scaledRadius);
+    }
   } else if (shapeDef.type === 'cylinder' && shapeDef.cylinder) {
     const cylDef = shapeDef.cylinder;
     const radiusTop = cylDef.radiusTop !== undefined ? cylDef.radiusTop : 0.5;
     const radiusBottom = cylDef.radiusBottom !== undefined ? cylDef.radiusBottom : 0.5;
     const height = cylDef.height !== undefined ? cylDef.height : 1.0;
-    const maxRadius = Math.max(radiusTop, radiusBottom);
     const scaleXZ = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.z));
-    const scaledRadius = Math.max(maxRadius * scaleXZ, 0.0001);
     const scaledHalfHeight = Math.max(height * Math.abs(worldScale.y) * 0.5, 0.0001);
-    colliderDesc = RAPIER.ColliderDesc.cylinder(scaledHalfHeight, scaledRadius);
+    if (radiusTop !== radiusBottom) {
+      colliderDesc = RAPIER.ColliderDesc.convexHull(
+        taperedShapePoints('cylinder', radiusTop * scaleXZ, radiusBottom * scaleXZ, scaledHalfHeight * 2));
+    } else {
+      const scaledRadius = Math.max(radiusTop * scaleXZ, 0.0001);
+      colliderDesc = RAPIER.ColliderDesc.cylinder(scaledHalfHeight, scaledRadius);
+    }
+    if (!colliderDesc) return null;
   } else {
     return null;
   }

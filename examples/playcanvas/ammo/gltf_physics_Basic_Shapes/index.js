@@ -229,6 +229,87 @@ function buildEntityMap(gltfJson, clonedRoot) {
     return map;
 }
 
+// ammo.js has no tapered capsule or cone-frustum primitive either. Like the reference loader
+// (babylon-gltf-rigid-body-loader), a shape whose radiusTop differs from radiusBottom becomes a
+// convex hull: two rings of 30 points for the cone, the points of the two end spheres (centred at
+// +-height / 2) for the capsule. Y is the axis; the result is centred on the origin.
+function taperedShapePoints(type, rTop, rBottom, height) {
+    const p = [], half = height / 2;
+    if (type === 'cylinder') {
+        const n = 30;
+        for (let i = 0; i < n; i++) {
+            const a = 2 * Math.PI * i / (n - 1), c = Math.cos(a), s = Math.sin(a);
+            p.push(c * rTop, half, s * rTop, c * rBottom, -half, s * rBottom);
+        }
+    } else {
+        const segments = 16, steps = 8;
+        for (const [cy, r] of [[half, rTop], [-half, rBottom]]) {
+            for (let j = 0; j <= steps; j++) {
+                const phi = Math.PI * j / steps, y = cy + r * Math.cos(phi), rr = r * Math.sin(phi);
+                if (j === 0 || j === steps) { p.push(0, y, 0); continue; }
+                for (let k = 0; k < segments; k++) {
+                    const a = 2 * Math.PI * k / segments;
+                    p.push(Math.cos(a) * rr, y, Math.sin(a) * rr);
+                }
+            }
+        }
+    }
+    return new Float32Array(p);
+}
+
+// Outline of a tapered shape as line-segment end points: the two rings and four side lines; for
+// the capsule the rings are the circles where the side surface touches the end spheres, plus the
+// outer arcs of the spheres.
+function taperedShapeLineVerts(type, rTop, rBottom, height, segments = 16) {
+    const v = [], half = height / 2;
+    let t = 0; // elevation of the tangent circles above each sphere's equator (capsule only)
+    if (type !== 'cylinder') t = Math.asin(Math.max(-1, Math.min(1, (rTop - rBottom) / Math.max(height, 1e-6))));
+    const ring = [[half + rTop * Math.sin(t), rTop * Math.cos(t)], [-half + rBottom * Math.sin(t), rBottom * Math.cos(t)]];
+    for (const [y, r] of ring) {
+        for (let i = 0; i < segments; i++) {
+            const a0 = (i / segments) * Math.PI * 2, a1 = ((i + 1) / segments) * Math.PI * 2;
+            v.push(Math.cos(a0) * r, y, Math.sin(a0) * r, Math.cos(a1) * r, y, Math.sin(a1) * r);
+        }
+    }
+    for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        v.push(c * ring[0][1], ring[0][0], s * ring[0][1], c * ring[1][1], ring[1][0], s * ring[1][1]);
+    }
+    if (type !== 'cylinder') {
+        const n = segments / 2;
+        for (const [cy, r, from, to] of [[half, rTop, t, Math.PI - t], [-half, rBottom, Math.PI - t, 2 * Math.PI + t]]) {
+            for (let i = 0; i < n; i++) {
+                const a0 = from + (to - from) * i / n, a1 = from + (to - from) * (i + 1) / n;
+                const c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r, c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r;
+                v.push(c0, cy + s0, 0, c1, cy + s1, 0, 0, cy + s0, c0, 0, cy + s1, c1);
+            }
+        }
+    }
+    return v;
+}
+
+// The scaled dimensions of a tapered implicit shape, or null when it is not tapered.
+function getTaperedShape(shapeDef, worldScale) {
+    const type = shapeDef.capsule ? 'capsule' : shapeDef.cylinder ? 'cylinder' : null;
+    if (!type) return null;
+    const d = shapeDef[type];
+    const rTop = d.radiusTop ?? d.radius ?? 0.5, rBottom = d.radiusBottom ?? d.radius ?? 0.5;
+    if (rTop === rBottom) return null;
+    const sXZ = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.z));
+    return { type, rTop: rTop * sXZ, rBottom: rBottom * sXZ, height: (d.height ?? 1.0) * Math.abs(worldScale.y) };
+}
+
+function buildConvexHullFromPoints(points) {
+    const hull = new Ammo.btConvexHullShape();
+    for (let i = 0; i < points.length; i += 3) {
+        const v = new Ammo.btVector3(points[i], points[i+1], points[i+2]);
+        hull.addPoint(v, false);
+        Ammo.destroy(v);
+    }
+    hull.recalcLocalAabb();
+    return hull;
+}
+
 function getCollisionDataFromImplicit(shapeDef, worldScale) {
     const sx = Math.abs(worldScale.x);
     const sy = Math.abs(worldScale.y);
@@ -317,6 +398,9 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
             if (!parent) continue;
             const shapeDef = shapeDefs[shapeIdx];
             if (!shapeDef) continue;
+            // A tapered capsule / cone becomes a convex hull in the owner's compound (Pass 3).
+            const taper = getTaperedShape(shapeDef, parent.getWorldTransform().getScale());
+            if (taper) { convexHullPending.push({ nodeIdx: i, ownerIdx, taper, mat }); continue; }
             const child = new pc.Entity('__khrCollider');
             parent.addChild(child);
             const cd = getCollisionDataFromImplicit(shapeDef, parent.getWorldTransform().getScale());
@@ -330,6 +414,10 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
                 // Implicit shape: use PlayCanvas collision component.
                 const shapeDef = shapeDefs[shapeIdx];
                 if (!shapeDef) continue;
+                // Tapered compound child → convex hull, deferred to Pass 3. (A tapered shape on a
+                // static body keeps the single-radius component below; the asset has none.)
+                const taper = ownerIdx >= 0 ? getTaperedShape(shapeDef, e.getWorldTransform().getScale()) : null;
+                if (taper) { convexHullPending.push({ nodeIdx: i, ownerIdx, taper, mat }); continue; }
                 const cd = getCollisionDataFromImplicit(shapeDef, e.getWorldTransform().getScale());
                 if (!cd) continue;
                 e.addComponent('collision', cd);
@@ -377,9 +465,10 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
     // Pass 3: add mesh-based collision shapes to dynamic bodies.
     // Must run after Pass 2 so the rigidbody (and its compound shape) exists.
     const convexHullEntities = []; // for debug wireframe (drawn in dynamic color)
+    const taperedDebug = [];       // { entity, verts } outlines of the tapered hulls
     let gImpactRegistered = false;
 
-    for (const { nodeIdx, ownerIdx, meshIdx, mat, convexHull } of convexHullPending) {
+    for (const { nodeIdx, ownerIdx, meshIdx, mat, convexHull, taper } of convexHullPending) {
         const ownerEntity = entityMap[ownerIdx];
         if (!ownerEntity?.rigidbody?.body) continue;
         const body = ownerEntity.rigidbody.body;
@@ -389,7 +478,7 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
 
         // convexHull=false self-collider → btGImpactMeshShape (true concave dynamic mesh).
         // Falls back to btConvexHullShape if btGImpactMeshShape is unavailable.
-        if (!convexHull && nodeIdx === ownerIdx) {
+        if (!taper && !convexHull && nodeIdx === ownerIdx) {
             const gImpact = buildGImpactShapeFromMesh(gltfJson, binary, meshIdx);
             if (gImpact) {
                 const ws = ownerEntity.getWorldTransform().getScale();
@@ -422,14 +511,18 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
         }
 
         // convexHull=true (or GImpact fallback): btConvexHullShape added to compound.
-        const hull = buildConvexHullFromMesh(gltfJson, binary, meshIdx);
+        // A tapered implicit shape is a hull of generated points, which already include the scale.
+        const hull = taper
+            ? buildConvexHullFromPoints(taperedShapePoints(taper.type, taper.rTop, taper.rBottom, taper.height))
+            : buildConvexHullFromMesh(gltfJson, binary, meshIdx);
         if (!hull) continue;
 
-        const ws = ownerEntity.getWorldTransform().getScale();
-        const ls = new Ammo.btVector3(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z));
-        hull.setLocalScaling(ls);
-        Ammo.destroy(ls);
-
+        if (!taper) {
+            const ws = ownerEntity.getWorldTransform().getScale();
+            const ls = new Ammo.btVector3(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z));
+            hull.setLocalScaling(ls);
+            Ammo.destroy(ls);
+        }
         // Child transform: identity for self-colliders; local offset for compound children.
         const childXform = new Ammo.btTransform();
         childXform.setIdentity();
@@ -458,7 +551,13 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
         }
 
         const debugEntity = nodeIdx !== ownerIdx ? entityMap[nodeIdx] : ownerEntity;
-        if (debugEntity) convexHullEntities.push(debugEntity);
+        if (debugEntity && taper) {
+            const o = _DBG_OUTSET * 1.01; // as the cylinder rings: keeps the chords outside the round mesh
+            taperedDebug.push({
+                entity: debugEntity,
+                verts: taperedShapeLineVerts(taper.type, taper.rTop * o, taper.rBottom * o, taper.height * _DBG_OUTSET)
+            });
+        } else if (debugEntity) convexHullEntities.push(debugEntity);
     }
 
     // Collect leaf collision entities for debug wireframe drawing.
@@ -478,7 +577,8 @@ function initPhysics(gltfJson, binary, entityMap, dynamicsWorld) {
         })),
         debugEntities,
         meshStaticEntities,
-        convexHullEntities
+        convexHullEntities,
+        taperedDebug
     };
 }
 
@@ -626,6 +726,20 @@ function drawPhysicsDebug(app, entities) {
     }
 }
 
+// Outlines of the tapered capsule / cone hulls (see taperedShapeLineVerts).
+function drawTaperedDebug(app, entries, color) {
+    const p = new pc.Vec3();
+    for (const { entity, verts } of entries) {
+        const mat = _getPosRotMat(entity);
+        const pts = [];
+        for (let i = 0; i < verts.length; i += 3) {
+            p.set(verts[i], verts[i+1], verts[i+2]);
+            pts.push(mat.transformPoint(p, new pc.Vec3()));
+        }
+        app.drawLines(pts, pts.map(() => color), true);
+    }
+}
+
 // Draw actual mesh wireframe edges for entities that have render meshes but no
 // PlayCanvas collision component (static btBvhTriangleMeshShape or convex hull).
 // Uses pc.Mesh.getPositions/getIndices; falls back to AABB if unavailable.
@@ -750,7 +864,7 @@ function init() {
         debugEntities      = result.debugEntities;
         meshStaticEntities = result.meshStaticEntities;
         convexHullEntities = result.convexHullEntities;
-
+        const taperedDebug = result.taperedDebug;
         // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
         cc.reset(new pc.Vec3(0.09, 1.55, 0.29), new pc.Vec3(-0.03, 5.09, -14.08));
 
@@ -759,6 +873,7 @@ function init() {
                 drawPhysicsDebug(app, debugEntities);
                 drawMeshDebug(app, meshStaticEntities,  _DBG_COLOR_STATIC);   // btBvhTriangleMeshShape (yellow)
                 drawMeshDebug(app, convexHullEntities, _DBG_COLOR_DYNAMIC);  // btConvexHullShape (green)
+                drawTaperedDebug(app, taperedDebug, _DBG_COLOR_DYNAMIC);     // tapered capsule / cone hulls
             }
 
             for (const body of dynamicBodies) {

@@ -1118,6 +1118,97 @@ function createMeshPhysicsShape(node, colliderGeom, motionDef, materialDef) {
     return { shapeId, size };
 }
 
+// Havok has no tapered capsule or cone primitive. Like the Babylon.js reference loader, a shape
+// whose radiusTop and radiusBottom differ is built as a convex hull. The points (Y axis, centred):
+// a cone frustum is two rings of 30 points; a tapered capsule is the two end spheres, centred
+// at +-height / 2 (16 segments x 8 latitude steps each).
+function taperedShapePoints(type, rTop, rBottom, height) {
+    const points = [];
+    const half = height * 0.5;
+    if (type === 'cylinder') {
+        const n = 30;
+        for (let i = 0; i < n; i++) {
+            const c = Math.cos(2 * Math.PI * i / (n - 1));
+            const s = Math.sin(2 * Math.PI * i / (n - 1));
+            points.push(c * rTop, half, s * rTop, c * rBottom, -half, s * rBottom);
+        }
+    } else {
+        const segments = 16;
+        const steps = 8;
+        for (const [centerY, r] of [[half, rTop], [-half, rBottom]]) {
+            for (let j = 0; j <= steps; j++) {
+                const phi = Math.PI * j / steps;
+                const y = centerY + r * Math.cos(phi);
+                const ringRadius = r * Math.sin(phi);
+                const count = (j === 0 || j === steps) ? 1 : segments;
+                for (let k = 0; k < count; k++) {
+                    const a = 2 * Math.PI * k / segments;
+                    points.push(ringRadius * Math.cos(a), y, ringRadius * Math.sin(a));
+                }
+            }
+        }
+    }
+    return new Float32Array(points);
+}
+
+// Collider outline of a tapered shape, as { positions, lineIndices }. Havok's own debug geometry
+// of a hull is inset by the convex radius and hidden inside the render mesh, so the outline is
+// built from the shape: the two rings where the side meets the ends (for a capsule the circles
+// on which the side cone touches the end spheres), eight side lines, and for a capsule two arcs
+// over each cap. Rings and arcs are circumscribed, like the unit cylinder outline.
+function taperedShapeOutline(type, rTop, rBottom, height) {
+    const segments = 32;
+    const grow = 1 / Math.cos(Math.PI / segments);
+    const half = height * 0.5;
+    const positions = [];
+    const lineIndices = [];
+    // On a capsule the side leaves each sphere at the angle theta above its equator.
+    const theta = type === 'capsule' ? Math.asin(Math.max(-1, Math.min(1, (rTop - rBottom) / Math.max(height, 0.0001)))) : 0;
+    const ends = [
+        { y: half + (type === 'capsule' ? rTop * Math.sin(theta) : 0), r: rTop * Math.cos(theta) },
+        { y: -half + (type === 'capsule' ? rBottom * Math.sin(theta) : 0), r: rBottom * Math.cos(theta) }
+    ];
+    for (let e = 0; e < 2; e++) {
+        for (let i = 0; i < segments; i++) {
+            const a = (i / segments) * Math.PI * 2;
+            positions.push(Math.cos(a) * ends[e].r * grow, ends[e].y, Math.sin(a) * ends[e].r * grow);
+            lineIndices.push(e * segments + i, e * segments + (i + 1) % segments);
+            if (e === 0 && i % (segments / 8) === 0) lineIndices.push(i, segments + i);
+        }
+    }
+    if (type === 'capsule') {
+        const caps = [
+            { y: half, r: rTop, from: theta, to: Math.PI - theta },
+            { y: -half, r: rBottom, from: Math.PI - theta, to: Math.PI * 2 + theta }
+        ];
+        for (const cap of caps) {
+            for (const [ax, az] of [[1, 0], [0, 1]]) {
+                for (let i = 0; i <= segments / 2; i++) {
+                    const a = cap.from + (cap.to - cap.from) * i / (segments / 2);
+                    const r = cap.r * grow;
+                    positions.push(Math.cos(a) * r * ax, cap.y + Math.sin(a) * r, Math.cos(a) * r * az);
+                    const index = positions.length / 3 - 1;
+                    if (i > 0) lineIndices.push(index - 1, index);
+                }
+            }
+        }
+    }
+    return { positions: new Float32Array(positions), lineIndices: new Uint32Array(lineIndices) };
+}
+
+// Havok WASM takes the points as an offset into its own heap.
+function createConvexHullShapeFromPoints(points) {
+    const offset = HK._malloc(points.length * 4);
+    new Float32Array(HK.HEAPU8.buffer, offset, points.length).set(points);
+    try {
+        const created = HK.HP_Shape_CreateConvexHull(offset, points.length / 3);
+        checkResult(created[0], 'HP_Shape_CreateConvexHull');
+        return created[1];
+    } finally {
+        HK._free(offset);
+    }
+}
+
 function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
     if (!shapeDef) {
         throw new Error('Invalid KHR_implicit_shapes definition.');
@@ -1126,6 +1217,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
     let shapeId;
     let size;
     let shapeType = shapeDef.type;
+    let debugOutline = null; // set for tapered shapes
     let volume = 0.0001;
 
     if (shapeDef.type === 'box' && shapeDef.box) {
@@ -1158,15 +1250,27 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
         const radiusTop = capsuleDef.radiusTop !== undefined ? capsuleDef.radiusTop : 0.5;
         const radiusBottom = capsuleDef.radiusBottom !== undefined ? capsuleDef.radiusBottom : 0.5;
         const height = capsuleDef.height !== undefined ? capsuleDef.height : 1.0;
-        const avgRadius = (radiusTop + radiusBottom) * 0.5;
         const scaleXZ = Math.max(Math.abs(node.worldScale[0]), Math.abs(node.worldScale[2]));
-        const scaledRadius = Math.max(avgRadius * scaleXZ, 0.0001);
         const scaledHalfShaft = Math.max(height * Math.abs(node.worldScale[1]) * 0.5, 0);
-        const created = HK.HP_Shape_CreateCapsule([0, -scaledHalfShaft, 0], [0, scaledHalfShaft, 0], scaledRadius);
-        checkResult(created[0], 'HP_Shape_CreateCapsule');
-        shapeId = created[1];
-        size = [scaledRadius * 2, scaledHalfShaft * 2 + scaledRadius * 2, scaledRadius * 2];
-        volume = Math.max(Math.PI * scaledRadius * scaledRadius * (scaledHalfShaft * 2) + (4.0 / 3.0) * Math.PI * scaledRadius * scaledRadius * scaledRadius, 0.0001);
+        if (radiusTop !== radiusBottom) {
+            // Tapered capsule: convex hull of the two end spheres (see taperedShapePoints).
+            const rT = Math.max(radiusTop * scaleXZ, 0.0001);
+            const rB = Math.max(radiusBottom * scaleXZ, 0.0001);
+            const shaft = scaledHalfShaft * 2;
+            shapeId = createConvexHullShapeFromPoints(taperedShapePoints('capsule', rT, rB, shaft));
+            shapeType = 'convexHull';
+            debugOutline = taperedShapeOutline('capsule', rT, rB, shaft);
+            const rMax = Math.max(rT, rB);
+            size = [rMax * 2, shaft + rT + rB, rMax * 2];
+            volume = Math.max(Math.PI * shaft * (rT * rT + rT * rB + rB * rB) / 3 + (2.0 / 3.0) * Math.PI * (rT * rT * rT + rB * rB * rB), 0.0001);
+        } else {
+            const scaledRadius = Math.max(radiusTop * scaleXZ, 0.0001);
+            const created = HK.HP_Shape_CreateCapsule([0, -scaledHalfShaft, 0], [0, scaledHalfShaft, 0], scaledRadius);
+            checkResult(created[0], 'HP_Shape_CreateCapsule');
+            shapeId = created[1];
+            size = [scaledRadius * 2, scaledHalfShaft * 2 + scaledRadius * 2, scaledRadius * 2];
+            volume = Math.max(Math.PI * scaledRadius * scaledRadius * (scaledHalfShaft * 2) + (4.0 / 3.0) * Math.PI * scaledRadius * scaledRadius * scaledRadius, 0.0001);
+        }
     } else if (shapeDef.type === 'cylinder' && shapeDef.cylinder) {
         const cylDef = shapeDef.cylinder;
         const cRadiusTop = cylDef.radiusTop !== undefined ? cylDef.radiusTop : 0.5;
@@ -1176,7 +1280,15 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
         const scaleXZ = Math.max(Math.abs(node.worldScale[0]), Math.abs(node.worldScale[2]));
         const scaledCylRadius = Math.max(maxCylRadius * scaleXZ, 0.0001);
         const scaledCylHalfHeight = Math.max(cHeight * Math.abs(node.worldScale[1]) * 0.5, 0.0001);
-        if (typeof HK.HP_Shape_CreateCylinder === 'function') {
+        if (cRadiusTop !== cRadiusBottom) {
+            // Cone frustum: convex hull of the two end rings (see taperedShapePoints).
+            const rT = cRadiusTop * scaleXZ;
+            const rB = cRadiusBottom * scaleXZ;
+            const h = scaledCylHalfHeight * 2;
+            shapeId = createConvexHullShapeFromPoints(taperedShapePoints('cylinder', rT, rB, h));
+            shapeType = 'convexHull';
+            debugOutline = taperedShapeOutline('cylinder', rT, rB, h);
+        } else if (typeof HK.HP_Shape_CreateCylinder === 'function') {
             const created = HK.HP_Shape_CreateCylinder([0, -scaledCylHalfHeight, 0], [0, scaledCylHalfHeight, 0], scaledCylRadius);
             checkResult(created[0], 'HP_Shape_CreateCylinder');
             shapeId = created[1];
@@ -1189,6 +1301,11 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
         }
         size = [scaledCylRadius * 2, scaledCylHalfHeight * 2, scaledCylRadius * 2];
         volume = Math.max(Math.PI * scaledCylRadius * scaledCylRadius * scaledCylHalfHeight * 2, 0.0001);
+        if (cRadiusTop !== cRadiusBottom) {
+            const rT = cRadiusTop * scaleXZ;
+            const rB = cRadiusBottom * scaleXZ;
+            volume = Math.max(Math.PI * scaledCylHalfHeight * 2 * (rT * rT + rT * rB + rB * rB) / 3, 0.0001);
+        }
     } else {
         throw new Error('Unsupported KHR_implicit_shapes collider type: ' + String(shapeDef.type));
     }
@@ -1202,7 +1319,7 @@ function createPhysicsShape(node, shapeDef, motionDef, materialDef) {
 
     applyPhysicsMaterial(shapeId, materialDef);
 
-    return { shapeId, size, shapeType };
+    return { shapeId, size, shapeType, debugOutline };
 }
 
 // Collect descendant nodes that have a collider but no motion (compound children).
@@ -1358,6 +1475,7 @@ function initPhysics() {
         node.initialRotation = [rotation[0], rotation[1], rotation[2], rotation[3]];
         node.debugSize = size;
         node.debugShapeType = shapeType;
+        node.debugOutline = shapeResult.debugOutline || null;
 
         const motionType = !motionDef
             ? HK.MotionType.STATIC
@@ -1385,45 +1503,53 @@ function buildPhysicsDebugMeshes() {
             continue;
         }
 
-        const shapeRes = HK.HP_Body_GetShape(node.bodyId);
-        if (!shapeRes) continue;
-        const shapeHandle = shapeRes[1];
+        let positions;
+        let lineIndices;
+        if (node.debugOutline) {
+            // Tapered shapes are outlined from the shape itself (see taperedShapeOutline).
+            positions = node.debugOutline.positions;
+            lineIndices = node.debugOutline.lineIndices;
+        } else {
+            const shapeRes = HK.HP_Body_GetShape(node.bodyId);
+            if (!shapeRes) continue;
+            const shapeHandle = shapeRes[1];
 
-        const geomRes = HK.HP_Shape_CreateDebugDisplayGeometry(shapeHandle);
-        if (!geomRes) continue;
-        const geomHandle = geomRes[1];
+            const geomRes = HK.HP_Shape_CreateDebugDisplayGeometry(shapeHandle);
+            if (!geomRes) continue;
+            const geomHandle = geomRes[1];
 
-        let infoRes;
-        try {
-            infoRes = HK.HP_DebugGeometry_GetInfo(geomHandle);
-        } catch (e) {
+            let infoRes;
+            try {
+                infoRes = HK.HP_DebugGeometry_GetInfo(geomHandle);
+            } catch (e) {
+                HK.HP_DebugGeometry_Release(geomHandle);
+                continue;
+            }
+            if (!infoRes) { HK.HP_DebugGeometry_Release(geomHandle); continue; }
+
+            const info = infoRes[1]; // [posOffset, numVerts, triOffset, numTris]
+            const posOffset = info[0];
+            const numVerts  = info[1];
+            const triOffset = info[2];
+            const numTris   = info[3];
+
+            // Copy data out of WASM heap before releasing
+            positions = new Float32Array(HK.HEAPU8.buffer, posOffset, numVerts * 3).slice();
+            const triIndices = new Uint32Array(HK.HEAPU8.buffer, triOffset, numTris * 3).slice();
             HK.HP_DebugGeometry_Release(geomHandle);
-            continue;
-        }
-        if (!infoRes) { HK.HP_DebugGeometry_Release(geomHandle); continue; }
 
-        const info = infoRes[1]; // [posOffset, numVerts, triOffset, numTris]
-        const posOffset = info[0];
-        const numVerts  = info[1];
-        const triOffset = info[2];
-        const numTris   = info[3];
+            if (numVerts === 0 || numTris === 0) continue;
 
-        // Copy data out of WASM heap before releasing
-        const positions  = new Float32Array(HK.HEAPU8.buffer, posOffset, numVerts * 3).slice();
-        const triIndices = new Uint32Array(HK.HEAPU8.buffer, triOffset, numTris * 3).slice();
-        HK.HP_DebugGeometry_Release(geomHandle);
-
-        if (numVerts === 0 || numTris === 0) continue;
-
-        // Convert each triangle (i0,i1,i2) into 3 line pairs for wireframe
-        const lineIndices = new Uint32Array(numTris * 6);
-        for (let t = 0; t < numTris; t++) {
-            const i0 = triIndices[t * 3 + 0];
-            const i1 = triIndices[t * 3 + 1];
-            const i2 = triIndices[t * 3 + 2];
-            lineIndices[t * 6 + 0] = i0; lineIndices[t * 6 + 1] = i1;
-            lineIndices[t * 6 + 2] = i1; lineIndices[t * 6 + 3] = i2;
-            lineIndices[t * 6 + 4] = i2; lineIndices[t * 6 + 5] = i0;
+            // Convert each triangle (i0,i1,i2) into 3 line pairs for wireframe
+            lineIndices = new Uint32Array(numTris * 6);
+            for (let t = 0; t < numTris; t++) {
+                const i0 = triIndices[t * 3 + 0];
+                const i1 = triIndices[t * 3 + 1];
+                const i2 = triIndices[t * 3 + 2];
+                lineIndices[t * 6 + 0] = i0; lineIndices[t * 6 + 1] = i1;
+                lineIndices[t * 6 + 2] = i1; lineIndices[t * 6 + 3] = i2;
+                lineIndices[t * 6 + 4] = i2; lineIndices[t * 6 + 5] = i0;
+            }
         }
 
         const positionBuffer = gl.createBuffer();

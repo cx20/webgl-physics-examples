@@ -125,6 +125,52 @@ function buildNodeToTransformNode(json, root) {
     return map;
 }
 
+// Havok has no tapered capsule or cone primitive. Like the reference loader
+// (babylon-gltf-rigid-body-loader), a shape whose radiusTop differs from radiusBottom becomes a
+// convex hull: two rings of 30 points for the cone, the points of the two end spheres (centred at
+// +-height / 2) for the capsule. Y is the axis; the result is centred on the origin.
+function taperedShapePoints(type, rTop, rBottom, height) {
+    const p = [], half = height / 2;
+    if (type === 'cylinder') {
+        const n = 30;
+        for (let i = 0; i < n; i++) {
+            const a = 2 * Math.PI * i / (n - 1), c = Math.cos(a), s = Math.sin(a);
+            p.push(c * rTop, half, s * rTop, c * rBottom, -half, s * rBottom);
+        }
+    } else {
+        const segments = 16, steps = 8;
+        for (const [cy, r] of [[half, rTop], [-half, rBottom]]) {
+            for (let j = 0; j <= steps; j++) {
+                const phi = Math.PI * j / steps, y = cy + r * Math.cos(phi), rr = r * Math.sin(phi);
+                if (j === 0 || j === steps) { p.push(0, y, 0); continue; }
+                for (let k = 0; k < segments; k++) {
+                    const a = 2 * Math.PI * k / segments;
+                    p.push(Math.cos(a) * rr, y, Math.sin(a) * rr);
+                }
+            }
+        }
+    }
+    return new Float32Array(p);
+}
+
+// The convex hull of a tapered capsule / cylinder, or null when the shape is not tapered.
+// Babylon Lite's CONVEX_HULL shape takes its points from a loaded mesh only, so the hull is created
+// with the Havok module directly and wrapped the way createPhysicsShape wraps its own
+// ({ _hkShape, _type }); the cell already uses shape._hkShape for the material.
+function createTaperedShape(hknp, shapeDef, absScale) {
+    if (shapeDef.type !== 'capsule' && shapeDef.type !== 'cylinder') return null;
+    const c = shapeDef[shapeDef.type] || {};
+    const rTop = c.radiusTop ?? 0.5, rBottom = c.radiusBottom ?? 0.5;
+    if (rTop === rBottom) return null;
+    const maxXZ = Math.max(absScale[0], absScale[2]);
+    const pts = taperedShapePoints(shapeDef.type, rTop * maxXZ, rBottom * maxXZ, (c.height ?? 1) * absScale[1]);
+    const offset = hknp._malloc(pts.byteLength);
+    new Float32Array(hknp.HEAPU8.buffer, offset, pts.length).set(pts);
+    const hkShape = hknp.HP_Shape_CreateConvexHull(offset, pts.length / 3)[1];
+    hknp._free(offset);
+    return { _hkShape: hkShape, _type: PhysicsShapeType.CONVEX_HULL };
+}
+
 function primitiveShapeOptions(shapeDef, absScale) {
     const maxXZ = Math.max(absScale[0], absScale[2]);
     const maxAll = Math.max(absScale[0], absScale[1], absScale[2]);
@@ -256,7 +302,8 @@ async function main() {
 
     const buildShapeFor = (nodeIndex, geometry, anchorForMesh, absScale) => {
         if (geometry.shape !== undefined) {
-            return createPhysicsShape(world, primitiveShapeOptions(shapeDefs[geometry.shape], absScale));
+            return createTaperedShape(hknp, shapeDefs[geometry.shape], absScale)
+                ?? createPhysicsShape(world, primitiveShapeOptions(shapeDefs[geometry.shape], absScale));
         }
         const type = geometry.convexHull ? PhysicsShapeType.CONVEX_HULL : PhysicsShapeType.MESH;
         return createPhysicsShape(world, { type, mesh: anchorForMesh, includeChildMeshes: true });
