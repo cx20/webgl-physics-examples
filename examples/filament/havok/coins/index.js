@@ -586,21 +586,35 @@ async function main() {
   window.addEventListener('resize', resize);
   resize();
 
-  // Mouse-drag orbit + scroll zoom.
-  let isDragging = false, lastX = 0, lastY = 0;
-  canvas.addEventListener('mousedown', e => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
-  window.addEventListener('mouseup',   () => { isDragging = false; });
-  window.addEventListener('mousemove', e => {
-    if (!isDragging) return;
-    camTheta -= (e.clientX - lastX) * 0.01;
-    camPhi   += (e.clientY - lastY) * 0.01;
-    camPhi = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, camPhi));
-    lastX = e.clientX; lastY = e.clientY;
+  // Drag to orbit (mouse or one finger), scroll or pinch to zoom.
+  const pointers = new Map(); // pointerId -> [x, y]
+  const zoom = factor => { camRadius = Math.max(1.0, Math.min(500.0, camRadius * factor)); };
+  canvas.style.touchAction = 'none'; // or the browser takes the drag for scrolling
+  canvas.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      canvas.setPointerCapture(e.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+      canvas.addEventListener(type, e => { pointers.delete(e.pointerId); });
+  }
+  canvas.addEventListener('pointermove', e => {
+      const last = pointers.get(e.pointerId);
+      if (!last) return;
+      if (pointers.size === 1) {
+          camTheta -= (e.clientX - last[0]) * 0.01;
+          camPhi   += (e.clientY - last[1]) * 0.01;
+          camPhi = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, camPhi));
+      } else if (pointers.size === 2) {
+          const [ox, oy] = [...pointers].find(([id]) => id !== e.pointerId)[1];
+          const before = Math.hypot(last[0] - ox, last[1] - oy);
+          const after = Math.hypot(e.clientX - ox, e.clientY - oy);
+          if (before > 0 && after > 0) zoom(before / after);
+      }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
   });
   canvas.addEventListener('wheel', e => {
-    e.preventDefault();
-    camRadius *= 1 + e.deltaY * 0.001;
-    camRadius = Math.max(1.0, Math.min(500.0, camRadius));
+      e.preventDefault();
+      zoom(1 + e.deltaY * 0.001);
   }, { passive: false });
   setWireframeVisible(showWireframe);
 
