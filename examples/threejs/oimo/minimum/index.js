@@ -29,18 +29,18 @@ function initOimo() {
         rot: [0, 0, 0],
         move: false,
         density: 1,
-        friction: 0.5,
-        restitution: 0.1,
+        friction: 0.1,
+        restitution: 0.1
     });
     body = world.add({
         type: "box",
         size: [5, 5, 5],
         pos: [0, 10, 0],
-        rot: [10, 0, 10],
+        rot: [-10, 0, 10], // the reference's 10 degree tilt, mirrored to a right-handed frame
         move: true,
-        density: 1,
-        friction: 0.5,
-        restitution: 0.2
+        density: 1 / 125, // mass 1
+        friction: 0.2,
+        restitution: 0.5
     });
 }
 

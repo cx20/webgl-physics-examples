@@ -100,6 +100,8 @@ function initPhysics() {
   // Ground (static)
   const gs = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, GROUND.size);
   checkResult(gs[0], 'HP_Shape_CreateBox ground');
+  // Materials as in the reference, with the combine modes of Babylon's HavokPlugin.
+  HK.HP_Shape_SetMaterial(gs[1], [0.1, 0.1, 0.1, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const gb = HK.HP_Body_Create();
   groundBodyId = gb[1];
   HK.HP_Body_SetShape(groundBodyId, gs[1]);
@@ -111,6 +113,8 @@ function initPhysics() {
   // Cube (dynamic), dropped from above with a slight tilt so it tumbles as it lands.
   const cs = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, CUBE_SIZE);
   checkResult(cs[0], 'HP_Shape_CreateBox cube');
+  HK.HP_Shape_SetMaterial(cs[1], [0.2, 0.2, 0.5, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+  HK.HP_Shape_SetDensity(cs[1], 1 / (CUBE_SIZE[0] * CUBE_SIZE[1] * CUBE_SIZE[2])); // mass 1
   const cb = HK.HP_Body_Create();
   cubeBodyId = cb[1];
   HK.HP_Body_SetShape(cubeBodyId, cs[1]);
@@ -118,9 +122,9 @@ function initPhysics() {
   const mp = HK.HP_Shape_BuildMassProperties(cs[1]);
   HK.HP_Body_SetMassProperties(cubeBodyId, mp[1]);
   HK.HP_Body_SetPosition(cubeBodyId, CUBE_START);
-  const angle = Math.PI * 10 / 180;
-  const sn = Math.sin(angle / 2), cs2 = Math.cos(angle / 2), inv = 1 / Math.sqrt(2);
-  HK.HP_Body_SetOrientation(cubeBodyId, [inv * sn, 0, inv * sn, cs2]);
+  // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+  // this right-handed frame, the angle about x is negative.
+  HK.HP_Body_SetOrientation(cubeBodyId, [-0.0868241, 0.0075961, 0.0868241, 0.9924039]);
   HK.HP_World_AddBody(worldId, cubeBodyId, false);
 }
 

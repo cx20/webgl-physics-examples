@@ -13,10 +13,14 @@ let debugGround, debugCube;
 
 function initOimo() {
     world = new OIMO.World();
-    world.gravity = new OIMO.Vec3(0, -9.81, 0);
+    world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
     
     let groundShapec = new OIMO.ShapeConfig();
     groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(10, 0.05, 10));
+    // Materials as in the reference: the ground friction 0.1 / restitution 0.1, the cube friction
+    // 0.2 / restitution 0.5 and mass 1.
+    groundShapec.friction = 0.1;
+    groundShapec.restitution = 0.1;
     let groundBodyc = new OIMO.RigidBodyConfig();
     groundBodyc.type = OIMO.RigidBodyType.STATIC;
     groundBodyc.position = new OIMO.Vec3(0, -2, 0);
@@ -26,11 +30,16 @@ function initOimo() {
     
     let shapec = new OIMO.ShapeConfig();
     shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(2.5, 2.5, 2.5));
+    shapec.density = 1 / 125; // mass 1
+    shapec.friction = 0.2;
+    shapec.restitution = 0.5;
     let bodyc = new OIMO.RigidBodyConfig();
     bodyc.type = OIMO.RigidBodyType.DYNAMIC;
     bodyc.position = new OIMO.Vec3(0, 10, 0);
     body = new OIMO.RigidBody(bodyc);
-    body.setRotationXyz(new OIMO.Vec3(Math.PI*10/180, 0, Math.PI*10/180));
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    body.setRotationXyz(new OIMO.Vec3(-Math.PI*10/180, 0, Math.PI*10/180));
     body.addShape(new OIMO.Shape(shapec));
     world.addRigidBody(body);
 }

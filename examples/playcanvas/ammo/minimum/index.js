@@ -139,8 +139,13 @@ function init() {
 
     let box = new pc.Entity("box");
     box.setLocalPosition(0, 10, 0);
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    box.setLocalRotation(-0.0868241, 0.0075961, 0.0868241, 0.9924039);
     box.addComponent("collision", { type: "box", halfExtents: [2.5, 2.5, 2.5] });
-    box.addComponent("rigidbody", { type: "dynamic", restitution: 0.5 });
+    // Materials as in the reference; the mass is the rigidbody default of 1. Bullet multiplies the two
+    // bodies' values.
+    box.addComponent("rigidbody", { type: "dynamic", friction: 0.2, restitution: 0.5 });
     let boxModel = new pc.Entity("boxModel");
     boxModel.setLocalScale(5, 5, 5);
     boxModel.addComponent("model", { type: "box", material: textureMaterial });
@@ -151,7 +156,7 @@ function init() {
     let floor = new pc.Entity("floor");
     floor.setLocalPosition(0, -2, 0);
     floor.addComponent("collision", { type: "box", halfExtents: [10, 0.05, 10] });
-    floor.addComponent("rigidbody", { type: "static", restitution: 0.5 });
+    floor.addComponent("rigidbody", { type: "static", friction: 0.1, restitution: 0.1 });
     let floorModel = new pc.Entity("floorModel");
     floorModel.setLocalScale(20, 0.1, 20);
     floorModel.addComponent("render", {

@@ -19,22 +19,16 @@ function initCannon() {
     world.broadphase = new CANNON.NaiveBroadphase();
     world.solver.iterations = 10;
 
-    // Materials
-    let groundMaterial = new CANNON.Material("groundMaterial");
-    
-    // Adjust constraint equation parameters for ground/ground contact
-    let ground_ground_cm = new CANNON.ContactMaterial(groundMaterial, groundMaterial, {
-        friction: 0.5,
-        restitution: 0.1,
-    });
-    
-    world.addContactMaterial(ground_ground_cm);
+    // Materials as in the reference: the ground friction 0.1 / restitution 0.1, the cube friction 0.2 /
+    // restitution 0.5 and mass 1. Cannon multiplies the values of the two materials.
+    let groundMaterial = new CANNON.Material({ friction: 0.1, restitution: 0.1 });
+    let cubeMaterial = new CANNON.Material({ friction: 0.2, restitution: 0.5 });
     
     // Create a plane
     let groundBody = new CANNON.Body({
         mass: 0, // mass == 0 makes the body static
         position: new CANNON.Vec3(0, -2, 0),
-        //material: groundMaterial
+        material: groundMaterial
     });
     let groundShape = new CANNON.Box(new CANNON.Vec3(10, 0.05, 10));
     groundBody.addShape(groundShape);
@@ -43,12 +37,14 @@ function initCannon() {
     // Create a box
     shape = new CANNON.Box(new CANNON.Vec3(2.5, 2.5, 2.5));
     body = new CANNON.Body({
-        mass: 100, // kg
+        mass: 1, // kg
         position: new CANNON.Vec3(0, 10, 0), // m
         shape: shape,
-        material: groundMaterial
+        material: cubeMaterial
     });
-    body.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 1), Math.PI * 10/180);
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    body.quaternion.set(-0.0868241, 0.0075961, 0.0868241, 0.9924039);
     world.addBody(body);
 }
 

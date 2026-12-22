@@ -76,6 +76,8 @@ function initPhysics() {
 
   // Ground (static)
   const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
+  // Materials as in the reference, with the combine modes of Babylon's HavokPlugin.
+  HK.HP_Shape_SetMaterial(gsRes[1], [0.1, 0.1, 0.1, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const gbRes = HK.HP_Body_Create();
   groundBodyId = gbRes[1];
   HK.HP_Body_SetShape(groundBodyId, gsRes[1]);
@@ -86,6 +88,8 @@ function initPhysics() {
 
   // Cube (dynamic)
   const csRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [5, 5, 5]);
+  HK.HP_Shape_SetMaterial(csRes[1], [0.2, 0.2, 0.5, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+  HK.HP_Shape_SetDensity(csRes[1], 1 / 125); // mass 1
   const cbRes = HK.HP_Body_Create();
   cubeBodyId = cbRes[1];
   HK.HP_Body_SetShape(cubeBodyId, csRes[1]);
@@ -93,11 +97,9 @@ function initPhysics() {
   const mRes = HK.HP_Shape_BuildMassProperties(csRes[1]);
   HK.HP_Body_SetMassProperties(cubeBodyId, mRes[1]);
   HK.HP_Body_SetPosition(cubeBodyId, [0, 10, 0]);
-  const angle = Math.PI * 10 / 180;
-  const s = Math.sin(angle / 2);
-  const c = Math.cos(angle / 2);
-  const inv = 1 / Math.sqrt(2);
-  HK.HP_Body_SetOrientation(cubeBodyId, [inv * s, 0, inv * s, c]);
+  // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+  // this right-handed frame, the angle about x is negative.
+  HK.HP_Body_SetOrientation(cubeBodyId, [-0.0868241, 0.0075961, 0.0868241, 0.9924039]);
   HK.HP_World_AddBody(worldId, cubeBodyId, false);
 }
 

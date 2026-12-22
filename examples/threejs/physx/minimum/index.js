@@ -40,8 +40,7 @@ class Box {
     }
 
     initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
+        let material = createReferenceMaterial(0.2, 0.5);
         // create default simulation shape flags
         let shapeFlags = new PhysX.PxShapeFlags(
              PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE
@@ -59,9 +58,18 @@ class Box {
         tmpPose.set_p(tmpVec);
         let boxGeometry = new PhysX.PxBoxGeometry(this.w / 2, this.h / 2, this.d / 2);   // PxBoxGeometry uses half-sizes
         let boxShape = physics.createShape(boxGeometry, material, true, shapeFlags);
+        // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+        // this right-handed frame, the angle about x is negative.
+        tmpPose.set_q(new PhysX.PxQuat(-0.0868241, 0.0075961, 0.0868241, 0.9924039));
         let box = physics.createRigidDynamic(tmpPose);
         boxShape.setSimulationFilterData(tmpFilterData);
         box.attachShape(boxShape);
+        // Mass 1; a solid cube's moment of inertia is m * size^2 / 6.
+        box.setMass(1);
+        // The default of 4 position iterations does not resolve the landing on a corner: the cube rolls onto
+        // another face. From 8 on it comes to rest on its base, as in the reference.
+        box.setSolverIterationCounts(16, 1);
+        box.setMassSpaceInertiaTensor(new PhysX.PxVec3(this.w * this.w / 6, this.w * this.w / 6, this.w * this.w / 6));
         this.physxObj = box;
 
     }
@@ -77,6 +85,15 @@ class Box {
         this.threeObj.quaternion.w = this.physxObj.getGlobalPose().get_q().get_w();
     }
 
+}
+
+// Materials: PhysX has no Babylon.js plugin, so it takes the reference's effective values: friction
+// combined with MIN and restitution with MAX, as Babylon's HavokPlugin does.
+function createReferenceMaterial(friction, restitution) {
+    const material = physics.createMaterial(friction, friction, restitution);
+    material.setFrictionCombineMode(PhysX.PxCombineModeEnum.eMIN);
+    material.setRestitutionCombineMode(PhysX.PxCombineModeEnum.eMAX);
+    return material;
 }
 
 class Ground {
@@ -109,8 +126,7 @@ class Ground {
     }
 
     initPhysxObj() {
-        // create a default material
-        let material = physics.createMaterial(0.5, 0.5, 0.5);
+        let material = createReferenceMaterial(0.1, 0.1);
         // create default simulation shape flags
         let shapeFlags = new PhysX.PxShapeFlags(
              PhysX.PxShapeFlagEnum.eSCENE_QUERY_SHAPE

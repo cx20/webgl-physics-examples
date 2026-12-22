@@ -51,7 +51,7 @@ async function main() {
         "box",
         [5, 5, 5],
         [0, 10, 0],
-        [10, 0, 10],
+        [-10, 0, 10], // the reference's 10 degree tilt, mirrored to a right-handed frame
         true
     ));
     EntityMgr.addComponent(entityCube2, new OimoComponent(
@@ -77,7 +77,11 @@ class OimoComponent {
             pos: pos,
             rot: rot,
             move: move,
-            density: 1
+            // Materials as in the reference: the ground friction 0.1 / restitution 0.1, the cube
+            // friction 0.2 / restitution 0.5 and mass 1.
+            density: 1 / (size[0] * size[1] * size[2]),
+            friction: move ? 0.2 : 0.1,
+            restitution: move ? 0.5 : 0.1
         });
         this.size = size;
     }

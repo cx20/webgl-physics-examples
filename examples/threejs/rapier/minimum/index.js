@@ -10,25 +10,33 @@ let world, groundBody, boxBody;
 let controls;
 let debugGround, debugCube;
 
+// Rapier has no Babylon.js plugin, so it takes the reference's effective values: friction combined
+// with Min and restitution with Max, as Babylon's HavokPlugin does.
+function withReferenceCombineRules(desc, friction, restitution) {
+    return desc
+        .setFriction(friction)
+        .setRestitution(restitution)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+}
+
 async function initRapier() {
     await RAPIER.init();
     world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
-    const groundColliderDesc = RAPIER.ColliderDesc.cuboid(10, 0.05, 10).setRestitution(0.1).setFriction(0.5);
+    const groundColliderDesc = withReferenceCombineRules(RAPIER.ColliderDesc.cuboid(10, 0.05, 10), 0.1, 0.1);
     const groundBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2, 0);
     groundBody = world.createRigidBody(groundBodyDesc);
     world.createCollider(groundColliderDesc, groundBody);
 
-    const boxColliderDesc = RAPIER.ColliderDesc.cuboid(2.5, 2.5, 2.5);
+    const boxColliderDesc = withReferenceCombineRules(RAPIER.ColliderDesc.cuboid(2.5, 2.5, 2.5), 0.2, 0.5).setMass(1);
     const boxBodyDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 10, 0);
     boxBody = world.createRigidBody(boxBodyDesc);
     world.createCollider(boxColliderDesc, boxBody);
 
-    const rotQuat = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(1, 0, 1).normalize(),
-        Math.PI * 10 / 180
-    );
-    boxBody.setRotation({ x: rotQuat.x, y: rotQuat.y, z: rotQuat.z, w: rotQuat.w }, true);
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    boxBody.setRotation({ x: -0.0868241, y: 0.0075961, z: 0.0868241, w: 0.9924039 }, true);
 }
 
 function initThree() {

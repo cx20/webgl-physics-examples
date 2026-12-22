@@ -122,9 +122,11 @@ const createScene = function() {
     const cube = BABYLON.MeshBuilder.CreateBox('cube', {size: 50 * PHYSICS_SCALE}, scene);
     cube.material = material;
     cube.position.y = 100 * PHYSICS_SCALE;
-    cube.aggregate = new BABYLON.PhysicsAggregate(cube, BABYLON.PhysicsShapeType.BOX, {mass: 1, friction: 0.2, restitution: 0.5}, scene);
+    // Set the tilt before the aggregate: the body takes its pose when it is created, and a rotation
+    // set afterwards is overwritten by the body's.
     cube.rotation.x = Math.PI * 10/180;
     cube.rotation.z = Math.PI * 10/180;
+    cube.aggregate = new BABYLON.PhysicsAggregate(cube, BABYLON.PhysicsShapeType.BOX, {mass: 1, friction: 0.2, restitution: 0.5}, scene);
 
     return scene;
 }

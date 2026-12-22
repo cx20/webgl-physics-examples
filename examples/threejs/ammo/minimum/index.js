@@ -52,8 +52,9 @@ class Box {
         origin.setX(this.x);
         origin.setY(this.y);
         origin.setZ(this.z);
-        let quaternion = new Ammo.btQuaternion();
-        quaternion.setEulerZYX(Math.PI * 10 / 180, 0, 0);
+        // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+        // this right-handed frame, the angle about x is negative.
+        let quaternion = new Ammo.btQuaternion(-0.0868241, 0.0075961, 0.0868241, 0.9924039);
         startTransform.setRotation(quaternion);
 
         let w = this.w;
@@ -66,8 +67,9 @@ class Box {
 
         let motionState = new Ammo.btDefaultMotionState(startTransform);
         let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        rbInfo.set_m_friction(1.0);
-        rbInfo.set_m_restitution(0.2);
+        // Materials as in the reference. Bullet multiplies the two bodies' values.
+        rbInfo.set_m_friction(0.2);
+        rbInfo.set_m_restitution(0.5);
         let body = new Ammo.btRigidBody(rbInfo);
 
         Ammo.destroy(quaternion);
@@ -140,7 +142,7 @@ class Plane {
         let localInertia = new Ammo.btVector3(0, 0, 0);
         let motionState = new Ammo.btDefaultMotionState(startTransform);
         let rbInfo = new Ammo.btRigidBodyConstructionInfo(m, motionState, shape, localInertia);
-        rbInfo.set_m_friction(1.0);
+        rbInfo.set_m_friction(0.1);
         rbInfo.set_m_restitution(0.1);
         let body = new Ammo.btRigidBody(rbInfo);
 
@@ -233,7 +235,7 @@ function createBox() {
     let w = 5;
     let h = 5;
     let d = 5;
-    let box = new Box(x1, y1, z1, w, h, d, 10);
+    let box = new Box(x1, y1, z1, w, h, d, 1);
     scene.add(box.threeObj);
     world.addRigidBody(box.bulletObj);
     debugCube = new THREE.LineSegments(
