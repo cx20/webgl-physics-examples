@@ -62,6 +62,8 @@ async function main() {
     const cube = createBox(engine, 50 * PHYSICS_SCALE);
     cube.material = material;
     cube.position.set(0, 100 * PHYSICS_SCALE, 0);
+    // Tilted by 10 degrees about x and z, as in the Babylon.js sample.
+    cube.rotationQuaternion.set(0.0868241, -0.0075961, 0.0868241, 0.9924039);
     addToScene(scene, cube);
 
     // FPS display (top-right)

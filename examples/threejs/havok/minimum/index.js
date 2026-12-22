@@ -73,6 +73,8 @@ function initPhysics() {
   // Ground (static)
   const gsRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
   checkResult(gsRes[0], 'HP_Shape_CreateBox ground');
+  // Materials as in the reference, with the combine modes of Babylon's HavokPlugin.
+  HK.HP_Shape_SetMaterial(gsRes[1], [0.1, 0.1, 0.1, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
   const gbRes = HK.HP_Body_Create();
   checkResult(gbRes[0], 'HP_Body_Create ground');
   groundBodyId = gbRes[1];
@@ -93,6 +95,8 @@ function initPhysics() {
   // Cube (dynamic)
   const csRes = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [5, 5, 5]);
   checkResult(csRes[0], 'HP_Shape_CreateBox cube');
+  HK.HP_Shape_SetMaterial(csRes[1], [0.2, 0.2, 0.5, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+  HK.HP_Shape_SetDensity(csRes[1], 1 / 125); // mass 1
   const cbRes = HK.HP_Body_Create();
   checkResult(cbRes[0], 'HP_Body_Create cube');
   cubeBodyId = cbRes[1];
@@ -102,10 +106,9 @@ function initPhysics() {
   checkResult(mRes[0], 'HP_Shape_BuildMassProperties cube');
   HK.HP_Body_SetMassProperties(cubeBodyId, mRes[1]);
   HK.HP_Body_SetPosition(cubeBodyId, [0, 10, 0]);
-  const rotQuat = new THREE.Quaternion().setFromAxisAngle(
-    new THREE.Vector3(1, 0, 1).normalize(), Math.PI * 10 / 180
-  );
-  HK.HP_Body_SetOrientation(cubeBodyId, [rotQuat.x, rotQuat.y, rotQuat.z, rotQuat.w]);
+  // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+  // this right-handed frame, the angle about x is negative.
+  HK.HP_Body_SetOrientation(cubeBodyId, [-0.0868241, 0.0075961, 0.0868241, 0.9924039]);
   HK.HP_World_AddBody(worldId, cubeBodyId, false);
   if (SHOW_DEBUG_COLLIDERS) {
     debugCube = new THREE.LineSegments(

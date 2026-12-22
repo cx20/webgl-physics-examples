@@ -263,21 +263,26 @@ function initPhysics() {
     const groundShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [20, 0.1, 20]);
     checkResult(groundShapeResult[0], 'HP_Shape_CreateBox (ground)');
     const groundShapeId = groundShapeResult[1];
+    // Materials as in the reference, with the combine modes of Babylon's HavokPlugin.
+    HK.HP_Shape_SetMaterial(groundShapeId, [0.1, 0.1, 0.1, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
 
     const cubeShapeResult = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [5, 5, 5]);
     checkResult(cubeShapeResult[0], 'HP_Shape_CreateBox (cube)');
     const cubeShapeId = cubeShapeResult[1];
 
-    checkResult(HK.HP_Shape_SetDensity(cubeShapeId, 1), 'HP_Shape_SetDensity');
+    HK.HP_Shape_SetMaterial(cubeShapeId, [0.2, 0.2, 0.5, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
+    checkResult(HK.HP_Shape_SetDensity(cubeShapeId, 1 / 125), 'HP_Shape_SetDensity'); // mass 1
 
     createBody(groundShapeId, HK.MotionType.STATIC, [0, -2, 0], IDENTITY_QUATERNION, false);
 
-    const tiltHalf = Math.PI / 18;
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    const cubeTilt = [-0.0868241, 0.0075961, 0.0868241, 0.9924039];
     cubeBodyId = createBody(
         cubeShapeId,
         HK.MotionType.DYNAMIC,
         [0, 10, 0],
-        [Math.sin(tiltHalf), 0, Math.sin(tiltHalf), Math.cos(tiltHalf)],
+        cubeTilt,
         true
     );
 }

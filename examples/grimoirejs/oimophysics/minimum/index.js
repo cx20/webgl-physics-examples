@@ -18,7 +18,10 @@ gr(function() {
     aimCamera(0, 2, 20);
     const scene = gr("#main")("scene").single();
     const n = scene.addChildByName("rigid-cube", {
-        position: [Math.random() * 5 - 2.5, Math.random() * 2.5 + 10, Math.random() * 5 - 2.5]
+        position: [0, 10, 0],
+        // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored
+        // to this right-handed frame, the angle about x is negative.
+        rotation: new Quaternion([-0.0868241, 0.0075961, 0.0868241, 0.9924039])
     });
 });
 
@@ -157,7 +160,7 @@ gr.register(() => {
         },
         $awake: function() {
             this.world = new OIMO.World();
-            this.world.gravity = new OIMO.Vec3(0, -9.81, 0);
+            this.world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
         },
         $update: function() {
             this.world.step(1/60);
@@ -184,11 +187,16 @@ gr.register(() => {
             const oimoScene = this.node.getComponentInAncestor("OimoScene");
             const shapec = new OIMO.ShapeConfig();
             shapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(s.X, s.Y, s.Z));
+            // Materials as in the reference: the ground friction 0.1 / restitution 0.1, the cube
+            // friction 0.2 / restitution 0.5 and mass 1.
+            shapec.density = 1 / (8 * s.X * s.Y * s.Z);
+            shapec.friction = this.move ? 0.2 : 0.1;
+            shapec.restitution = this.move ? 0.5 : 0.1;
             const bodyc = new OIMO.RigidBodyConfig();
             bodyc.type = this.move ? OIMO.RigidBodyType.DYNAMIC : OIMO.RigidBodyType.STATIC;
             bodyc.position = new OIMO.Vec3(p.X, p.Y, p.Z);
             this.body = new OIMO.RigidBody(bodyc);
-            this.body.setRotationXyz(new OIMO.Vec3(r.X, r.Y, r.Z));
+            this.body.setOrientation(new OIMO.Quat(r.X, r.Y, r.Z, r.W));
             this.body.addShape(new OIMO.Shape(shapec));
             oimoScene.world.addRigidBody(this.body);
             addColliderWireframe(this.node, this.shape, !this.move);

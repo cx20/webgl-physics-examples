@@ -123,8 +123,8 @@ const load = async function() {
             engine: 'rapier',
             move: false,
             density: 1,
-            friction: 0.5,
-            restitution: 0.2,
+            friction: 0.1,
+            restitution: 0.1,
         },
         material: material
     });
@@ -143,9 +143,9 @@ const load = async function() {
             use: true,
             engine: 'rapier',
             move: true,
-            density: 1,
-            friction: 0.5,
-            restitution: 0.2,
+            density: 1 / 125, // mass 1
+            friction: 0.2,
+            restitution: 0.5,
         },
         material: material
     });
@@ -154,10 +154,21 @@ const load = async function() {
         value: "cube"
     });
     entity2.position = Rn.Vector3.fromCopyArray([0, 10, 0]);
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    entity2.localRotation = Rn.Quaternion.fromCopyArray([-0.0868241, 0.0075961, 0.0868241, 0.9924039]);
     entity2.scale = Rn.Vector3.fromCopyArray([5, 5, 5]);
     entities.push(entity2);
     setFrogUVs(entity2);
     entityCube = entity2;
+
+    // Rhodonite's Rapier strategy sets friction and restitution but leaves Rapier's Average
+    // combine rule. Rapier has no Babylon.js plugin, so take the reference's effective values:
+    // friction combined with Min and restitution with Max, as Babylon's HavokPlugin does.
+    Rn.RapierPhysicsStrategy._getWorld().forEachCollider((collider) => {
+        collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+        collider.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+    });
 
     // Collider wireframes (green = static ground, orange = dynamic cube)
     createDebugBox([20, 0.1, 20], [0, -2, 0], DEBUG_COLOR_STATIC);

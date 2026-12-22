@@ -18,7 +18,10 @@ gr(function() {
     aimCamera(0, 2, 20);
     const scene = gr("#main")("scene").single();
     const n = scene.addChildByName("rigid-cube", {
-        position: [Math.random() * 5 - 2.5, Math.random() * 2.5 + 10, Math.random() * 5 - 2.5]
+        position: [0, 10, 0],
+        // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored
+        // to this right-handed frame, the angle about x is negative.
+        rotation: new Quaternion([-0.0868241, 0.0075961, 0.0868241, 0.9924039])
     });
 });
 
@@ -185,10 +188,15 @@ gr.register(() => {
                 type: this.shape,
                 size: [s.X * 2, s.Y * 2, s.Z * 2],
                 pos: [p.X, p.Y, p.Z],
-                rot: [r.X, r.Y, r.Z],
                 move: this.move,
-                density: 1
+                // Materials as in the reference: the ground friction 0.1 / restitution 0.1, the
+                // cube friction 0.2 / restitution 0.5 and mass 1.
+                density: 1 / (8 * s.X * s.Y * s.Z),
+                friction: this.move ? 0.2 : 0.1,
+                restitution: this.move ? 0.5 : 0.1
             });
+            // The node's rotation is a quaternion; the rot option takes Euler angles.
+            this.body.resetQuaternion({ x: r.X, y: r.Y, z: r.Z, w: r.W });
             addColliderWireframe(this.node, this.shape, !this.move);
         },
         $update: function() {

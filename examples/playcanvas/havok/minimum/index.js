@@ -58,15 +58,18 @@ function getTexture(file, w, h) {
     return tex;
 }
 
-function createBoxBody(x, y, z, hw, hh, hd, isDynamic) {
+function createBoxBody(x, y, z, hw, hh, hd, isDynamic, friction, restitution, rotation) {
     // HP_Shape_CreateBox takes full side lengths, so pass 2x the half-extents.
     const shapeId = HK.HP_Shape_CreateBox([0, 0, 0], IDENTITY_QUATERNION, [hw * 2, hh * 2, hd * 2])[1];
+    // Combine modes of Babylon's HavokPlugin.
+    HK.HP_Shape_SetMaterial(shapeId, [friction, friction, restitution, HK.MaterialCombine.MINIMUM, HK.MaterialCombine.MAXIMUM]);
     const bodyId  = HK.HP_Body_Create()[1];
     HK.HP_Body_SetShape(bodyId, shapeId);
     HK.HP_Body_SetPosition(bodyId, [x, y, z]);
-    HK.HP_Body_SetOrientation(bodyId, IDENTITY_QUATERNION);
+    HK.HP_Body_SetOrientation(bodyId, rotation);
     if (isDynamic) {
         HK.HP_Body_SetMotionType(bodyId, HK.MotionType.DYNAMIC);
+        HK.HP_Shape_SetDensity(shapeId, 1 / (hw * 2 * hh * 2 * hd * 2)); // mass 1
         HK.HP_Body_SetMassProperties(bodyId, HK.HP_Shape_BuildMassProperties(shapeId)[1]);
     } else {
         HK.HP_Body_SetMotionType(bodyId, HK.MotionType.STATIC);
@@ -115,12 +118,15 @@ function initPhysics() {
     frogMat.update();
 
     // Floor (static): the reference's 20 x 0.1 x 20 slab centred at y = -2.
-    createBoxBody(0, -2, 0, 10, 0.05, 10, false);
+    createBoxBody(0, -2, 0, 10, 0.05, 10, false, 0.1, 0.1, IDENTITY_QUATERNION);
     createBoxEntity(0, -2, 0, 20, 0.1, 20, frogMat, createFrogGroundMesh(app.graphicsDevice));
     staticDebugShapes.push({ pos: [0, -2, 0], hw: [10, 0.05, 10] });
 
     // Cube (dynamic)
-    const bodyId = createBoxBody(0, 10, 0, 2.5, 2.5, 2.5, true);
+    // Tilted by 10 degrees about x and z, as in the reference. Babylon.js is left-handed: mirrored to
+    // this right-handed frame, the angle about x is negative.
+    const cubeTilt = [-0.0868241, 0.0075961, 0.0868241, 0.9924039];
+    const bodyId = createBoxBody(0, 10, 0, 2.5, 2.5, 2.5, true, 0.2, 0.5, cubeTilt);
     const entity = createBoxEntity(0, 10, 0, 5, 5, 5, frogMat);
     physicsObjects.push({ entity, bodyId, hw: [2.5, 2.5, 2.5] });
 }

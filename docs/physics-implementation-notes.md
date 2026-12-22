@@ -1139,6 +1139,22 @@ Notes:
   cube mesh was a hard‑coded unit cube. Renderer specifics at this size: Ashes applies the camera
   translation twice (`translate` = eye / 2, `lookAt` = `translate` + target − eye); ClayGL's and
   Grimoire.js' built‑in cube is 2 units wide, so the draw scale is half the size.
+- *Minimum* materials and start pose. Every engine-backed cell uses the ground's `0.1 / 0.1`
+  (friction / restitution), the cube's `0.2 / 0.5` and mass 1 (`density = 1 / 125`; PhysX also needs
+  the inertia `m · size² / 6`). The raw Havok, Rapier and PhysX cells set the HavokPlugin's
+  combine modes (friction `MINIMUM`, restitution `MAXIMUM`); ammo.js, cannon and Oimo keep
+  their own, as Babylon's plugins for them do.
+  - The tilt is 10° about `x` and `z` in Babylon's **left‑handed** frame. In a right‑handed
+    renderer the angle about `x` (and `y`) changes sign: quaternion
+    `(-0.0868, 0.0076, 0.0868, 0.9924)`, Oimo.js `rot: [-10, 0, 10]`. With `[10, 0, 10]` the cube
+    leans towards the camera instead of away from it.
+  - Set a Babylon.js mesh's rotation **before** creating its `PhysicsAggregate`. The body takes its
+    pose when it is created and then overwrites a rotation set afterwards: the reference itself
+    dropped the cube level until this was fixed.
+  - PhysX's default of 4 position iterations does not resolve the landing on a corner, and the cube
+    rolls onto another face; `setSolverIterationCounts(16, 1)` lets it rest on its base (8 is enough).
+  - OimoPhysics: `world.gravity = …` has **no effect** (the world keeps its default `-9.80665`);
+    call `world.setGravity(new OIMO.Vec3(0, -9.81, 0))`.
 - *Minimum* is judged mostly by the texture, so its orientation is part of the scene: on the
   cube's **front** face the frog is upright and not mirrored; on the floor's **top** face it
   lies with its head to the **left** as seen from the camera (picture‑up → `-x`, picture‑right

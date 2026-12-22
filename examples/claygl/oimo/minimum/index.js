@@ -154,9 +154,11 @@ let app = clay.application.create('#main', {
             type: "box",
             size: [5, 5, 5],
             pos: [0, 10, 0],
-            rot: [10, 0, 10],
+            rot: [-10, 0, 10], // the reference's 10 degree tilt, mirrored to a right-handed frame
             move: true,
-            density: 1
+            density: 1 / 125, // mass 1
+            friction: 0.2,
+            restitution: 0.5
         });
         addColliderWireframe(app, 'box', [5, 5, 5], this._oimoCube, false);
         
@@ -166,7 +168,9 @@ let app = clay.application.create('#main', {
             pos: [0, -2, 0],
             rot: [0, 0, 0],
             move: false,
-            density: 1
+            density: 1,
+            friction: 0.1,
+            restitution: 0.1
         });
         addColliderWireframe(app, 'box', [20, 0.1, 20], this._oimoGround, true);
         
