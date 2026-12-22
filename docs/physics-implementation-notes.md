@@ -1027,8 +1027,9 @@ Notes:
     shines along the entity's `-Y`. The grass is unlit with `diffuseMapTiling` 2.
   - ClayGL: the ground uses the unlit `clay.basic` shader.
   - Filament: the ground material is `KHR_materials_unlit`.
-  - Grimoire.js uses the domino cells' two lights, still darker than the reference, and a single
-    grass tile.
+  - Grimoire.js uses the domino cells' two lights, still darker than the reference. The ground is
+    unlit (`material="new(unlit)"`) with a `tiled-cube` geometry for the 2 × 2 tiles: the two
+    lights left its top black.
   Rhodonite draws the faces turned to the camera paler than the reference (cardboard ≈
   `(233, 206, 167)` against `(206, 163, 101)`), with its earlier lights as well.
 - *Domino* materials: the reference's `PhysicsAggregate`s pass no friction or restitution for the
@@ -1076,7 +1077,7 @@ Notes:
     pipeline.
   - Grimoire.js keeps its own lights: the OimoPhysics cell's two directional lights in all four
     cells (the other three had one light from above, which left the faces turned to the camera
-    black).
+    black). The grass is unlit and tiled 2 × 2, as in the *Stacked Boxes* cells.
 - *Domino* differences that remain: the chain runs at each engine's pace (the reference finishes
   in about 8 s; the last dominoes bounce off the ground with restitution 1 in the Havok, Rapier
   and PhysX cells), and the footballs roll back at different speeds.
