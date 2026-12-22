@@ -154,6 +154,33 @@ gr.lib.fundamental.Geometry.GeometryFactory.addType("collider-sphere-wire", {}, 
     return geometry;
 });
 
+// Grimoire's cube (-1..1 on each axis) with the texture coordinates running 0..2 on every face, so
+// the grass is tiled 2 x 2 on each face as in the reference. Declared in index.html.
+gr.lib.fundamental.Geometry.GeometryFactory.addType("tiled-cube", {}, function(gl, attrs) {
+    const geometry = new gr.lib.fundamental.Geometry.Geometry(gl);
+    // [normal, u axis, v axis] for each face, with u x v = normal (counter-clockwise from outside).
+    const faces = [
+        [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]],
+        [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+        [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]]
+    ];
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const positions = [], normals = [], texcoords = [], indices = [];
+    faces.forEach(([n, u, v], f) => {
+        for (const [a, b] of corners) {
+            for (let k = 0; k < 3; k++) positions.push(n[k] + a * u[k] + b * v[k]);
+            normals.push(n[0], n[1], n[2]);
+            texcoords.push(a + 1, b + 1);
+        }
+        indices.push(f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3);
+    });
+    geometry.addAttributes(new Float32Array(positions), { POSITION: { size: 3 } });
+    geometry.addAttributes(new Float32Array(normals), { NORMAL: { size: 3 } });
+    geometry.addAttributes(new Float32Array(texcoords), { TEXCOORD: { size: 2 } });
+    geometry.addIndex("default", indices);
+    return geometry;
+});
+
 // The outline is drawn slightly larger than the collider: lines lying exactly on the faces of the
 // visible mesh lose the depth test against it.
 const WIRE_OUTSET = 1.03;

@@ -12,6 +12,7 @@
 <script type="text/goml" id="main">
   <goml width="fit" height="fit">
       <geometry name="collider-box-wire" type="collider-box-wire"/>
+      <geometry name="tiled-cube" type="tiled-cube"/>
       <geometry name="collider-sphere-wire" type="collider-sphere-wire"/>
       <scene>
           <!-- The view (eye -> target) is applied by aimCamera() in index.js: MouseCameraControl
@@ -21,7 +22,7 @@
                   <MouseCameraControl center="0,0,0"></MouseCameraControl>
               </camera.components>
           </camera>
-          <mesh geometry="cube" position="0,-10,0" scale="20, 0.2, 20" texture="../../../../assets/textures/grass.jpg">
+          <mesh geometry="tiled-cube" material="new(unlit)" position="0,-10,0" scale="20, 0.2, 20" texture="../../../../assets/textures/grass.jpg">
               <mesh.components>
                   <Rigid move="false" restitution="1"></Rigid>
               </mesh.components>
