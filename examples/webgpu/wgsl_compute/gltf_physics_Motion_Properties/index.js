@@ -1036,4 +1036,10 @@ function cross3(a, b) {
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
-init().catch(err => console.error(err));
+init().catch((err) => {
+    console.error(err);
+    // No console on a phone: say on the page why nothing is drawn.
+    const hint = document.getElementById('hint');
+    hint.textContent = err.message;
+    hint.style.cssText = 'font: 32px sans-serif; color: #f88; background: #000;';
+});

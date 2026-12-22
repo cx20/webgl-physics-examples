@@ -584,6 +584,8 @@ function init() {
     const envAtlasAsset = new pc.Asset('envAtlas', 'texture', {
         url: 'https://raw.githubusercontent.com/playcanvas/engine/main/examples/assets/cubemaps/helipad-env-atlas.png'
     });
+    // Safari rejects the image from the other origin without this, which leaves the bodies black.
+    envAtlasAsset.options = { crossOrigin: 'anonymous' };
     app.assets.add(envAtlasAsset);
     app.assets.load(envAtlasAsset);
     envAtlasAsset.ready(() => {

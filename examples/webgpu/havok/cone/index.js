@@ -669,4 +669,8 @@ async function main() {
 
 main().catch((err) => {
     console.error(err);
+    // No console on a phone: say on the page why nothing is drawn.
+    const hint = document.getElementById('hint');
+    hint.textContent = err.message;
+    hint.style.cssText = 'font: 32px sans-serif; color: #f88; background: #000;';
 });

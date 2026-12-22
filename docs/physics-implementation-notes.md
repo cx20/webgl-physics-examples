@@ -832,6 +832,16 @@ on by default.
   unlit PbrUber with `baseColorFactor`. Bodies of the same shape share one mesh (scaled per
   entity), which keeps the pass instanced.
 
+### 5.9 Safari / iPhone
+
+- **WebGPU needs Safari 26 (iOS 26).** Without it, a sample that only logs the error leaves an
+  empty page, and a phone has no console. Show the start-up error in `#hint`, large enough to read:
+  most pages have no viewport meta tag, so a phone shrinks them to about 40 %.
+- **PlayCanvas textures from another origin.** Safari rejects the image ("The operation is
+  insecure") unless the asset has `options = { crossOrigin: 'anonymous' }`. Chrome loads it without.
+- WebKitGTK (Ubuntu package `webkit2gtk-driver`, with `xvfb-run`) runs the WebGL samples in Safari's
+  engine without a Mac. It has no WebGPU, like iOS 18 and earlier.
+
 ---
 
 ## 6. Cross‑implementation consistency checklist
