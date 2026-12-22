@@ -78,7 +78,7 @@ const SCALE = 1;
 
 //oimo var
 let world = new OIMO.World();
-world.gravity = new OIMO.Vec3(0, -9.81, 0);
+world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
 let bodys = [];
 
 function init() {

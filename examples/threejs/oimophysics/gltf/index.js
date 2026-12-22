@@ -86,7 +86,7 @@ function createPlane(w, h) {
 
 function initOimo() {
     world = new OIMO.World();
-    world.gravity = new OIMO.Vec3(0, -9.81, 0);
+    world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
     
     let groundShapec = new OIMO.ShapeConfig();
     groundShapec.geometry = new OIMO.BoxGeometry(new OIMO.Vec3(10, 0.1, 10));

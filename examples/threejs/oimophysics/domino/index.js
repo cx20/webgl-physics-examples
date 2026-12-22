@@ -133,7 +133,7 @@ const BALL_RADIUS = 0.75;
 
 function initOimo() {
     world = new OIMO.World();
-    world.gravity = new OIMO.Vec3(0, -9.81, 0);
+    world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
 
     // Friction 1 / restitution 1, as the reference's ground.
     let groundShapec = new OIMO.ShapeConfig();

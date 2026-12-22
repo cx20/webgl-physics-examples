@@ -849,7 +849,9 @@ values are from *Falling Shogi*; the principle is general.)
       offsets**: when Hilo3d + Oimo domino was rescaled, `-60 + x * DOT_SIZE` kept its `-60` and
       the pieces spawned far outside the ground. Write offsets as multiples of the unit size
       (`-7.5 * DOT_SIZE + x * DOT_SIZE`) so they follow a rescale.
-- [ ] **Gravity magnitude.** `-9.81` everywhere (not a mix of `-9.8 / -9.81 / -10`). Set it
+- [ ] **Gravity magnitude.** `-9.81` everywhere (not a mix of `-9.8 / -9.81 / -10`). In
+      OimoPhysics call `world.setGravity()`: assigning `world.gravity` has no effect there (it
+      works in Oimo.js). Set it
       explicitly instead of relying on the engine default, because the defaults differ:
       Oimo (`new OIMO.World()`) and Rhodonite's built-in Rapier world
       (`RapierPhysicsStrategy.initialize(RAPIER)`) use `-9.8`; pass `gravity: [0, -9.81, 0]`,

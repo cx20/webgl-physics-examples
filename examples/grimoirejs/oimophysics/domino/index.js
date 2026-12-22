@@ -189,7 +189,7 @@ gr.register(() => {
         },
         $awake: function() {
             this.world = new OIMO.World();
-            this.world.gravity = new OIMO.Vec3(0, -9.81, 0);
+            this.world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
         },
         $update: function() {
             this.world.step(1/60);
