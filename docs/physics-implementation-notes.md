@@ -1169,6 +1169,8 @@ Notes:
     WebGPU / XenoGL cells flip the image on upload (`UNPACK_FLIP_Y_WEBGL`, `flipY: true`,
     `imageOrientation: 'flipY'`) and set their top‑face coordinates to match.
   - Grimoire.js uses a custom `frog-ground` geometry type for the floor.
+  - Grimoire.js draws *Minimum* with preset-basic's default unlit material, i.e. without loading
+    `grimoirejs-forward-shading`: lit by it, the floor's top was black.
 - Other *Minimum* gotchas: a three.js texture of a photo needs
   `texture.colorSpace = THREE.SRGBColorSpace`, otherwise it is drawn washed out. Filament's tone
   mapping compresses a clear colour of `1.0` to an off‑white `(249, 247, 248)`; `1.5` gives pure

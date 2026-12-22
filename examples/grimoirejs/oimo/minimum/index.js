@@ -127,8 +127,7 @@ function addColliderWireframe(node, shape, isStatic) {
     const color = isStatic ? "#44ee88" : "#ff8844";
     const wireNode = node.addChildByName("mesh", {
         geometry: shape === "sphere" ? "collider-sphere-wire" : "collider-box-wire",
-        albedo: color,
-        emission: color,
+        color: color,
         scale: WIRE_OUTSET
     });
     wireNode.enabled = showWireframe;
@@ -206,6 +205,8 @@ gr.register(() => {
             this.transform.setAttribute("rotation", new Quaternion([r.x, r.y, r.z, r.w]));
         }
     });
+    // Drawn with preset-basic's default unlit material: the reference's frog is emissive white, so
+    // its look does not depend on the lights. (Lit by forward-shading, the floor's top came out black.)
     gr.registerNode("rigid-cube", ["Rigid"], {
         geometry: "cube",
         scale: 2.5,
