@@ -837,6 +837,10 @@ on by default.
 - **WebGPU needs Safari 26 (iOS 26).** Without it, a sample that only logs the error leaves an
   empty page, and a phone has no console. Show the start-up error in `#hint`, large enough to read:
   most pages have no viewport meta tag, so a phone shrinks them to about 40 %.
+- **Havok and PhysX need Safari 16.4 (iOS 16.4).** Their WASM uses SIMD (fixed-width), so an older
+  Safari cannot compile it. Rapier needs Safari 15.1 (bulk memory, saturating conversions). The
+  ammo.js builds use neither.
+- **No engine uses WASM threads.** None declares shared memory, so no COOP/COEP headers are needed.
 - **PlayCanvas textures from another origin.** Safari rejects the image ("The operation is
   insecure") unless the asset has `options = { crossOrigin: 'anonymous' }`. Chrome loads it without.
 - WebKitGTK (Ubuntu package `webkit2gtk-driver`, with `xvfb-run`) runs the WebGL samples in Safari's
