@@ -113,7 +113,7 @@ async function fetchGltfJsonFromGlb(url) {
 
 function initWorld() {
   world = new OIMO.World();
-  world.gravity = new OIMO.Vec3(0, -9.81, 0);
+  world.setGravity(new OIMO.Vec3(0, -9.81, 0)); // assigning world.gravity has no effect
 }
 
 function initThree() {
