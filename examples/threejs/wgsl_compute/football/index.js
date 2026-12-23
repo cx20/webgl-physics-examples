@@ -313,6 +313,7 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0x33334b);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     renderer.setSize(window.innerWidth, window.innerHeight);

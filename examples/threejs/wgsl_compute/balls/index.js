@@ -286,6 +286,7 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0x33334b);
     renderer.shadowMap.enabled = true;
     renderer.setSize(window.innerWidth, window.innerHeight);

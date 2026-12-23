@@ -840,7 +840,8 @@ on by default.
 - **A viewport meta tag needs a canvas in device pixels**, or the scene gets blurry: the page is then
   about 390 CSS px wide instead of 980. PlayCanvas ignores the pixel ratio by default, even with
   `RESOLUTION_AUTO`; set `app.graphicsDevice.maxPixelRatio = window.devicePixelRatio` before
-  `setCanvasResolution()`.
+  `setCanvasResolution()`. three.js needs `renderer.setPixelRatio(window.devicePixelRatio)` before
+  `setSize()`.
 - **A `resize` can arrive while a sample is still starting.** Set the canvas size in the handler, but
   return before using GPU objects that do not exist yet.
 - **Update the projection on `resize`, not only the canvas and viewport**, or the scene is stretched

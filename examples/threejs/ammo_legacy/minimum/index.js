@@ -193,6 +193,7 @@ function init() {
     createBox();
 
     let renderer = new THREE.WebGLRenderer();
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0xffffff);
     renderer.setSize(width, height);
     document.body.appendChild(renderer.domElement);

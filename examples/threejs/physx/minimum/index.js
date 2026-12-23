@@ -206,6 +206,7 @@ function init(module) {
     box.move();
 
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0xffffff);
     renderer.setSize( window.innerWidth, window.innerHeight );
     renderer.setAnimationLoop( animation );

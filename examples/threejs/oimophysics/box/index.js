@@ -164,6 +164,7 @@ function initThree() {
     addColliderWireframe(scene, new THREE.BoxGeometry(40, 0.4, 40), true).position.y = -10;
 
     renderer = new THREE.WebGLRenderer();
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0x33334b);
     renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(renderer.domElement);

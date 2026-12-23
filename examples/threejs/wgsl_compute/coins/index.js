@@ -343,6 +343,7 @@ async function main() {
     scene.background = new THREE.Color(0x1a1a1f);
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);
 

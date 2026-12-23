@@ -125,6 +125,7 @@ function initThree() {
 
     scene = new THREE.Scene();
     renderer = new THREE.WebGLRenderer({antialias: true});
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(w, h);
     renderer.setClearColor(0x33334b, 1);
 
