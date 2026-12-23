@@ -129,7 +129,7 @@ async function init() {
     await ensureRigidBodyLoader();
     registerPhysicsExtensions();
 
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
     scene = await createScene();
 
     engine.runRenderLoop(function () {

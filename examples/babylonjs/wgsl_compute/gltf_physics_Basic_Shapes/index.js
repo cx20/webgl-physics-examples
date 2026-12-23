@@ -810,7 +810,7 @@ async function init() {
         document.getElementById('hint').textContent = 'WebGPU is not available in this browser.';
         return;
     }
-    engine = new BABYLON.WebGPUEngine(canvas);
+    engine = new BABYLON.WebGPUEngine(canvas, { adaptToDeviceRatio: true });
     await engine.initAsync();
     device = engine._device;
     format = 'rgba8unorm';   // the custom passes render into an RGBA8 RenderTargetTexture

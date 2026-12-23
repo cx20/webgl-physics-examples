@@ -142,7 +142,7 @@ async function init() {
             return path;
         }
     });
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
 
     scene = createScene();
 

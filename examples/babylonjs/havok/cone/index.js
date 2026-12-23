@@ -103,7 +103,7 @@ async function init() {
         }
     });
 
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
     globalThis.engine = engine;
 
     scene = createScene();

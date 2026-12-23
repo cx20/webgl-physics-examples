@@ -20,7 +20,7 @@ async function init() {
             return path;
         }
     });
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
     scene = createScene();
 
     // Capture initial pose before physics moves anything, so a later Export
