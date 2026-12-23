@@ -9,6 +9,7 @@ gl.depthFunc(gl.LEQUAL);
 resizeCanvas();
 window.addEventListener("resize", function () {
     resizeCanvas();
+    setProjection();
 });
 
 window.addEventListener('keydown', event => {
@@ -26,6 +27,13 @@ function resizeCanvas() {
     c.style.width = window.innerWidth + 'px';
     c.style.height = window.innerHeight + 'px';
     gl.viewport(0, 0, c.width, c.height);
+}
+
+// The projection depends on the aspect ratio, so it is set again after a resize.
+function setProjection() {
+    perspMatrix = perspective(45, c.width / c.height, 0.1, 1000.0);
+    gl.useProgram(p1);
+    gl.uniformMatrix4fv(gl.getUniformLocation(p1, "pMatrix"), false, perspMatrix);
 }
 
 let p1 = gl.createProgram();
@@ -54,8 +62,8 @@ let perspective = function (fovy, aspect, near, far) {
         0, 0, -(far * near * 2) / w, 0
     ]);
 };
-let perspMatrix = perspective(45, c.width / c.height, 0.1, 1000.0);
-gl.uniformMatrix4fv(gl.getUniformLocation(p1, "pMatrix"), false, perspMatrix);
+let perspMatrix;
+setProjection();
 
 // Flat eraser box (full side lengths) and its half-extents.
 const ERASER_SIZE = [4.0, 0.8, 2.0];

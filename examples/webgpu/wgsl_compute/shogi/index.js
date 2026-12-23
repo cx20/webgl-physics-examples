@@ -192,6 +192,16 @@ function createInitialStates() {
 }
 
 // ------------------------------------------------------------------ mat4 helpers (matching Havok version)
+// The floor is static, but its matrix includes the projection, so it is written again after a resize.
+function writeGroundMVP() {
+    if (!groundMVPBuffer) return; // still starting
+    const pMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 1000.0);
+    // View: camera at [0,0,40] looking at the origin. Model: the floor at y = -10.
+    const vMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-40,1]);
+    const mMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-10,0,1]);
+    device.queue.writeBuffer(groundMVPBuffer, 0, mat4mul(mat4mul(pMatrix, vMat), mMat));
+}
+
 function makePerspective(fovy, aspect, near, far) {
     const top   = near * Math.tan(fovy * Math.PI / 360.0);
     const right = top * aspect;
@@ -282,6 +292,7 @@ function resize() {
     if (device && uniformBuffer) {
         currentPMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 1000.0);
         device.queue.writeBuffer(uniformBuffer, 0, currentPMatrix);
+        writeGroundMVP();
     }
 }
 
@@ -505,11 +516,7 @@ async function init() {
         entries: [{ binding: 0, resource: { buffer: groundMVPBuffer } }]
     });
 
-    // Ground MVP (static: camera at [0,0,40], ground at y=-10)
-    const vMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-40,1]);
-    const mMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-10,0,1]);
-    const groundMVP = mat4mul(mat4mul(currentPMatrix, vMat), mMat);
-    device.queue.writeBuffer(groundMVPBuffer, 0, groundMVP);
+    writeGroundMVP();
 
     depthTexture = createDepthTexture();
 

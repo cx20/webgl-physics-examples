@@ -59,7 +59,7 @@ async function init() {
         depthTexture = createDepthTexture();
         const pMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 1000.0);
         device.queue.writeBuffer(uniformBuffer, 0, pMatrix);
-        lineViewProj = mat4mul(pMatrix, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-40,1]));
+        writeGroundMVP();
     });
 
     const gpu = navigator['gpu'];
@@ -327,14 +327,7 @@ async function init() {
         entries: [{ binding: 0, resource: { buffer: groundMVPBuffer } }]
     });
 
-    // Precompute ground MVP (ground is static; camera is at [0,0,40] looking at origin)
-    // View matrix = translate(0, 0, -40) in column-major
-    const vMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-40,1]);
-    // Model matrix = translate(0, -10, 0) in column-major
-    const mMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-10,0,1]);
-    const groundMVP = mat4mul(mat4mul(pMatrix, vMat), mMat);
-    device.queue.writeBuffer(groundMVPBuffer, 0, groundMVP);
-    lineViewProj = mat4mul(pMatrix, vMat);
+    writeGroundMVP();
 
     depthTexture = createDepthTexture();
 
@@ -423,6 +416,17 @@ function updateInstanceArrays() {
         rotArray[qIdx++] = q.z;
         rotArray[qIdx++] = q.w;
     }
+}
+
+// The floor is static, but its matrix includes the projection, so it is written again after a resize.
+function writeGroundMVP() {
+    if (!groundMVPBuffer) return; // still starting
+    const pMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 1000.0);
+    // View: camera at [0,0,40] looking at the origin. Model: the floor at y = -10.
+    const vMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-40,1]);
+    const mMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-10,0,1]);
+    device.queue.writeBuffer(groundMVPBuffer, 0, mat4mul(mat4mul(pMatrix, vMat), mMat));
+    lineViewProj = mat4mul(pMatrix, vMat);
 }
 
 function makePerspective(fovy, aspect, near, far) {
