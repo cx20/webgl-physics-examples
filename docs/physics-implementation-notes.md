@@ -843,6 +843,8 @@ on by default.
   `setCanvasResolution()`.
 - **A `resize` can arrive while a sample is still starting.** Set the canvas size in the handler, but
   return before using GPU objects that do not exist yet.
+- **Update the projection on `resize`, not only the canvas and viewport**, or the scene is stretched
+  when the phone is rotated. This includes matrices that contain it, such as a floor MVP written once.
 - **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
   events (PlayCanvas, Filament). Otherwise the browser takes the drag as a scroll and sends
   `pointercancel` after the first move.

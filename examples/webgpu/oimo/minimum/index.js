@@ -30,13 +30,36 @@ const BOX_WIRE_VERTS = new Float32Array([
 const BOX_WIRE_INDICES = new Uint16Array([0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7]);
 const lineUniformData = new Float32Array(LINE_ALIGN / 4 * 2);
 
-async function init() {
-    canvas = document.getElementById('c');
+function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
     canvas.style.width = window.innerWidth + 'px';
     canvas.style.height = window.innerHeight + 'px';
+}
+
+function setProjection() {
+    mat4.perspective(projectionMatrix, 0.8, canvas.width / canvas.height, 0.1, 1000.0);
+}
+
+function createDepthTexture() {
+    return device.createTexture({
+        size: { width: canvas.width, height: canvas.height, depthOrArrayLayers: 1 },
+        format: 'depth24plus-stencil8',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT
+    });
+}
+
+async function init() {
+    canvas = document.getElementById('c');
+    resizeCanvas();
+    window.addEventListener('resize', () => {
+        resizeCanvas();
+        if (!depthTexture) return; // still starting: the set-up below uses the new size
+        depthTexture.destroy();
+        depthTexture = createDepthTexture();
+        setProjection();
+    });
 
     const gpu = navigator['gpu'];
     if (!gpu) {
@@ -60,9 +83,7 @@ async function init() {
     });
 
     // Setup matrices
-    const aspect = canvas.width / canvas.height;
     projectionMatrix = mat4.create();
-    mat4.perspective(projectionMatrix, 0.8, aspect, 0.1, 1000.0);
 
     // Create shaders
     const vShaderModule = device.createShaderModule({ code: vertexShaderWGSL });
@@ -248,15 +269,8 @@ async function init() {
     });
 
     // Create depth texture
-    depthTexture = device.createTexture({
-        size: {
-            width: canvas.width,
-            height: canvas.height,
-            depthOrArrayLayers: 1
-        },
-        format: 'depth24plus-stencil8',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT
-    });
+    depthTexture = createDepthTexture();
+    setProjection();
 
     // Initialize physics
     initWorld();

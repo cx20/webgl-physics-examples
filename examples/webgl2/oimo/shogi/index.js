@@ -7,6 +7,7 @@ gl.depthFunc(gl.LEQUAL);
 resizeCanvas();
 window.addEventListener("resize", function(){
     resizeCanvas();
+    setProjection();
 });
 
 window.addEventListener('keydown', event => {
@@ -25,6 +26,13 @@ function resizeCanvas() {
     c.style.width = window.innerWidth + 'px';
     c.style.height = window.innerHeight + 'px';
     gl.viewport(0, 0, c.width, c.height);
+}
+
+// The projection depends on the aspect ratio, so it is set again after a resize.
+function setProjection() {
+    perspMatrix = perspective(45, c.width / c.height, 0.1, 1000.0);
+    gl.useProgram(p1);
+    gl.uniformMatrix4fv(gl.getUniformLocation(p1, "pMatrix"), false, perspMatrix);
 }
 
 let lineProgram, linePosLoc, lineVPLoc, lineModelLoc, lineColorLoc;
@@ -68,12 +76,8 @@ let perspective = function (fovy, aspect, near, far) {
         0, 0, -(far * near * 2) / w, 0
     ]);
 };
-let perspMatrix = perspective(45, c.width / c.height, 0.1, 1000.0);
-gl.uniformMatrix4fv(
-    gl.getUniformLocation(p1, "pMatrix"),
-    false,
-    perspMatrix
-);
+let perspMatrix;
+setProjection();
 
 let DOT_SIZE = 2;
 let w = DOT_SIZE * 0.8 * 1.0;
@@ -375,7 +379,6 @@ let data2buf = function () {
 };
 data2buf();
 
-mat4.multiply(lineVP, perspMatrix, vMatrix);
 lineProgram = gl.createProgram();
 (function() {
     const vs = gl.createShader(gl.VERTEX_SHADER);
@@ -440,6 +443,7 @@ setInterval(function () {
     gl.drawElementsInstanced(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0, max);
 
     gl.useProgram(lineProgram);
+    mat4.multiply(lineVP, perspMatrix, vMatrix);
     gl.uniformMatrix4fv(lineVPLoc, false, lineVP);
     gl.bindBuffer(gl.ARRAY_BUFFER, boxWireVB);
     gl.vertexAttribPointer(linePosLoc, 3, gl.FLOAT, false, 0, 0);
