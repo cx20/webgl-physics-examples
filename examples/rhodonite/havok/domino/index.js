@@ -329,6 +329,9 @@ const load = async function() {
   cameraComponent.zFar = 300;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  window.addEventListener('resize', () => {
+    cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  });
 
   // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
   // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame).

@@ -852,6 +852,9 @@ on by default.
   return before using GPU objects that do not exist yet.
 - **Update the projection on `resize`, not only the canvas and viewport**, or the scene is stretched
   when the phone is rotated. This includes matrices that contain it, such as a floor MVP written once.
+  Rhodonite: set `cameraComponent.aspect` again. The `marbles` cells that render through
+  `ForwardRenderPipeline` also need `forwardRenderPipeline.resize(w, h)`, which rebuilds the frame
+  buffers at the new size and keeps the expressions and the IBL textures.
 - **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
   events (PlayCanvas, Filament). Otherwise the browser takes the drag as a scroll and sends
   `pointercancel` after the first move.
