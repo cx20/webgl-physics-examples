@@ -166,6 +166,7 @@ function init() {
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.graphicsDevice.maxPixelRatio = window.devicePixelRatio; // the default, 1, is blurry on a phone
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
+    window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
     // Nothing is lit, but PlayCanvas still multiplies unlit materials by the ambient light.
     app.scene.ambientLight = new pc.Color(1, 1, 1);

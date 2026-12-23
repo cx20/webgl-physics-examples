@@ -841,6 +841,9 @@ on by default.
   about 390 CSS px wide instead of 980. PlayCanvas ignores the pixel ratio by default, even with
   `RESOLUTION_AUTO`; set `app.graphicsDevice.maxPixelRatio = window.devicePixelRatio` before
   `setCanvasResolution()`.
+- **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
+  events (PlayCanvas, Filament). Otherwise the browser takes the drag as a scroll and sends
+  `pointercancel` after the first move.
 - **Havok and PhysX need Safari 16.4 (iOS 16.4).** Their WASM uses SIMD (fixed-width), so an older
   Safari cannot compile it. Rapier needs Safari 15.1 (bulk memory, saturating conversions). The
   ammo.js builds use neither.

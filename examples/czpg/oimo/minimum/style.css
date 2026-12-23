@@ -10,6 +10,11 @@ body {
   font: 30px sans-serif;
 }
 
+/* The canvas is sized 100% x 100%, so its parents need a height. */
+html, body, #container, #canvas {
+  height: 100%;
+}
+
 #hint {
   position: fixed;
   top: 8px;
