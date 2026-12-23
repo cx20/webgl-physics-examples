@@ -162,6 +162,7 @@ function init() {
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.graphicsDevice.maxPixelRatio = window.devicePixelRatio; // the default, 1, is blurry on a phone
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
+    window.addEventListener('resize', () => app.resizeCanvas(canvas.width, canvas.height));
 
     // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
     // light travelling down and away from the camera ((0, -1, 0.5) in Babylon's left-handed frame), and

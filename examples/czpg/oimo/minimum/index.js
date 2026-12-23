@@ -107,11 +107,6 @@ function initCzpg() {
     context = renderer.context;
     scene = new CZPG.Scene(renderer);
     controler = scene.controler;
-    context.canvas.width = window.innerWidth;
-    context.canvas.height = window.innerHeight;
-    // setSize() above set the viewport while the canvas was still 150 px high (its parent has no
-    // height), so the scene was drawn into the bottom strip of the canvas. Set it for the new size.
-    context.viewport(0, 0, context.canvas.width, context.canvas.height);
     camera = new CZPG.PerspectiveCamera(45.84, context.canvas.width/context.canvas.height, 0.1, 500);
     camera.position = [0, 2, 20];
     camera.updateViewMatrix(); // lookAt target is [0,0,0] by default
