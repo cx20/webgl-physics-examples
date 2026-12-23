@@ -133,6 +133,9 @@ async function init() {
 
     canvas = document.querySelector("#c");
     engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
+    window.addEventListener('resize', function () {
+        engine.resize();
+    });
 
     scene = createScene();
 
