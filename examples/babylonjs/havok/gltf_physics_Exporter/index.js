@@ -21,6 +21,9 @@ async function init() {
         }
     });
     engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
+    window.addEventListener('resize', function () {
+        engine.resize();
+    });
     scene = createScene();
 
     // Capture initial pose before physics moves anything, so a later Export
