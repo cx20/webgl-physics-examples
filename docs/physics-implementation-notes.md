@@ -842,7 +842,8 @@ on by default.
   `RESOLUTION_AUTO`; set `app.graphicsDevice.maxPixelRatio = window.devicePixelRatio` before
   `setCanvasResolution()`. three.js needs `renderer.setPixelRatio(window.devicePixelRatio)` before
   `setSize()`. Babylon.js needs `{ adaptToDeviceRatio: true }` in the options of `Engine` or
-  `WebGPUEngine`.
+  `WebGPUEngine`. Rhodonite's `engine.resizeCanvas()` takes device pixels and does not set the CSS
+  size, so set `canvas.style.width` / `height` too.
 - **A `resize` can arrive while a sample is still starting.** Set the canvas size in the handler, but
   return before using GPU objects that do not exist yet.
 - **Update the projection on `resize`, not only the canvas and viewport**, or the scene is stretched

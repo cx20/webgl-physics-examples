@@ -487,7 +487,10 @@ async function load() {
   });
 
   function resizeCanvas() {
-    engine.resizeCanvas(window.innerWidth, window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    engine.resizeCanvas(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);

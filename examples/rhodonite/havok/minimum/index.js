@@ -129,7 +129,10 @@ const load = async function() {
   window.addEventListener('resize', resizeCanvas);
 
   function resizeCanvas() {
-    engine.resizeCanvas(window.innerWidth, window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    engine.resizeCanvas(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
   }
 
   const texture = await Rn.Texture.loadFromUrl(engine, '../../../../assets/textures/frog.jpg');

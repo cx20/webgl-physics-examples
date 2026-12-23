@@ -94,7 +94,10 @@ const load = async function() {
     });
 
     function resizeCanvas() {
-        engine.resizeCanvas(window.innerWidth, window.innerHeight);
+        const dpr = window.devicePixelRatio || 1;
+        engine.resizeCanvas(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
+        c.style.width = `${window.innerWidth}px`;
+        c.style.height = `${window.innerHeight}px`;
     }
 
     // Initialize physics world

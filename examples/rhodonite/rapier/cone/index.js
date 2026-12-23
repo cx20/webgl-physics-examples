@@ -149,7 +149,10 @@ const load = async function() {
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   function resizeCanvas() {
-    engine.resizeCanvas(window.innerWidth, window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    engine.resizeCanvas(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
   }
 
   // Rhodonite v0.19.9 added a Rapier physics backend. This sample drives Rapier directly
