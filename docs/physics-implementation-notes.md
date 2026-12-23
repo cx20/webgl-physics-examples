@@ -612,6 +612,10 @@ directly to a loaded glTF node seeds it from the node’s *local, un‑flipped* 
 (and its W‑key collider wireframe) ends up at the **mirror‑X** of the rendered mesh. This is exactly
 the bug that made *Falling Marbles*’ colliders not line up with the marbles.
 
+This describes Lite up to 1.46.0. Since 1.47.0 the physics sync takes the parent transforms into
+account ([#985](https://github.com/BabylonJS/Babylon-Lite/pull/985)). The samples keep the pattern
+below, which also works with 1.48.0; binding a body directly to a loaded node has not been retried.
+
 The fix used by every `gltf_physics_*` example (and now marbles): give each body an **invisible,
 unit‑scale, top‑level anchor** (`createTransformNode`) placed at the Babylon left‑handed world pose,
 and **reparent the asset’s own mesh/subtree under that anchor** for the visual:
