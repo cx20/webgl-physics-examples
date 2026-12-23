@@ -251,6 +251,12 @@ function init() {
     renderer.setClearColor(0x33334b);
     document.body.appendChild(renderer.domElement);
 
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
     controls = new OrbitControls( camera, renderer.domElement );
     controls.target.set(0, 0, 0);
 

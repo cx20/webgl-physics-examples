@@ -150,6 +150,12 @@ async function init() {
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     parentElement.appendChild(renderer.domElement);
 
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
     controls = new OrbitControls(camera, renderer.domElement);
 
     initLights();

@@ -88,6 +88,12 @@ async function init() {
     document.body.appendChild(renderer.domElement);
     renderer.render(scene, camera);
 
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
     controls = new OrbitControls(camera, renderer.domElement);
 
     controls.target.set(0, 5, 0);

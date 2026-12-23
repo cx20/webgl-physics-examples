@@ -326,6 +326,12 @@ function init(module) {
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     renderer.setAnimationLoop( animation );
     document.body.appendChild( renderer.domElement );
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
     const controls = new OrbitControls( camera, renderer.domElement );
 
     function createBalls() {
