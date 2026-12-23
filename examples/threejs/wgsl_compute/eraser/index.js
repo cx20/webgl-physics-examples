@@ -231,6 +231,7 @@ async function main() {
     await initScene();
 
     renderer = new THREE.WebGPURenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0x8080cc);
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.getElementById('container').appendChild(renderer.domElement);

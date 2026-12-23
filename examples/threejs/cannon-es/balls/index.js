@@ -89,6 +89,7 @@ function init() {
     });
 
     renderer = new THREE.WebGLRenderer();
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setClearColor(0x33334b);
     renderer.shadowMap.enabled = true;

@@ -255,6 +255,7 @@ function init(module) {
     }
 
     const renderer = new THREE.WebGLRenderer( { antialias: true } );
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize( window.innerWidth, window.innerHeight );
     renderer.setClearColor(0x33334b);
     renderer.setAnimationLoop( animation );

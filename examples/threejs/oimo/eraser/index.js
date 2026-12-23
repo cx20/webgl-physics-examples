@@ -146,6 +146,7 @@ function init() {
     matGroundTrans = new THREE.MeshLambertMaterial( { color: 0x3D4143, transparent:true, opacity:0.6 } );
     
     renderer = new THREE.WebGLRenderer({precision: "mediump", antialias:false });
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize( window.innerWidth, window.innerHeight );
     renderer.setClearColor(0x8080cc);
     renderer.autoClear = false;

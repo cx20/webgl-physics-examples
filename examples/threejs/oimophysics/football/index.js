@@ -167,6 +167,7 @@ function initThree() {
     addColliderWireframe(scene, new THREE.BoxGeometry(40, 0.4, 40), true).position.y = -2;
 
     renderer = new THREE.WebGLRenderer();
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setClearColor(0x33334b);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // no gamma encoding, see ColorManagement above
     renderer.setSize(window.innerWidth, window.innerHeight);
