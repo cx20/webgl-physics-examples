@@ -165,7 +165,7 @@ function getPosition() {
 
 async function init() {
     canvas = document.querySelector("#c");
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
     await Ammo();
 
     const eraserAtlasUrl = await buildEraserAtlasDataUrl();

@@ -83,7 +83,7 @@ async function init() {
         }
     });
 
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
     const eraserAtlasUrl = await buildEraserAtlasDataUrl();
     scene = createScene(eraserAtlasUrl);
     engine.runRenderLoop(function () {

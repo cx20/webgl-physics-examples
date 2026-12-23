@@ -105,7 +105,7 @@ const getNextPosition = (y) => {
 
 async function init() {
     canvas = document.querySelector('#c');
-    engine = new BABYLON.Engine(canvas, true);
+    engine = new BABYLON.Engine(canvas, true, { adaptToDeviceRatio: true });
     scene = await createScene();
 
     engine.runRenderLoop(function () {

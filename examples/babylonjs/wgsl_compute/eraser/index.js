@@ -675,7 +675,7 @@ async function init() {
         document.getElementById('hint').textContent = 'WebGPU is not available in this browser.';
         return;
     }
-    engine = new BABYLON.WebGPUEngine(canvas);
+    engine = new BABYLON.WebGPUEngine(canvas, { adaptToDeviceRatio: true });
     await engine.initAsync();
     scene = await createScene();
     engine.runRenderLoop(() => scene.render());
