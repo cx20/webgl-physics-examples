@@ -835,12 +835,14 @@ on by default.
 ### 5.9 Safari / iPhone
 
 - **WebGPU needs Safari 26 (iOS 26).** Without it, a sample that only logs the error leaves an
-  empty page, and a phone has no console. Show the start-up error in `#hint`, large enough to read:
-  most pages have no viewport meta tag, so a phone shrinks them to about 40 %.
+  empty page, and a phone has no console. Show the start-up error in `#hint`, large enough to read.
+  A page without a viewport meta tag is shrunk to about 40 % on a phone, so the text must be larger.
 - **A viewport meta tag needs a canvas in device pixels**, or the scene gets blurry: the page is then
   about 390 CSS px wide instead of 980. PlayCanvas ignores the pixel ratio by default, even with
   `RESOLUTION_AUTO`; set `app.graphicsDevice.maxPixelRatio = window.devicePixelRatio` before
   `setCanvasResolution()`.
+- **A `resize` can arrive while a sample is still starting.** Set the canvas size in the handler, but
+  return before using GPU objects that do not exist yet.
 - **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
   events (PlayCanvas, Filament). Otherwise the browser takes the drag as a scroll and sends
   `pointercancel` after the first move.

@@ -132,12 +132,19 @@ function createBody(shapeId, motionType, position, rotation, setMass) {
 
 async function init() {
     canvas = document.getElementById('c');
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
 
     window.addEventListener('resize', () => {
-        canvas.width  = window.innerWidth;
-        canvas.height = window.innerHeight;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        if (!uniformBuffer) return; // still starting: the set-up below uses the new size
         if (depthTexture) depthTexture.destroy();
         depthTexture = createDepthTexture();
         currentPMatrix = makePerspective(45, canvas.width / canvas.height, 0.1, 1000.0);
