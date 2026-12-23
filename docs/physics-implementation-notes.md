@@ -837,6 +837,10 @@ on by default.
 - **WebGPU needs Safari 26 (iOS 26).** Without it, a sample that only logs the error leaves an
   empty page, and a phone has no console. Show the start-up error in `#hint`, large enough to read:
   most pages have no viewport meta tag, so a phone shrinks them to about 40 %.
+- **A viewport meta tag needs a canvas in device pixels**, or the scene gets blurry: the page is then
+  about 390 CSS px wide instead of 980. PlayCanvas ignores the pixel ratio by default, even with
+  `RESOLUTION_AUTO`; set `app.graphicsDevice.maxPixelRatio = window.devicePixelRatio` before
+  `setCanvasResolution()`.
 - **Havok and PhysX need Safari 16.4 (iOS 16.4).** Their WASM uses SIMD (fixed-width), so an older
   Safari cannot compile it. Rapier needs Safari 15.1 (bulk memory, saturating conversions). The
   ammo.js builds use neither.

@@ -125,6 +125,7 @@ function init() {
     app.start();
 
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+    app.graphicsDevice.maxPixelRatio = window.devicePixelRatio; // the default, 1, is blurry on a phone
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
     // Lights: the reference has a hemispheric light from above (black ground colour) and a directional
