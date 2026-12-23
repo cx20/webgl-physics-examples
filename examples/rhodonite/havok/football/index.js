@@ -260,6 +260,9 @@ const load = async function() {
   cameraComponent.zFar = 300;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  window.addEventListener('resize', () => {
+    cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  });
 
   // RenderPass
   const renderPass = new Rn.RenderPass(engine);

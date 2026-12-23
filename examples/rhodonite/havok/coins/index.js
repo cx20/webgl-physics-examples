@@ -550,6 +550,9 @@ async function load() {
   cameraComponent.zFar = 1000;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  window.addEventListener('resize', () => {
+    cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  });
 
   const lightEntity1 = Rn.createLightEntity(engine);
   const lc1 = lightEntity1.getLight();

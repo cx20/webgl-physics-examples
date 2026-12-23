@@ -755,6 +755,9 @@ const load = async function () {
   cameraComponent.zFar = 1000;
   cameraComponent.setFovyAndChangeFocalLength(22.92);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  window.addEventListener('resize', () => {
+    cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  });
 
   const camEye = [-0.02, 2.53, 7.24];
   const camTarget = [-0.02, 0.41, 0.17];

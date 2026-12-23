@@ -141,11 +141,6 @@ function syncBody(entity, body) {
 }
 
 const canvas = document.getElementById('world');
-const dpr = window.devicePixelRatio || 1;
-canvas.width = Math.floor(window.innerWidth * dpr);
-canvas.height = Math.floor(window.innerHeight * dpr);
-canvas.style.width = `${window.innerWidth}px`;
-canvas.style.height = `${window.innerHeight}px`;
 
 (async () => {
   engine = await Rn.Engine.init({
@@ -170,6 +165,14 @@ canvas.style.height = `${window.innerHeight}px`;
 
   Rn.MeshRendererComponent.isDepthMaskTrueForTransparencies = true;
 
+  resizeCanvas();
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    engine.resizeCanvas(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
+  }
+
   // Create ForwardRenderPipeline
   const forwardRenderPipeline = new Rn.ForwardRenderPipeline(engine);
   forwardRenderPipeline.setup(canvas.width, canvas.height, {
@@ -187,6 +190,11 @@ canvas.style.height = `${window.innerHeight}px`;
   cameraComponent.zFar = 1000.0;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = canvas.width / canvas.height;
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    forwardRenderPipeline.resize(canvas.width, canvas.height);
+    cameraComponent.aspect = canvas.width / canvas.height;
+  });
 
   // Create ground with physics
   const materialGround = Rn.MaterialHelper.createPbrUberMaterial(engine, {

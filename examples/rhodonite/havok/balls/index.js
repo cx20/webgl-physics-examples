@@ -267,6 +267,9 @@ const load = async function() {
   cameraComponent.zFar = 300;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  window.addEventListener('resize', () => {
+    cameraComponent.aspect = window.innerWidth / window.innerHeight;
+  });
 
   // Lights as in the reference: two directional lights and no ambient term, a weak one pointing
   // down ((0.2, -1, 0.2), intensity 0.2) and the main one travelling down and away from the
