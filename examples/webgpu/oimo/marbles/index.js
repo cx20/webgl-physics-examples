@@ -1102,7 +1102,7 @@ main().catch((err) => {
     // No console on a phone: say on the page why nothing is drawn.
     const hint = document.getElementById('hint');
     hint.textContent = err.message;
-    hint.style.cssText = 'font: 32px sans-serif; color: #f88; background: #000;';
+    hint.style.cssText = 'font: 16px sans-serif; color: #f88; background: #000;';
 });
 
 

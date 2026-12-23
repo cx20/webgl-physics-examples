@@ -33,8 +33,11 @@ window.addEventListener('keydown', event => {
 
 
 function resizeCanvas() {
-    c.width = window.innerWidth;
-    c.height = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.floor(window.innerWidth * dpr);
+    c.height = Math.floor(window.innerHeight * dpr);
+    c.style.width = window.innerWidth + 'px';
+    c.style.height = window.innerHeight + 'px';
     gl.viewport(0, 0, c.width, c.height);
 }
 
