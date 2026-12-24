@@ -847,7 +847,8 @@ on by default.
   `setCanvasResolution()`. three.js needs `renderer.setPixelRatio(window.devicePixelRatio)` before
   `setSize()`. Babylon.js needs `{ adaptToDeviceRatio: true }` in the options of `Engine` or
   `WebGPUEngine`. Rhodonite's `engine.resizeCanvas()` takes device pixels and does not set the CSS
-  size, so set `canvas.style.width` / `height` too.
+  size, so set `canvas.style.width` / `height` too. Babylon Lite needs nothing: it draws in device
+  pixels by default and follows size changes itself.
 - **A `resize` can arrive while a sample is still starting.** Set the canvas size in the handler, but
   return before using GPU objects that do not exist yet.
 - **Update the projection on `resize`, not only the canvas and viewport**, or the scene is stretched
@@ -856,8 +857,8 @@ on by default.
   `ForwardRenderPipeline` also need `forwardRenderPipeline.resize(w, h)`, which rebuilds the frame
   buffers at the new size and keeps the expressions and the IBL textures.
 - **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
-  events (PlayCanvas, Filament) or touch events (Rhodonite). Otherwise the browser takes the drag as
-  a scroll and sends `pointercancel` after the first move.
+  events (PlayCanvas, Filament, Babylon Lite) or touch events (Rhodonite). Otherwise the browser takes
+  the drag as a scroll and sends `pointercancel` after the first move. Babylon.js sets it itself.
 - **Rhodonite: give the camera the vector to its target, not a rotation of the entity.** The camera
   controller orbits the end point of `cameraComponent.direction`, by default only 1 unit ahead, so a
   drag turned the camera on the spot and the scene left the view. Set `direction` to target − eye and
