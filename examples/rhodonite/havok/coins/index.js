@@ -544,8 +544,11 @@ async function load() {
   // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
   // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
   // 27.07 from the target and 30.66 deg above it.
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-30.66 * Math.PI / 180, 60 * Math.PI / 180, 0]);
   const cameraComponent = cameraEntity.getCamera();
+  // Give the direction as the vector to the target, not as a rotation of the entity: the camera
+  // controller orbits the point at its end. By default that point is only 1 unit ahead.
+  cameraComponent.direction = Rn.Vector3.subtract(Rn.Vector3.fromCopyArray([0, -8, 0]), cameraEntity.localPosition);
+  cameraComponent.up = Rn.Vector3.fromCopyArray([0, 1, 0]); // the direction setter changes it
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
