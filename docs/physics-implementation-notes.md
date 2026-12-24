@@ -856,8 +856,13 @@ on by default.
   `ForwardRenderPipeline` also need `forwardRenderPipeline.resize(w, h)`, which rebuilds the frame
   buffers at the new size and keeps the expressions and the IBL textures.
 - **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
-  events (PlayCanvas, Filament). Otherwise the browser takes the drag as a scroll and sends
-  `pointercancel` after the first move.
+  events (PlayCanvas, Filament) or touch events (Rhodonite). Otherwise the browser takes the drag as
+  a scroll and sends `pointercancel` after the first move.
+- **Rhodonite: give the camera the vector to its target, not a rotation of the entity.** The camera
+  controller orbits the end point of `cameraComponent.direction`, by default only 1 unit ahead, so a
+  drag turned the camera on the spot and the scene left the view. Set `direction` to target − eye and
+  leave the entity unrotated; then set `up` again, because the `direction` setter changes it. A
+  double tap is the controller's own reset: it moves the camera to about 0.4 × the start distance.
 - **Havok and PhysX need Safari 16.4 (iOS 16.4).** Their WASM uses SIMD (fixed-width), so an older
   Safari cannot compile it. Rapier needs Safari 15.1 (bulk memory, saturating conversions). The
   ammo.js builds use neither.

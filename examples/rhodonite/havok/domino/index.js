@@ -323,8 +323,11 @@ const load = async function() {
   const cameraEntity = Rn.createCameraControllerEntity(engine);
   // Reference view: eye (0, 10, 30) looking at the origin.
   cameraEntity.localPosition = Rn.Vector3.fromCopyArray([0, 10, 30]);
-  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([-Math.atan2(10, 30), 0, 0]);
   const cameraComponent = cameraEntity.getCamera();
+  // Give the direction as the vector to the target, not as a rotation of the entity: the camera
+  // controller orbits the point at its end. By default that point is only 1 unit ahead.
+  cameraComponent.direction = Rn.Vector3.subtract(Rn.Vector3.fromCopyArray([0, 0, 0]), cameraEntity.localPosition);
+  cameraComponent.up = Rn.Vector3.fromCopyArray([0, 1, 0]); // the direction setter changes it
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 300;
   cameraComponent.setFovyAndChangeFocalLength(45.84);
