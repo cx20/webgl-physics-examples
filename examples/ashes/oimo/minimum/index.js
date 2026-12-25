@@ -21,6 +21,12 @@ async function main() {
     // Add it to scene
     scene.appendChild(mainCamera);
     screen.mainCamera = cam;
+
+    window.addEventListener('resize', () => {
+        screen.setScreenSize();
+        cam.aspect = screen.width / screen.height;
+        Camera.updateProjectionMatrix(cam);
+    });
     
     document.querySelector('body').appendChild(scene);
 

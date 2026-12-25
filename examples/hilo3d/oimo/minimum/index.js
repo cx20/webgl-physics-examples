@@ -86,7 +86,14 @@ function initScene() {
         camera: camera,
         clearColor: new Hilo3d.Color(1.0, 1.0, 1.0),
         width: innerWidth,
-        height: innerHeight
+        height: innerHeight,
+        // By default Hilo3d keeps the canvas at about 1024 pixels, which is blurry on a phone.
+        pixelRatio: devicePixelRatio
+    });
+
+    window.addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight;
+        stage.resize(innerWidth, innerHeight, devicePixelRatio);
     });
 }
 

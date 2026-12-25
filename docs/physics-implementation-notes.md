@@ -846,23 +846,27 @@ on by default.
   `RESOLUTION_AUTO`; set `app.graphicsDevice.maxPixelRatio = window.devicePixelRatio` before
   `setCanvasResolution()`. three.js needs `renderer.setPixelRatio(window.devicePixelRatio)` before
   `setSize()`. Babylon.js needs `{ adaptToDeviceRatio: true }` in the options of `Engine` or
-  `WebGPUEngine`. Rhodonite's `engine.resizeCanvas()` takes device pixels and does not set the CSS
-  size, so set `canvas.style.width` / `height` too. Babylon Lite needs nothing: it draws in device
-  pixels by default and follows size changes itself. GLBoost's `renderer.resize()` is like Rhodonite's.
-  Grimoire.js uses the size of `<goml>` both as the buffer and as CSS pixels: set its `width` / `height`
-  in device pixels, and override the size of `.gr-container` and its canvas in the style sheet.
+  `WebGPUEngine`. Rhodonite's `engine.resizeCanvas()` takes device pixels and does not set the CSS size,
+  so set `canvas.style.width` / `height` too. Babylon Lite needs nothing: it draws in device pixels by
+  default and follows size changes itself. ClayGL and Ashes also draw in device pixels, but need a
+  `resize` handler. Hilo3d keeps the canvas at about 1024 pixels unless `Stage` gets `pixelRatio`.
+  XenoGL has no size or viewport call: set both by hand. GLBoost's `renderer.resize()` is like
+  Rhodonite's. Grimoire.js uses the size of `<goml>` both as the buffer and as CSS pixels: set its
+  `width` / `height` in device pixels, and override the size of `.gr-container` and its canvas in the
+  style sheet.
 - **A `resize` can arrive while a sample is still starting.** Set the canvas size in the handler, but
   return before using GPU objects that do not exist yet.
 - **Update the projection on `resize`, not only the canvas and viewport**, or the scene is stretched
   when the phone is rotated. This includes matrices that contain it, such as a floor MVP written once.
-  GLBoost: set `camera.aspect` again. Rhodonite: set `cameraComponent.aspect` again. The `marbles` cells
-  that render through `ForwardRenderPipeline` also need `forwardRenderPipeline.resize(w, h)`, which
-  rebuilds the frame buffers at the new size and keeps the expressions and the IBL textures.
-- **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer
-  events (PlayCanvas, Filament, Babylon Lite) or touch events (Rhodonite). Otherwise the browser takes
-  the drag as a scroll and sends `pointercancel` after the first move. Babylon.js sets it itself.
-  GLBoost and Grimoire.js call `preventDefault()` on the touch events, so they do not need it either.
-  Grimoire.js 1.9.28 (`oimo/eraser`) has no touch support; the sample adds it.
+  GLBoost and Hilo3d: set `camera.aspect` again. Ashes: also call `Camera.updateProjectionMatrix(cam)`.
+  Rhodonite: set `cameraComponent.aspect` again. The `marbles` cells that render through
+  `ForwardRenderPipeline` also need `forwardRenderPipeline.resize(w, h)`, which rebuilds the frame
+  buffers at the new size and keeps the expressions and the IBL textures.
+- **One-finger drags need `touch-action: none` on the canvas** when the camera listens to pointer events
+  (PlayCanvas, Filament, Babylon Lite) or touch events (Rhodonite). Otherwise the browser takes the drag
+  as a scroll and sends `pointercancel` after the first move. Babylon.js sets it itself. GLBoost,
+  Grimoire.js, ClayGL and Hilo3d call `preventDefault()` on the touch events, so they do not need it
+  either. Grimoire.js 1.9.28 (`oimo/eraser`) has no touch support; the sample adds it.
 - **Rhodonite: give the camera the vector to its target, not a rotation of the entity.** The camera
   controller orbits the end point of `cameraComponent.direction`, by default only 1 unit ahead, so a
   drag turned the camera on the spot and the scene left the view. Set `direction` to target − eye and

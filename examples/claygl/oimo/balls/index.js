@@ -286,3 +286,7 @@ window.addEventListener('keydown', function(event) {
         setWireframeVisible(!showWireframe);
     }
 });
+
+window.onresize = function () {
+    app.resize(window.innerWidth, window.innerHeight);
+};
