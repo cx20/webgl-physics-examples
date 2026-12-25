@@ -188,14 +188,23 @@ function initOimo() {
     });
 }
 
+// GLBoost sizes the canvas in device pixels only, so set its CSS size too, and keep the camera's
+// aspect ratio when the window is resized or the phone is rotated.
+function resizeCanvas() {
+    const canvas = document.getElementById("world");
+    renderer.resize(Math.round(window.innerWidth * window.devicePixelRatio), Math.round(window.innerHeight * window.devicePixelRatio));
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    if (camera) camera.aspect = window.innerWidth / window.innerHeight;
+}
+
 function initBoost() {
 
     let canvas = document.getElementById("world");
-    let width = window.innerWidth;
-    let height = window.innerHeight;
     glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
     renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:1, green:1, blue:1, alpha:1}});
-    renderer.resize(width, height);
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
     scene = glBoostContext.createScene();
     
     let texture = glBoostContext.createTexture('../../../../assets/textures/frog.jpg'); // frog.jpg
@@ -232,7 +241,7 @@ function initBoost() {
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
-        aspect: width/height,
+        aspect: window.innerWidth / window.innerHeight,
         zNear: 0.1,
         zFar: 500.0
     });

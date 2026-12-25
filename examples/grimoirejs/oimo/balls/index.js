@@ -140,7 +140,17 @@ function aimLight(id, dx, dy, dz) {
     gr("#main")("#" + id).setAttribute("rotation", new Quaternion([q[0] / n, q[1] / n, q[2] / n, q[3] / n]));
 }
 
+// Grimoire.js uses the size of <goml> both as the canvas buffer and as CSS pixels. Give it device
+// pixels; style.css keeps the canvas at the size of the page.
+function resizeCanvas() {
+    const goml = gr("#main")("goml");
+    goml.setAttribute("width", Math.round(window.innerWidth * window.devicePixelRatio));
+    goml.setAttribute("height", Math.round(window.innerHeight * window.devicePixelRatio));
+}
+
 gr(function() {
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
     aimCamera(0, 2, 30);
     // The reference's lights travel along (0.2, -1, 0.2) and (-0.5, -0.5, 0.5) in Babylon's
     // left-handed frame; z is mirrored here.

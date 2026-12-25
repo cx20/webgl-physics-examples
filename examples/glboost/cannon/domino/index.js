@@ -167,8 +167,6 @@ let dataSet = [
     "無","茶","無","無","青","青","青","青","無","無","無","無","無","無","無","無"
 ];
 
-let width = window.innerWidth;
-let height = window.innerHeight;
 
 function getRgbColor( c )
 {
@@ -269,6 +267,16 @@ CANNON.Vec3.prototype.tangents = function(t1,t2){
     }
 };
 
+// GLBoost sizes the canvas in device pixels only, so set its CSS size too, and keep the camera's
+// aspect ratio when the window is resized or the phone is rotated.
+function resizeCanvas() {
+    const canvas = document.getElementById("world");
+    renderer.resize(Math.round(window.innerWidth * window.devicePixelRatio), Math.round(window.innerHeight * window.devicePixelRatio));
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    if (camera) camera.aspect = window.innerWidth / window.innerHeight;
+}
+
 function init() {
     // initialize cannon.js's world
     world = new CANNON.World();
@@ -279,7 +287,8 @@ function init() {
     canvas = document.getElementById("world");
     glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
     renderer = glBoostContext.createRenderer({ canvas: canvas, clearColor: {red:0.2, green:0.2, blue:0.3, alpha:1}});
-    renderer.resize(width, height);
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
     scene = glBoostContext.createScene();
 
     initCamera();
@@ -306,7 +315,7 @@ function initCamera() {
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: 45.84,
-        aspect: width/height,
+        aspect: window.innerWidth / window.innerHeight,
         zNear: 0.01,
         zFar: 1000.0
     });

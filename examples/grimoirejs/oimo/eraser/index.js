@@ -5,7 +5,50 @@ const ERASER_COUNT = 200;
 function spawnPosition() {
     return [Math.random() * 12 - 6, 14 + Math.random() * 14, Math.random() * 12 - 6];
 }
+// Grimoire.js uses the size of <goml> both as the canvas buffer and as CSS pixels. Give it device
+// pixels; style.css keeps the canvas at the size of the page.
+function resizeCanvas() {
+    const goml = gr("#main")("goml");
+    goml.setAttribute("width", Math.round(window.innerWidth * window.devicePixelRatio));
+    goml.setAttribute("height", Math.round(window.innerHeight * window.devicePixelRatio));
+}
+
+// MouseCameraControl of this older Grimoire.js (1.9.28) has no touch support. Orbit on a one-finger
+// drag and zoom on a pinch, at the speeds of the newer version that the other samples use.
+function addTouchControl() {
+    const control = gr("#main")("camera").first().getComponent("MouseCameraControl");
+    const canvas = document.querySelector("canvas");
+    let last = null;
+    const read = function(e) {
+        const a = e.touches[0], b = e.touches[1];
+        return { count: e.touches.length, x: a.pageX, y: a.pageY, pinch: b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0 };
+    };
+    const start = function(e) {
+        e.preventDefault();
+        last = e.touches.length ? read(e) : null;
+    };
+    canvas.addEventListener("touchstart", start, { passive: false });
+    canvas.addEventListener("touchend", start, { passive: false });
+    canvas.addEventListener("touchmove", function(e) {
+        e.preventDefault();
+        const now = read(e);
+        if (last && now.count === last.count) {
+            if (now.count === 1) {
+                control._xsum += now.x - last.x;
+                control._ysum = Math.max(-Math.PI * 50, Math.min(Math.PI * 50, control._ysum + now.y - last.y));
+            } else {
+                control.distance = Math.max(1, control.distance + (last.pinch - now.pinch) * 0.025);
+            }
+            control._updated = true;
+        }
+        last = now;
+    }, { passive: false });
+}
+
 gr(function() {
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+    addTouchControl();
     const scene = gr("#main")("scene").single();
     for (let i = 0; i < ERASER_COUNT; i++) {
         scene.addChildByName("rigid-eraser", { position: spawnPosition() });
