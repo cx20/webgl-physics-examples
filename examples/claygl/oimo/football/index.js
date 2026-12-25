@@ -287,3 +287,7 @@ let app = clay.application.create('#main', {
         }
      }
 });
+
+window.onresize = function () {
+    app.resize(window.innerWidth, window.innerHeight);
+};

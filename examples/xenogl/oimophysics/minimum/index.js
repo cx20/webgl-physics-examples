@@ -46,11 +46,21 @@ window.addEventListener('keydown', (event) => {
 
 function initWebGL() {
     const canvas = document.createElement('canvas');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
     document.body.appendChild(canvas);
     xgl = new XenoGL.WebGL2(canvas);
     xgl.enable(XenoGL.DEPTH_TEST);
+
+    // Draw in device pixels. XenoGL has no viewport call, so set it on the canvas's own context.
+    const gl = canvas.getContext('webgl2');
+    const resizeCanvas = () => {
+        canvas.width = Math.round(window.innerWidth * window.devicePixelRatio);
+        canvas.height = Math.round(window.innerHeight * window.devicePixelRatio);
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        gl.viewport(0, 0, canvas.width, canvas.height);
+    };
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
 }
 
 function initWorld() {
