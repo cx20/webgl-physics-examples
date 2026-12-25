@@ -14,7 +14,17 @@ function aimCamera(ex, ey, ez) {
     control._lastCenter = null; // forces the next $update to re-apply the transform
 }
 
+// Grimoire.js uses the size of <goml> both as the canvas buffer and as CSS pixels. Give it device
+// pixels; style.css keeps the canvas at the size of the page.
+function resizeCanvas() {
+    const goml = gr("#main")("goml");
+    goml.setAttribute("width", Math.round(window.innerWidth * window.devicePixelRatio));
+    goml.setAttribute("height", Math.round(window.innerHeight * window.devicePixelRatio));
+}
+
 gr(function() {
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
     aimCamera(0, 2, 20);
     const scene = gr("#main")("scene").single();
     const n = scene.addChildByName("rigid-cube", {

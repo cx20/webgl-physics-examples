@@ -11,8 +11,6 @@ const CAMERA_DISTANCE = 40;
 
 // glboost var
 let canvas = document.getElementById("world");
-let width = window.innerWidth;
-let height = window.innerHeight;
 let glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
 let renderer;
 let camera;
@@ -56,13 +54,24 @@ function checkResult(result, label) {
     console.warn('[Havok] ' + label + ' returned:', result);
 }
 
+// GLBoost sizes the canvas in device pixels only, so set its CSS size too, and keep the camera's
+// aspect ratio when the window is resized or the phone is rotated.
+function resizeCanvas() {
+    const canvas = document.getElementById("world");
+    renderer.resize(Math.round(window.innerWidth * window.devicePixelRatio), Math.round(window.innerHeight * window.devicePixelRatio));
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    if (camera) camera.aspect = window.innerWidth / window.innerHeight;
+}
+
 function init() {
     scene = glBoostContext.createScene();
     renderer = glBoostContext.createRenderer({
         canvas: canvas,
         clearColor: {red: 0.17, green: 0.19, blue: 0.22, alpha: 1}
     });
-    renderer.resize(width, height);
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
 
     // Head-on camera matching the other Havok shogi samples (effective camera
     // distance 40 looking at the origin, 45 deg FOV); mouse drag orbits.
@@ -75,7 +84,7 @@ function init() {
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: CAMERA_FOVY,
-        aspect: width/height,
+        aspect: window.innerWidth / window.innerHeight,
         zNear: 0.1,
         zFar: 1000.0
     });

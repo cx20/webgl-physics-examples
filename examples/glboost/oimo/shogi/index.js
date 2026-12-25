@@ -10,8 +10,6 @@ GLBoost.CONSOLE_OUT_FOR_DEBUGGING = true;
 
 // glboost var
 let canvas = document.getElementById("world");
-let width = window.innerWidth;
-let height = window.innerHeight;
 let glBoostContext = new GLBoost.GLBoostMiddleContext(canvas);
 let renderer;
 let camera;
@@ -34,13 +32,24 @@ const DEBUG_COLOR_STATIC = new GLBoost.Vector4(0.2, 1.0, 0.4, 1.0);
 
 init();
 
+// GLBoost sizes the canvas in device pixels only, so set its CSS size too, and keep the camera's
+// aspect ratio when the window is resized or the phone is rotated.
+function resizeCanvas() {
+    const canvas = document.getElementById("world");
+    renderer.resize(Math.round(window.innerWidth * window.devicePixelRatio), Math.round(window.innerHeight * window.devicePixelRatio));
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    if (camera) camera.aspect = window.innerWidth / window.innerHeight;
+}
+
 function init() {
     scene = glBoostContext.createScene();
     renderer = glBoostContext.createRenderer({
         canvas: canvas,
         clearColor: {red: 0.17, green: 0.18, blue: 0.22, alpha: 1}
     });
-    renderer.resize(width, height);
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
     // GLBoost's camera controller rescales the eye->center distance by 1 / tan(fovy/2), so
     // pre-multiply by tan(fovy/2) to keep the framing.
     let eyeZ = CAMERA_DISTANCE * Math.tan((CAMERA_FOVY / 2) * Math.PI / 180);
@@ -50,7 +59,7 @@ function init() {
         up: new GLBoost.Vector3(0.0, 1.0, 0.0)
     }, {
         fovy: CAMERA_FOVY,
-        aspect: width/height,
+        aspect: window.innerWidth / window.innerHeight,
         zNear: 0.1,
         zFar: 1000.0
     });
