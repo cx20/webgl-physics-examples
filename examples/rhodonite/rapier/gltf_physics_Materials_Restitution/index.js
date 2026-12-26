@@ -239,16 +239,21 @@ const load = async function () {
 
   const gltfJson = await fetchGltfJsonFromGlb(MODEL_URL);
 
-  // Reference view: the camera authored in the model (its node transform and yfov 0.4 rad), fixed.
-  const camNode = gltfJson.nodes.find((n) => n.camera !== undefined) || {};
-  const camPos = camNode.translation || [0, 2.5, 7.5];
-  const camRot = camNode.rotation || [0, 0, 0, 1];
-  const cameraEntity = Rn.createCameraEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camPos);
-  cameraEntity.localRotation = Rn.Quaternion.fromCopyArray(camRot);
+  // Reference view: the camera authored in the model (yfov 0.4 rad). Drag to orbit it; no auto-rotation.
+  const camEye = [-0.02, 2.53, 7.24];
+  const camTarget = [-0.02, 0.39, 0.12];
+  const cameraEntity = Rn.createCameraControllerEntity(engine);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camEye);
   const cameraComponent = cameraEntity.getCamera();
+  // The camera controller orbits the end point of `direction`, and a vertical drag turns about the
+  // entity's own X axis. So turn the entity about Y to face the target, and give the direction as the
+  // vector to the target in the entity's space; otherwise a camera on the -Z side tilts the wrong way.
+  const [dx, dy, dz] = camTarget.map((v, i) => v - camEye[i]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([0, Math.atan2(-dx, -dz), 0]);
+  cameraComponent.direction = Rn.Vector3.fromCopyArray([0, dy, -Math.hypot(dx, dz)]);
+  cameraComponent.up = Rn.Vector3.fromCopyArray([0, 1, 0]); // the direction setter changes it
   cameraComponent.zNear = 0.1;
-  cameraComponent.zFar = 100;
+  cameraComponent.zFar = 1000;
   cameraComponent.setFovyAndChangeFocalLength(22.92);
   cameraComponent.aspect = window.innerWidth / window.innerHeight;
   window.addEventListener('resize', () => {

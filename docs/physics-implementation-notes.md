@@ -872,6 +872,11 @@ on by default.
   drag turned the camera on the spot and the scene left the view. Set `direction` to target − eye and
   leave the entity unrotated; then set `up` again, because the `direction` setter changes it. A
   double tap is the controller's own reset: it moves the camera to about 0.4 × the start distance.
+  That is enough only when the eye is straight ahead of the target on the +Z side. A vertical drag turns
+  about the entity's own X axis (the library converts an angle that is already in radians), so from −Z it
+  tilts the wrong way and from ±X it hardly tilts at all. There, turn the entity about Y to face the target
+  (`atan2(-dx, -dz)` of target − eye) and set `direction` to `(0, dy, -hypot(dx, dz))`, as the
+  `gltf_physics_*` cells do.
 - **Havok and PhysX need Safari 16.4 (iOS 16.4).** Their WASM uses SIMD (fixed-width), so an older
   Safari cannot compile it. Rapier needs Safari 15.1 (bulk memory, saturating conversions). The
   ammo.js builds use neither.
@@ -1261,8 +1266,6 @@ on the camera's view axis nearest the scene centre, for the orbit controls.
 - **`ArcRotateCamera`: pass the target to the constructor, then `setPosition(eye)`.** Calling
   `setTarget()` after constructing with `alpha/beta/radius` re-derives `beta` from the unchanged
   position, so the elevation is not the one passed in.
-- The four Rhodonite `Materials_*` cells read the camera node's transform from the file instead
-  of the table; the result is the same view.
 - **Background: plain `(0.97, 0.97, 0.98)`, on screen `(247, 247, 249)`, no skybox.** An
   environment map may still light the scene; it is not drawn. PlayCanvas hides it by taking the
   skybox layer off the camera

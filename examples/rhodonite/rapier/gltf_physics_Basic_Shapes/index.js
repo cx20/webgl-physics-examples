@@ -182,36 +182,6 @@ function computeWorldMatrices(json) {
   return world;
 }
 
-function normalize(v) {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-}
-function cross(a, b) {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-// Quaternion [x,y,z,w] orienting a camera at `eye` to look at `target` (camera looks down -Z, up = +Y).
-function lookAtQuaternion(eye, target, up) {
-  const fz = normalize([eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]]);
-  let fx = normalize(cross(up, fz));
-  if (!isFinite(fx[0])) fx = [1, 0, 0];
-  const fy = cross(fz, fx);
-  const m00 = fx[0], m10 = fx[1], m20 = fx[2];
-  const m01 = fy[0], m11 = fy[1], m21 = fy[2];
-  const m02 = fz[0], m12 = fz[1], m22 = fz[2];
-  const tr = m00 + m11 + m22;
-  let x, y, z, w;
-  if (tr > 0) {
-    const s = Math.sqrt(tr + 1.0) * 2; w = 0.25 * s; x = (m21 - m12) / s; y = (m02 - m20) / s; z = (m10 - m01) / s;
-  } else if (m00 > m11 && m00 > m22) {
-    const s = Math.sqrt(1.0 + m00 - m11 - m22) * 2; w = (m21 - m12) / s; x = 0.25 * s; y = (m01 + m10) / s; z = (m02 + m20) / s;
-  } else if (m11 > m22) {
-    const s = Math.sqrt(1.0 + m11 - m00 - m22) * 2; w = (m02 - m20) / s; x = (m01 + m10) / s; y = 0.25 * s; z = (m12 + m21) / s;
-  } else {
-    const s = Math.sqrt(1.0 + m22 - m00 - m11) * 2; w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = 0.25 * s;
-  }
-  return [x, y, z, w];
-}
-
 function initPhysics() {
   world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = FIXED_TIMESTEP;
@@ -655,13 +625,19 @@ const load = async function () {
 
   initPhysics();
 
-  // Reference view: the camera authored in the model (yfov 0.4 rad), fixed.
+  // Reference view: the camera authored in the model (yfov 0.4 rad). Drag to orbit it; no auto-rotation.
   const camEye = [-0.03, 5.09, -14.08];
   const camTarget = [0.09, 1.55, 0.29];
-  const cameraEntity = Rn.createCameraEntity(engine);
+  const cameraEntity = Rn.createCameraControllerEntity(engine);
   cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camEye);
-  cameraEntity.localRotation = Rn.Quaternion.fromCopyArray(lookAtQuaternion(camEye, camTarget, [0, 1, 0]));
   const cameraComponent = cameraEntity.getCamera();
+  // The camera controller orbits the end point of `direction`, and a vertical drag turns about the
+  // entity's own X axis. So turn the entity about Y to face the target, and give the direction as the
+  // vector to the target in the entity's space; otherwise a camera on the -Z side tilts the wrong way.
+  const [dx, dy, dz] = camTarget.map((v, i) => v - camEye[i]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([0, Math.atan2(-dx, -dz), 0]);
+  cameraComponent.direction = Rn.Vector3.fromCopyArray([0, dy, -Math.hypot(dx, dz)]);
+  cameraComponent.up = Rn.Vector3.fromCopyArray([0, 1, 0]); // the direction setter changes it
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;
   cameraComponent.setFovyAndChangeFocalLength(22.92);
