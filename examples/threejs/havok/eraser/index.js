@@ -30,7 +30,6 @@ function createStaticBox(size, pos, mat) {
     HK.HP_World_AddBody(worldId, bodyId, false);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), mat);
     mesh.position.set(pos[0], pos[1], pos[2]);
-    mesh.receiveShadow = true;
     scene.add(mesh);
     const dbg = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(size[0], size[1], size[2])),
@@ -58,23 +57,25 @@ function initThree() {
     const container = document.getElementById('container');
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x8080cc); // (0.5, 0.5, 0.8), as in the reference
-    scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x444444, 1.0));
-    scene.add(new THREE.AmbientLight(0x666666, 1.0));
+
+    // The lights of the Babylon.js + Havok reference (hemispheric 0.9 from (0.3, 1, 0.2),
+    // directional 1.2 from (0.4, 1, 0.3), no shadows), with x mirrored because Babylon.js is
+    // left-handed. The factor 2 is for the linear colour space.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.9 * 2);
+    hemi.position.set(-0.3, 1, 0.2);
+    scene.add(hemi);
+    const light = new THREE.DirectionalLight(0xffffff, 1.2 * 2);
+    light.position.set(-40, 100, 30);
+    scene.add(light);
 
     // Head-on camera matching the WebGL/WebGPU + Havok eraser samples (eye at (0,0,40) looking
     // at the origin, 45 deg FOV).
     camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 0, 40);
 
-    const light = new THREE.DirectionalLight(0xffffff, 2.0);
-    light.position.set(30, 100, 50);
-    light.castShadow = true;
-    scene.add(light);
-
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
     container.appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
@@ -95,9 +96,12 @@ function initPhysics() {
 
     const loader = new THREE.TextureLoader();
     const grassTex = loader.load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace;
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
     grassTex.repeat.set(4, 4);
-    const groundMat = new THREE.MeshLambertMaterial({ map: grassTex });
+    // Unlit: the reference's lights add up to more than 1 on the floor and Babylon.js clamps the sum,
+    // so it shows the grass as it is.
+    const groundMat = new THREE.MeshBasicMaterial({ map: grassTex });
 
     // Small low floor (no walls), matching the other Havok eraser samples: a 20 x 0.1 x 20 slab
     // at y = -10 that the heap overflows.
