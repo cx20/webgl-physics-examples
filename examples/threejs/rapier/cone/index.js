@@ -79,7 +79,6 @@ function addStaticBox(size, position, transparent = false) {
     const mesh = new THREE.Mesh(buffgeoBox, mat);
     mesh.scale.set(size[0], size[1], size[2]);
     mesh.position.set(position[0], position[1], position[2]);
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
     addColliderWireframe(mesh, buffgeoBox, true);
@@ -93,13 +92,22 @@ async function init() {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x3d4047);
-    scene.add(new THREE.AmbientLight(0x3D4143));
+    // The lights of the Babylon.js + Havok reference: hemispheric 0.8 from (1, 1, 0), directional
+    // 1.2 from (0.4, 1, 0.3). Like the camera, they keep the x of the left-handed reference, so they
+    // light the same sides of the slab. The factor 2 is for the linear colour space.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.8 * 2);
+    hemi.position.set(1, 1, 0);
+    scene.add(hemi);
 
-    light = new THREE.DirectionalLight(0xffffff, 1);
-    light.position.set(30, 100, 50);
-    light.target.position.set(0, 0, 0);
+    light = new THREE.DirectionalLight(0xffffff, 1.2 * 2);
+    light.position.set(20, 50, 15);
     light.castShadow = true;
-    light.shadow.camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
+    // The shadow camera covers the whole slab.
+    light.shadow.camera.left = light.shadow.camera.bottom = -30;
+    light.shadow.camera.right = light.shadow.camera.top = 30;
+    light.shadow.camera.far = 120;
+    light.shadow.mapSize.set(2048, 2048);
+    light.shadow.normalBias = 0.05;
     scene.add(light);
 
     buffgeoCone = new THREE.CylinderGeometry(0.1, CONE_RADIUS, CONE_HALF_HEIGHT * 2, 20);
@@ -107,10 +115,12 @@ async function init() {
 
     const loader = new THREE.TextureLoader();
     const texture = loader.load('../../../../assets/textures/carrot.jpg');
+    texture.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it looks washed out
 
     matCone = new THREE.MeshLambertMaterial({ map: texture });
-    matGround = new THREE.MeshLambertMaterial({ color: 0x3D4143 });
-    matGroundTrans = new THREE.MeshLambertMaterial({ color: 0x3D4143, transparent: true, opacity: 0.6 });
+    // Under these lights the slab's top shows the reference's grey-blue (about 106, 112, 124).
+    matGround = new THREE.MeshLambertMaterial({ color: 0x666a77 });
+    matGroundTrans = new THREE.MeshLambertMaterial({ color: 0x4a4d55, transparent: true, opacity: 0.6 });
 
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);

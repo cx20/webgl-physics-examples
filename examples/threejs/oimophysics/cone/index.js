@@ -92,13 +92,22 @@ function init() {
     content = new THREE.Object3D();
     scene.add(content);
 
-    scene.add(new THREE.AmbientLight(0x3D4143));
+    // The lights of the Babylon.js + Havok reference: hemispheric 0.8 from (1, 1, 0), directional
+    // 1.2 from (0.4, 1, 0.3). Like the camera, they keep the x of the left-handed reference, so they
+    // light the same sides of the slab. The factor 2 is for the linear colour space.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.8 * 2);
+    hemi.position.set(1, 1, 0);
+    scene.add(hemi);
 
-    light = new THREE.DirectionalLight(0xffffff, 1);
-    light.position.set(30, 100, 50);
-    light.target.position.set(0, 0, 0);
+    light = new THREE.DirectionalLight(0xffffff, 1.2 * 2);
+    light.position.set(20, 50, 15);
     light.castShadow = true;
-    light.shadow.camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
+    // The shadow camera covers the whole slab.
+    light.shadow.camera.left = light.shadow.camera.bottom = -30;
+    light.shadow.camera.right = light.shadow.camera.top = 30;
+    light.shadow.camera.far = 120;
+    light.shadow.mapSize.set(2048, 2048);
+    light.shadow.normalBias = 0.05;
     scene.add(light);
 
     buffgeoCylinder = new THREE.CylinderGeometry(0.1,1,4,20);
@@ -109,17 +118,19 @@ function init() {
     for (let i = 0; i < dataSet.length; i++) {
         let imageFile = dataSet[i].imageFile;
         textures[i] = loader.load(imageFile);
+        textures[i].colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it looks washed out
         matCylinders[i] = new THREE.MeshLambertMaterial({
             map: textures[i],
             name: 'sph' + i
         });
     }
+    // Under these lights the slab's top shows the reference's grey-blue (about 106, 112, 124).
     matGround = new THREE.MeshLambertMaterial({
-        color: 0x3D4143,
+        color: 0x666a77,
         transparent: false
     });
     matGroundTrans = new THREE.MeshLambertMaterial({
-        color: 0x3D4143,
+        color: 0x4a4d55,
         transparent: true,
         opacity: 0.6
     });
@@ -154,7 +165,6 @@ function addStaticBox(size, position, rotation, spec) {
     else scene.add(mesh);
     grounds.push(mesh);
     addColliderWireframe(mesh, buffgeoBox, true);
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
 }
 

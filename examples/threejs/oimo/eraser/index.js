@@ -102,10 +102,15 @@ function init() {
     content = new THREE.Object3D();
     scene.add(content);
     
-    scene.add( new THREE.AmbientLight( 0x3D4143 ) );
+    // The lights of the Babylon.js + Havok reference (hemispheric 0.9 from (0.3, 1, 0.2),
+    // directional 1.2 from (0.4, 1, 0.3)), with x mirrored because Babylon.js is left-handed. The
+    // factor 2 is for the linear colour space.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.9 * 2);
+    hemi.position.set(-0.3, 1, 0.2);
+    scene.add(hemi);
     
-    light = new THREE.DirectionalLight( 0xffffff , 1);
-    light.position.set( 300, 1000, 500 );
+    light = new THREE.DirectionalLight(0xffffff, 1.2 * 2);
+    light.position.set(-400, 1000, 300);
     light.target.position.set( 0, 0, 0 );
     light.castShadow = true;
     scene.add( light );
@@ -117,14 +122,11 @@ function init() {
     
     let loader = new THREE.TextureLoader();
 
-    materials = [
-       new THREE.MeshLambertMaterial({map: loader.load('../../../../assets/textures/eraser_003/eraser_right.png')}),
-       new THREE.MeshLambertMaterial({map: loader.load('../../../../assets/textures/eraser_003/eraser_left.png')}),
-       new THREE.MeshLambertMaterial({map: loader.load('../../../../assets/textures/eraser_003/eraser_top.png')}),
-       new THREE.MeshLambertMaterial({map: loader.load('../../../../assets/textures/eraser_003/eraser_bottom.png')}),
-       new THREE.MeshLambertMaterial({map: loader.load('../../../../assets/textures/eraser_003/eraser_front.png')}),
-       new THREE.MeshLambertMaterial({map: loader.load('../../../../assets/textures/eraser_003/eraser_back.png')})
-    ];
+    materials = ['right', 'left', 'top', 'bottom', 'front', 'back'].map((name) => {
+        const map = loader.load(`../../../../assets/textures/eraser_003/eraser_${name}.png`);
+        map.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it looks washed out
+        return new THREE.MeshLambertMaterial({ map });
+    });
 
     buffgeoMono.groups = [];
     var triangles = 2;
@@ -140,9 +142,12 @@ function init() {
     matBox = new THREE.MeshLambertMaterial( {  map: basicTexture(0), name:'box' } );
     //matMono = new THREE.MeshFaceMaterial( materials );
     const grassTex = loader.load('../../../../assets/textures/grass.jpg');
+    grassTex.colorSpace = THREE.SRGBColorSpace;
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
     grassTex.repeat.set(4, 4);
-    matGround = new THREE.MeshLambertMaterial( { map: grassTex } );
+    // Unlit: the reference's lights add up to more than 1 on the floor and Babylon.js clamps the sum,
+    // so it shows the grass as it is.
+    matGround = new THREE.MeshBasicMaterial({ map: grassTex });
     matGroundTrans = new THREE.MeshLambertMaterial( { color: 0x3D4143, transparent:true, opacity:0.6 } );
     
     renderer = new THREE.WebGLRenderer({precision: "mediump", antialias:false });
