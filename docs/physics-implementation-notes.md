@@ -1228,6 +1228,11 @@ Notes:
   mapping compresses a clear colour of `1.0` to an off‑white `(249, 247, 248)`; `1.5` gives pure
   white. CZPG's `renderer.setSize('100%', '100%')` keeps the viewport of the old 150‑px canvas,
   so the sample sets `gl.viewport` again after resizing.
+- **three.js: `DoubleSide` also flips the normal of a back-facing triangle.** Stored normals that
+  point outward on triangles wound clockwise are then lit from the inside. The shogi piece mixes
+  both windings, so in `threejs/wgsl_compute/shogi` the back and most sides were nearly black. Use
+  `geometry.computeVertexNormals()`, which follows the winding, as the other three.js shogi cells
+  do.
 - The `wgsl_compute` *Minimum* drops the cube **level** instead of with the 10° tilt: the solver
   turns the tilted landing into a tumble toward the camera and the cube comes to rest on its
   side, while the reference settles on its base.
