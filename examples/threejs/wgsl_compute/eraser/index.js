@@ -79,14 +79,19 @@ async function initScene() {
     camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 0, 40);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.5, 0.9, 0.35).normalize();
+    // The lights of the Babylon.js + Havok reference (hemispheric 0.9 from (0.3, 1, 0.2),
+    // directional 1.2 from (0.4, 1, 0.3)), with x mirrored because Babylon.js is left-handed. The
+    // factor 2 is for the linear colour space, as in the shogi sample.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.9 * 2);
+    hemi.position.set(-0.3, 1, 0.2);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.2 * 2);
+    dir.position.set(-0.4, 1, 0.3);
     scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x505050));
 
-    // Ground (visual)
+    // Ground (visual). The colour shows the same top as in babylonjs/wgsl_compute.
     const groundGeo = new THREE.BoxGeometry(20, 0.1, 20);
-    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0x424347 }));
+    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0x6c707e }));
     groundMesh.position.set(0, GROUND_VISUAL_Y, 0);
     scene.add(groundMesh);
 
@@ -102,6 +107,9 @@ async function initScene() {
     const textures = await Promise.all(
         ERASER_TEXTURES.map(src => new Promise(res => texLoader.load(src, res)))
     );
+    for (const t of textures) {
+        t.colorSpace = THREE.SRGBColorSpace; // the images are sRGB; without this they look washed out
+    }
     const materials = textures.map(t => new THREE.MeshLambertMaterial({ map: t }));
 
     // Eraser box: full size 2*EHE per axis

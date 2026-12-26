@@ -15,12 +15,12 @@ const CONE_RADIUS_RATIO = 0.25;
 const staticData = [
     // Slab colour chosen so that its top shows the reference's grey-blue (about 106, 112, 124);
     // darker, it disappeared into the background.
-    { pos: [0, -2, 0],      scale: [20, 2, 20],   color: 0xa0a8b9 },
+    { pos: [0, -2, 0],      scale: [20, 2, 20],   color: 0x666a77 },
     // Walls see-through (opacity 0.6) as in the reference, so the cones inside stay visible.
-    { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: 0x404749, opacity: 0.6 },
-    { pos: [0, 1.53,  3.25], scale: [6.2, 5, 0.5], color: 0x404749, opacity: 0.6 },
-    { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x404749, opacity: 0.6 },
-    { pos: [ 3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x404749, opacity: 0.6 },
+    { pos: [0, 1.53, -3.25], scale: [6.2, 5, 0.5], color: 0x4a4d55, opacity: 0.6 },
+    { pos: [0, 1.53,  3.25], scale: [6.2, 5, 0.5], color: 0x4a4d55, opacity: 0.6 },
+    { pos: [-3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x4a4d55, opacity: 0.6 },
+    { pos: [ 3.25, 1.53, 0], scale: [0.5, 5, 6.2], color: 0x4a4d55, opacity: 0.6 },
 ];
 
 function quatFromEuler(x, y, z) {
@@ -91,10 +91,16 @@ async function initScene() {
     // Reference view direction (eye (18, 20, 30) -> origin, 60 degree FOV) at this cell's half-size scene.
     camera.position.set(9, GROUND_Y + 10, 15);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.55, 0.9, 0.35).normalize();
+    // The lights of the Babylon.js + Havok reference: hemispheric 0.8 from (1, 1, 0), directional
+    // 1.2 from (0.4, 1, 0.3). Like the camera, they keep the x of the left-handed reference, so they
+    // light the same sides of the slab. The factor 2 is for the linear colour space, as in the shogi
+    // sample.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.8 * 2);
+    hemi.position.set(1, 1, 0);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.2 * 2);
+    dir.position.set(0.4, 1, 0.3);
     scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x404040));
 
     // Static objects
     for (const d of staticData) {
@@ -114,6 +120,7 @@ async function initScene() {
 
     const texLoader = new THREE.TextureLoader();
     const carrotTex = await new Promise(res => texLoader.load(CONE_TEXTURE, res));
+    carrotTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it looks washed out
     carrotTex.wrapS = carrotTex.wrapT = THREE.RepeatWrapping;
 
     const coneInfos = createConeInfos();
