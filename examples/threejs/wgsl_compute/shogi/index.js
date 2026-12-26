@@ -27,19 +27,6 @@ const positions = new Float32Array([
     -0.35*pw, 0.5*ph,  0.4*pd,  -0.35*pw, 0.5*ph, -0.4*pd,   0.0*pw,  0.6*ph, -0.35*pd,  0.0*pw,  0.6*ph,  0.35*pd,
 ]);
 
-const normals = new Float32Array([
-     0,  0.0599,  0.9982,   0,  0.0599,  0.9982,   0,  0.0599,  0.9982,   0,  0.0599,  0.9982,
-     0, -0.0599, -0.9982,   0, -0.0599, -0.9982,   0, -0.0599, -0.9982,   0, -0.0599, -0.9982,
-     0,  1,  0,   0,  1,  0,   0,  1,  0,   0,  1,  0,
-     0, -1,  0,   0, -1,  0,   0, -1,  0,   0, -1,  0,
-     0.9889,  0.1483,  0,   0.9889,  0.1483,  0,   0.9889,  0.1483,  0,   0.9889,  0.1483,  0,
-    -0.9889,  0.1483,  0,  -0.9889,  0.1483,  0,  -0.9889,  0.1483,  0,  -0.9889,  0.1483,  0,
-     0,  0.0995,  0.995,   0,  0.0995,  0.995,   0,  0.0995,  0.995,
-     0, -0.0995, -0.995,   0, -0.0995, -0.995,   0, -0.0995, -0.995,
-     0.2747,  0.9615,  0,   0.2747,  0.9615,  0,   0.2747,  0.9615,  0,   0.2747,  0.9615,  0,
-    -0.2747,  0.9615,  0,  -0.2747,  0.9615,  0,  -0.2747,  0.9615,  0,  -0.2747,  0.9615,  0,
-]);
-
 const texCoords = new Float32Array([
     0.5, 0.5,   0.75, 0.5,   0.75-0.25/8, 1.0,   0.5+0.25/8, 1.0,
     0.5, 0.5,   0.25, 0.5,   0.25+0.25/8, 1.0,   0.5-0.25/8, 1.0,
@@ -110,13 +97,19 @@ async function initScene() {
     camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 0, 40);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(0.5, 0.9, 0.35).normalize();
+    // The lights of the Babylon.js + Havok reference (hemispheric 0.9 from (1, 1, 0), directional
+    // 1.4 from (0.4, 1, 0.3)), with x mirrored because Babylon.js is left-handed. The factor 2 is
+    // for the linear colour space: it gives lit faces the brightness of the reference.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.9 * 2);
+    hemi.position.set(-1, 1, 0);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.4 * 2);
+    dir.position.set(-0.4, 1, 0.3);
     scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x404040));
 
+    // Under these lights the colour gives the top the (124, 129, 144) of the reference.
     const groundGeo = new THREE.BoxGeometry(13, 0.1, 13);
-    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0x888899 }));
+    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0x6f7380 }));
     groundMesh.position.set(0, GROUND_VISUAL_Y, 0);
     scene.add(groundMesh);
 
@@ -129,13 +122,16 @@ async function initScene() {
 
     const texLoader = new THREE.TextureLoader();
     const shogiTex = await new Promise(res => texLoader.load(SHOGI_TEXTURE, res));
+    shogiTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it looks washed out
     shogiTex.flipY = false; // UV coords match WebGPU convention (v=0 at top)
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(texCoords, 2));
     geo.setIndex(new THREE.Uint16BufferAttribute(indices, 1));
+    // Some triangles are wound clockwise. DoubleSide turns the normal of a back face around, so the
+    // normals must follow the winding, or those faces are lit from the inside.
+    geo.computeVertexNormals();
 
     const mat = new THREE.MeshLambertMaterial({ map: shogiTex, side: THREE.DoubleSide });
 
