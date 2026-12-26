@@ -10,6 +10,11 @@ body {
   font: 30px sans-serif;
 }
 
+/* Without this the browser takes a one-finger drag as a scroll and the camera stops turning. */
+canvas {
+  touch-action: none;
+}
+
 #hint {
   position: fixed;
   top: 8px;
