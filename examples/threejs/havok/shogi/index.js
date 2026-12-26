@@ -116,25 +116,34 @@ function initThree() {
   const container = document.getElementById('container');
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x2b2f38);
-  scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x2a2a2a, 0.9));
-  scene.add(new THREE.AmbientLight(0x666666, 1.3));
+  // The lights of the Babylon.js + Havok reference (hemispheric 0.9 from (1, 1, 0), directional
+  // 1.4 from (0.4, 1, 0.3)), with x mirrored because Babylon.js is left-handed. The factor 2 is
+  // for the linear colour space: it gives lit faces the brightness of the reference.
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.9 * 2);
+  hemi.position.set(-1, 1, 0);
+  scene.add(hemi);
 
   // Head-on camera matching the WebGL/WebGPU + Havok shogi samples (eye at (0,0,40) looking at
   // the origin, 45 deg FOV).
   camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
   camera.position.set(0, 0, 40);
 
-  const light = new THREE.DirectionalLight(0xffffff, 2.1);
-  light.position.set(30, 100, 50);
+  const light = new THREE.DirectionalLight(0xffffff, 1.4 * 2);
+  light.position.set(-20, 50, 15);
   light.castShadow = true;
+  // The default shadow camera (10 x 10) covers only a part of the heap.
+  light.shadow.camera.left = light.shadow.camera.bottom = -20;
+  light.shadow.camera.right = light.shadow.camera.top = 20;
+  light.shadow.camera.far = 100;
+  light.shadow.mapSize.set(2048, 2048);
+  // Not normalBias: it would push the faces wound clockwise into their own shadow.
+  light.shadow.bias = -0.001;
   scene.add(light);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
   container.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
@@ -156,12 +165,14 @@ function initPhysics() {
 
   const loader = new THREE.TextureLoader();
   const shogiTex = loader.load('../../../../assets/textures/shogi_001/shogi.png');
+  shogiTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it looks washed out
   shogiTex.wrapS = THREE.ClampToEdgeWrapping;
   shogiTex.wrapT = THREE.ClampToEdgeWrapping;
   shogiTex.flipY = false;
 
   const shogiMat = new THREE.MeshLambertMaterial({ map: shogiTex, side: THREE.DoubleSide });
-  const groundMat = new THREE.MeshLambertMaterial({ color: 0x3D4143 });
+  // Under these lights the colour gives the top the (124, 129, 144) of the reference.
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0x6f7380 });
 
   // Small, low floor (no walls), matching the WebGL/WebGPU + Havok shogi samples: a
   // 13 x 0.1 x 13 slab at y = -10 that the heap overflows.

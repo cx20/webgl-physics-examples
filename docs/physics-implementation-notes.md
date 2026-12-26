@@ -1232,7 +1232,8 @@ Notes:
   point outward on triangles wound clockwise are then lit from the inside. The shogi piece mixes
   both windings, so in `threejs/wgsl_compute/shogi` the back and most sides were nearly black. Use
   `geometry.computeVertexNormals()`, which follows the winding, as the other three.js shogi cells
-  do.
+  do. For shadows use `light.shadow.bias`, not `normalBias`: the latter moves along the unflipped
+  normal and pushes those faces into their own shadow.
 - The `wgsl_compute` *Minimum* drops the cube **level** instead of with the 10° tilt: the solver
   turns the tilted landing into a tumble toward the camera and the cube comes to rest on its
   side, while the reference settles on its base.
