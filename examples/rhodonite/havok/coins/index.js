@@ -539,15 +539,20 @@ async function load() {
     return meshRenderer ? meshRenderer.setIBLCubeMap(diffuseCubeTexture, specularCubeTexture) : null;
   }))).catch((e) => console.error('IBL cube maps failed:', e));
 
-  const cameraEntity = Rn.createCameraControllerEntity(engine);
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([20.17, 5.81, 11.64]);
   // Reference view: Babylon.js ArcRotateCamera(alpha -30 deg, beta 76 deg, radius 24) about the origin,
   // then setTarget((0, -8, 0)), which keeps the eye where it is: (20.17, 5.81, 11.64) right-handed,
   // 27.07 from the target and 30.66 deg above it.
+  const camEye = [20.17, 5.81, 11.64];
+  const camTarget = [0, -8, 0];
+  const cameraEntity = Rn.createCameraControllerEntity(engine);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camEye);
   const cameraComponent = cameraEntity.getCamera();
-  // Give the direction as the vector to the target, not as a rotation of the entity: the camera
-  // controller orbits the point at its end. By default that point is only 1 unit ahead.
-  cameraComponent.direction = Rn.Vector3.subtract(Rn.Vector3.fromCopyArray([0, -8, 0]), cameraEntity.localPosition);
+  // The camera controller orbits the end point of `direction`, and a vertical drag turns about the
+  // entity's own X axis. So turn the entity about Y to face the target, and give the direction as the
+  // vector to the target in the entity's space; otherwise a camera off the Z axis tilts the wrong way.
+  const [dx, dy, dz] = camTarget.map((v, i) => v - camEye[i]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([0, Math.atan2(-dx, -dz), 0]);
+  cameraComponent.direction = Rn.Vector3.fromCopyArray([0, dy, -Math.hypot(dx, dz)]);
   cameraComponent.up = Rn.Vector3.fromCopyArray([0, 1, 0]); // the direction setter changes it
   cameraComponent.zNear = 0.1;
   cameraComponent.zFar = 1000;

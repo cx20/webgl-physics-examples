@@ -876,7 +876,7 @@ on by default.
   about the entity's own X axis (the library converts an angle that is already in radians), so from −Z it
   tilts the wrong way and from ±X it hardly tilts at all. There, turn the entity about Y to face the target
   (`atan2(-dx, -dz)` of target − eye) and set `direction` to `(0, dy, -hypot(dx, dz))`, as the
-  `gltf_physics_*` cells do.
+  `marbles`, `coins`, `cone` and `gltf_physics_*` cells do.
 - **Havok and PhysX need Safari 16.4 (iOS 16.4).** Their WASM uses SIMD (fixed-width), so an older
   Safari cannot compile it. Rapier needs Safari 15.1 (bulk memory, saturating conversions). The
   ammo.js builds use neither.

@@ -193,13 +193,18 @@ const load = async function() {
 
 
   // Camera
-  const cameraEntity = Rn.createCameraControllerEntity(engine);
   // Reference view: 30 units from the origin, 60 deg from the vertical, looking down -x.
-  cameraEntity.localPosition = Rn.Vector3.fromCopyArray([25.98, 15, 0]);
+  const camEye = [25.98, 15, 0];
+  const camTarget = [0, 0, 0];
+  const cameraEntity = Rn.createCameraControllerEntity(engine);
+  cameraEntity.localPosition = Rn.Vector3.fromCopyArray(camEye);
   const cameraComponent = cameraEntity.getCamera();
-  // Give the direction as the vector to the target, not as a rotation of the entity: the camera
-  // controller orbits the point at its end. By default that point is only 1 unit ahead.
-  cameraComponent.direction = Rn.Vector3.subtract(Rn.Vector3.fromCopyArray([0, 0, 0]), cameraEntity.localPosition);
+  // The camera controller orbits the end point of `direction`, and a vertical drag turns about the
+  // entity's own X axis. So turn the entity about Y to face the target, and give the direction as the
+  // vector to the target in the entity's space; otherwise a camera off the Z axis tilts the wrong way.
+  const [dx, dy, dz] = camTarget.map((v, i) => v - camEye[i]);
+  cameraEntity.localEulerAngles = Rn.Vector3.fromCopyArray([0, Math.atan2(-dx, -dz), 0]);
+  cameraComponent.direction = Rn.Vector3.fromCopyArray([0, dy, -Math.hypot(dx, dz)]);
   cameraComponent.up = Rn.Vector3.fromCopyArray([0, 1, 0]); // the direction setter changes it
   cameraComponent.zNear = 0.01;
   cameraComponent.zFar = 1000;
