@@ -1,7 +1,7 @@
 import Rn from 'rhodonite';
 import HavokPhysics from '@babylonjs/havok';
 
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/JointTypes/JointTypes.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/JointTypes/JointTypes.glb';
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -30;
 const RESET_Y_THRESHOLD_TOP = 60;

@@ -4,7 +4,7 @@ let canvas;
 let rigidBodyLoaderPromise;
 let physicsExtensionsRegistered = false;
 
-const MODEL_ROOT = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Triggers/';
+const MODEL_ROOT = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Triggers/';
 const MODEL_FILE = 'Triggers.glb';
 const HAVOK_WASM_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/HavokPhysics.wasm';
 const RIGID_BODY_LOADER_URL = 'https://cx20.github.io/gltf-test/libs/babylonjs/dev/babylon-gltf-rigid-body-loader.js';

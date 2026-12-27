@@ -1,8 +1,8 @@
 'use strict';
 
 // ── glTF source ──────────────────────────────────────────────────────────────
-const GLB_URL  = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Friction/Materials_Friction.glb';
-const GLTF_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Friction/Materials_Friction.gltf';
+const GLB_URL  = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Materials_Friction/Materials_Friction.glb';
+const GLTF_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Materials_Friction/Materials_Friction.gltf';
 
 // ── Physics scene definition (extracted from glTF) ───────────────────────────
 // All data taken directly from Materials_Friction.gltf node/shape data.

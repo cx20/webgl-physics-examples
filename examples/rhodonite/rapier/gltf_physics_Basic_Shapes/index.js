@@ -4,7 +4,7 @@ import Rn from 'rhodonite';
 // KHR_physics_rigid_bodies / KHR_implicit_shapes extensions and builds matching Rapier colliders.
 // Mirrors the Rhodonite + Havok Basic Shapes sample, with the physics engine swapped to Rapier.
 
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/ShapeTypes/ShapeTypes.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/ShapeTypes/ShapeTypes.glb';
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -20;
 

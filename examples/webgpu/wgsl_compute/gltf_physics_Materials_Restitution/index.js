@@ -1,8 +1,8 @@
 'use strict';
 
 // ── glTF source ──────────────────────────────────────────────────────────────
-const GLB_URL  = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Restitution/Materials_Restitution.glb';
-const GLTF_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Restitution/Materials_Restitution.gltf';
+const GLB_URL  = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Materials_Restitution/Materials_Restitution.glb';
+const GLTF_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Materials_Restitution/Materials_Restitution.gltf';
 
 // ── Physics scene definition (extracted from glTF) ───────────────────────────
 // All data taken directly from Materials_Restitution.gltf node/shape data.

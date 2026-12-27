@@ -5,7 +5,7 @@ let canvas;
 let rigidBodyLoaderPromise;
 let physicsExtensionsRegistered = false;
 
-const MODEL_ROOT = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Materials_Restitution/';
+const MODEL_ROOT = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Materials_Restitution/';
 const MODEL_FILE = 'Materials_Restitution.glb';
 
 function ensureRigidBodyLoader() {

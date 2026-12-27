@@ -10,7 +10,7 @@ import HavokPhysics from '@babylonjs/havok';
 
 // Khronos glTF Physics sample (KHR_physics_rigid_bodies + KHR_implicit_shapes).
 // Same asset the three.js / Rhodonite / PlayCanvas examples load.
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/JointTypes/JointTypes.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/JointTypes/JointTypes.glb';
 
 // Babylon Lite has no built-in glTF-physics loader, so we parse the glb's physics extensions
 // ourselves and drive each body with the Lite Havok wrapper. Bodies are reconstructed at the Babylon

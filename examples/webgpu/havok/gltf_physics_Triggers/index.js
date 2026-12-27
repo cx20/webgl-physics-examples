@@ -1,7 +1,7 @@
 import HavokPhysics from '@babylonjs/havok';
 const { mat4, vec3, quat } = glMatrix;
 
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Triggers/Triggers.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Triggers/Triggers.glb';
 let showWireframe = true;
 const IDENTITY_QUATERNION = [0, 0, 0, 1];
 const RESET_Y_THRESHOLD = -20;

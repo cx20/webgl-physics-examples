@@ -8,7 +8,7 @@ const groundFragmentWGSL = document.getElementById('gfs').textContent;
 const wireVertexWGSL = document.getElementById('wvs').textContent;
 const wireFragmentWGSL = document.getElementById('wfs').textContent;
 
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/ShapeTypes/ShapeTypes.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/ShapeTypes/ShapeTypes.glb';
 const GROUND_Y = 0.0;
 const SUBSTEPS = 6;
 const STATE_FLOATS = 16;
