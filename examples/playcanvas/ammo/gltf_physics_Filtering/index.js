@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
 const PC_ROOT = 'https://cx20.github.io/gltf-test/libs/playcanvas/dev';
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Filtering/Filtering.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Filtering/Filtering.glb';
 const RESET_Y_THRESHOLD = -20;
 
 pc.WasmModule.setConfig('Ammo', {

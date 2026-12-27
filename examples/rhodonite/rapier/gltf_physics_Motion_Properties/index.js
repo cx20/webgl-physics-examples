@@ -5,7 +5,7 @@ import Rn from 'rhodonite';
 // (initial velocities, gravity factor, locked inertia axes). Mirrors the Rhodonite + Havok
 // Motion Properties sample, with the physics engine swapped to Rapier.
 
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/MotionProperties/MotionProperties.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/MotionProperties/MotionProperties.glb';
 const FIXED_TIMESTEP = 1 / 60;
 const RESET_Y_THRESHOLD = -20;
 const RESET_Y_THRESHOLD_TOP = 50;

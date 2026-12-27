@@ -9,7 +9,7 @@ import HavokPhysics from '@babylonjs/havok';
 
 // Khronos glTF Physics sample (KHR_physics_rigid_bodies + KHR_implicit_shapes).
 // Same asset the three.js / Rhodonite / PlayCanvas examples load.
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/Triggers/Triggers.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/Triggers/Triggers.glb';
 
 const TRIGGER_BASE = [0.85, 0.2, 0.2];
 const TRIGGER_ACTIVE = [0.2, 0.9, 0.35];

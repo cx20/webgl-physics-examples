@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
 const PC_ROOT = 'https://cx20.github.io/gltf-test/libs/playcanvas/dev';
-const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/master/samples/MotionProperties/MotionProperties.glb';
+const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/MotionProperties/MotionProperties.glb';
 const RESET_Y_THRESHOLD     = -20;
 const RESET_Y_THRESHOLD_TOP = 50;
 
@@ -583,7 +583,7 @@ function init() {
 
     // IBL: load prefiltered env atlas for reflections + ambient
     const envAtlasAsset = new pc.Asset('envAtlas', 'texture', {
-        url: 'https://raw.githubusercontent.com/playcanvas/engine/main/examples/assets/cubemaps/helipad-env-atlas.png'
+        url: 'https://raw.githubusercontent.com/playcanvas/engine/c76b6ff5c608484d46be0047803697ef97634b68/examples/assets/cubemaps/helipad-env-atlas.png'
     });
     // Safari rejects the image from the other origin without this, which leaves the bodies black.
     envAtlasAsset.options = { crossOrigin: 'anonymous' };
