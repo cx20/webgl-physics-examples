@@ -12,7 +12,6 @@ import HavokPhysics from '@babylonjs/havok';
 const BASE_URL = 'https://cx20.github.io/gltf-test';
 const DUCK_URL = BASE_URL + '/sampleModels/Duck/glTF/Duck.gltf';
 const ENV_URL = BASE_URL + '/textures/env/papermillSpecularHDR.env';
-const BRDF_URL = 'https://esm.sh/gh/BabylonJS/Babylon-Lite@master/packages/babylon-lite/assets/brdf-lut.png';
 const PHYSICS_SCALE = 1 / 10;
 const COIN_INTERVAL = 3; // place a coin on every 3rd duck index, matching the Babylon.js sample
 
@@ -65,7 +64,7 @@ async function main() {
     // IBL + skybox + BRDF LUT (PBR materials need these; also enables tone mapping).
     // IBL + skybox + BRDF LUT (PBR needs these). loadEnvironment also enables the ACES tone
     // mapping that lifts the HDR reflections into a bright, vivid range, so it is kept on.
-    await loadEnvironment(scene, ENV_URL, { brdfUrl: BRDF_URL, skyboxUrl: ENV_URL, skyboxSize: 10000, skipGround: true });
+    await loadEnvironment(scene, ENV_URL, { skyboxUrl: ENV_URL, skyboxSize: 10000, skipGround: true });
 
     const fpsEl = document.getElementById('fps');
     let lastTime = performance.now();

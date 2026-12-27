@@ -11,7 +11,6 @@ import HavokPhysics from '@babylonjs/havok';
 const BASE_URL = 'https://cx20.github.io/gltf-test';
 const MODEL_URL = BASE_URL + '/tutorialModels/IridescenceMetallicSpheres/glTF/IridescenceMetallicSpheres.gltf';
 const ENV_URL = BASE_URL + '/textures/env/papermillSpecularHDR.env';
-const BRDF_URL = 'https://esm.sh/gh/BabylonJS/Babylon-Lite@master/packages/babylon-lite/assets/brdf-lut.png';
 const PHYSICS_SCALE = 1 / 10;
 
 function randomNumber(min, max) {
@@ -78,7 +77,7 @@ async function main() {
     // tone mapping (exposure 0.8), which lifts the HDR reflections into a bright, vivid range —
     // the metallic spheres are lit purely by this IBL, so the tone mapping is kept on (matching
     // the Babylon Lite glTF reference at cx20/gltf-test).
-    await loadEnvironment(scene, ENV_URL, { brdfUrl: BRDF_URL, skyboxUrl: ENV_URL, skyboxSize: 10000, skipGround: true });
+    await loadEnvironment(scene, ENV_URL, { skyboxUrl: ENV_URL, skyboxSize: 10000, skipGround: true });
 
     const fpsEl = document.getElementById('fps');
     let lastTime = performance.now();
