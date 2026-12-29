@@ -58,16 +58,17 @@ async function initScene() {
     // Reference view: 30 units from a point 1.5 above the ground, 60 deg from the vertical.
     camera.position.set(25.98, GROUND_Y + 16.5, 0);
 
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
+    const dir = new THREE.DirectionalLight(0xffffff, 3);
     dir.position.set(0.55, 0.9, 0.35).normalize();
     scene.add(dir);
-    scene.add(new THREE.AmbientLight(0x404040));
+    scene.add(new THREE.AmbientLight(0x404040, 3));
 
     // Ground
     const texLoader = new THREE.TextureLoader();
     const grassTex  = await new Promise(res => texLoader.load(GROUND_TEXTURE_FILE, res));
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
     grassTex.repeat.set(8, 8);
+    grassTex.colorSpace = THREE.SRGBColorSpace; // the image is sRGB; without this it is drawn washed out
 
     const groundGeo  = new THREE.BoxGeometry(80, 2, 80);
     const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0xddddcc, map: grassTex }));
