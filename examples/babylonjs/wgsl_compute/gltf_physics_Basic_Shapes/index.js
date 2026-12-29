@@ -29,7 +29,7 @@ const WIRE_UBO_SIZE = 160;
 const SIM_PARAMS_SIZE = 32;
 const TRIANGLE_FLOATS = 16;
 const SHOW_STATIC_MESHES = true;
-const START_HEIGHT_OFFSET = 5.0;
+const START_HEIGHT_OFFSET = 0.0;
 
 const canvas = document.getElementById('c');
 let device, format, depthTexture;
