@@ -890,7 +890,7 @@ async function init() {
     // Flatten every body's sample points into one buffer; each body stores its [start, count].
     const allSamples = [];
     for (const body of bodyRecords) {
-        body.sampleStart = allSamples.length;
+        body.sampleStart = allSamples.length / 4; // the shader indexes vec4s, not floats
         const samples = body.samplePoints || [[0, 0, 0, 0]];
         for (const s of samples) allSamples.push(s[0], s[1], s[2], s[3]);
         body.sampleCount = samples.length;
