@@ -3,19 +3,16 @@
 const computeShaderWGSL = document.getElementById('cs').textContent;
 const vertexShaderWGSL = document.getElementById('vs').textContent;
 const fragmentShaderWGSL = document.getElementById('fs').textContent;
-const groundVertexWGSL = document.getElementById('gvs').textContent;
-const groundFragmentWGSL = document.getElementById('gfs').textContent;
 const wireVertexWGSL = document.getElementById('wvs').textContent;
 const wireFragmentWGSL = document.getElementById('wfs').textContent;
 
 const MODEL_URL = 'https://raw.githubusercontent.com/eoineoineoin/glTF_Physics/9dc61cb3474ff9a51f58d3592f79d5c9e572056a/samples/ShapeTypes/ShapeTypes.glb';
-const GROUND_Y = 0.0;
+const GROUND_Y = 0.0; // lowest surface the solver lets a body rest on; not drawn
 const SUBSTEPS = 6;
 const STATE_FLOATS = 16;
 const BODY_PARAM_FLOATS = 20;   // 5 x vec4: halfExtents, material, initialPos, initialRot, shapeInfo
 const RIM_SEGMENTS = 8;         // sample points around each cylinder/cone rim
 const RENDER_UBO_SIZE = 160;
-const GROUND_UBO_SIZE = 144;
 const WIRE_UBO_SIZE = 160;
 const SIM_PARAMS_SIZE = 32;
 const TRIANGLE_FLOATS = 16;
@@ -24,11 +21,11 @@ const START_HEIGHT_OFFSET = 0.0;
 
 const canvas = document.getElementById('c');
 let device, context, format, depthTexture;
-let renderPipeline, groundPipeline, wirePipeline, computePipeline;
+let renderPipeline, wirePipeline, computePipeline;
 let sampler, whiteTextureView;
-let modelAsset, groundMesh, wireMesh;
-let stateBuffer, bodyParamsBuffer, simParamsBuffer, groundUniformBuffer, staticTriangleBuffer, samplePointBuffer;
-let computeBindGroup, groundBindGroup;
+let modelAsset, wireMesh;
+let stateBuffer, bodyParamsBuffer, simParamsBuffer, staticTriangleBuffer, samplePointBuffer;
+let computeBindGroup;
 let renderBindGroups = new Map();
 let wireUniformBuffers = [];
 let wireBindGroups = [];
@@ -78,19 +75,6 @@ function createMesh(positions, normals, uvs) {
         uvBuffer: createVertexBuffer(uvs),
         vertexCount: positions.length / 3,
     };
-}
-
-function createGroundMesh() {
-    const positions = new Float32Array([
-        -0.5, 0.0, -0.5, 0.5, 0.0, -0.5, 0.5, 0.0, 0.5,
-        -0.5, 0.0, -0.5, 0.5, 0.0, 0.5, -0.5, 0.0, 0.5,
-    ]);
-    const normals = new Float32Array([
-        0, 1, 0, 0, 1, 0, 0, 1, 0,
-        0, 1, 0, 0, 1, 0, 0, 1, 0,
-    ]);
-    const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
-    return createMesh(positions, normals, uvs);
 }
 
 function createWireMesh() {
@@ -668,7 +652,7 @@ function writeRenderUniforms(buffer, model, color, dynamicBody) {
     device.queue.writeBuffer(buffer, 0, data);
 }
 
-function writeGroundUniforms(buffer, model, color, mode = [0, 0, 0, 0]) {
+function writeWireUniforms(buffer, model, color, mode = [0, 0, 0, 0]) {
     const data = new Float32Array(WIRE_UBO_SIZE / 4);
     data.set(viewProjectionMatrix, 0);
     data.set(model, 16);
@@ -741,21 +725,13 @@ function frame(timeMs) {
         },
     });
 
-    renderPass.setPipeline(groundPipeline);
-    const groundModel = mat4TRS([0, GROUND_Y, 0], [0, 0, 0, 1], [28, 1, 28]);
-    writeGroundUniforms(groundUniformBuffer, groundModel, [0.34, 0.52, 0.33, 1]);
-    renderPass.setBindGroup(0, groundBindGroup);
-    renderPass.setVertexBuffer(0, groundMesh.positionBuffer);
-    renderPass.setVertexBuffer(1, groundMesh.normalBuffer);
-    renderPass.draw(groundMesh.vertexCount);
-
     renderPass.setPipeline(renderPipeline);
     for (const root of modelAsset.roots) drawNode(renderPass, root);
 
     if (showWireframe) {
         renderPass.setPipeline(wirePipeline);
         for (const item of meshWireItems) {
-            writeGroundUniforms(item.uniformBuffer, item.modelMatrix, item.color, [item.bodyIndex >= 0 ? 1 : 0, Math.max(item.bodyIndex, 0), 0, 0]);
+            writeWireUniforms(item.uniformBuffer, item.modelMatrix, item.color, [item.bodyIndex >= 0 ? 1 : 0, Math.max(item.bodyIndex, 0), 0, 0]);
             renderPass.setBindGroup(0, item.bindGroup);
             renderPass.setVertexBuffer(0, item.mesh.positionBuffer);
             renderPass.draw(item.mesh.vertexCount);
@@ -766,7 +742,7 @@ function frame(timeMs) {
             if (colliderWire) {
                 // Real implicit-shape outline (sphere / capsule / cylinder / cone), driven by the
                 // body's physics state, in its own local frame (model = identity).
-                writeGroundUniforms(wireUniformBuffers[i], identityMatrix, [0, 1, 0, 1], [1, i, 0, 0]);
+                writeWireUniforms(wireUniformBuffers[i], identityMatrix, [0, 1, 0, 1], [1, i, 0, 0]);
                 renderPass.setBindGroup(0, wireBindGroups[i]);
                 renderPass.setVertexBuffer(0, colliderWire.buffer);
                 renderPass.draw(colliderWire.count);
@@ -781,7 +757,7 @@ function frame(timeMs) {
                 (body.bbox.min[2] + body.bbox.max[2]) * 0.5,
             ];
             const model = mat4Multiply(mat4Translation(center), mat4Scale(body.halfExtents));
-            writeGroundUniforms(wireUniformBuffers[i], model, [0, 1, 0, 1], [1, i, 0, 0]);
+            writeWireUniforms(wireUniformBuffers[i], model, [0, 1, 0, 1], [1, i, 0, 0]);
             renderPass.setBindGroup(0, wireBindGroups[i]);
             renderPass.setVertexBuffer(0, wireMesh.positionBuffer);
             renderPass.setIndexBuffer(wireMesh.indexBuffer, 'uint16');
@@ -829,21 +805,6 @@ async function init() {
         depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     });
 
-    groundPipeline = device.createRenderPipeline({
-        layout: 'auto',
-        vertex: {
-            module: device.createShaderModule({ code: groundVertexWGSL }),
-            entryPoint: 'main',
-            buffers: [
-                { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-                { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }] },
-            ],
-        },
-        fragment: { module: device.createShaderModule({ code: groundFragmentWGSL }), entryPoint: 'main', targets: [{ format }] },
-        primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
-    });
-
     wirePipeline = device.createRenderPipeline({
         layout: 'auto',
         vertex: {
@@ -861,7 +822,6 @@ async function init() {
         compute: { module: device.createShaderModule({ code: computeShaderWGSL }), entryPoint: 'main' },
     });
 
-    groundMesh = createGroundMesh();
     wireMesh = createWireMesh();
     modelAsset = await buildModel(MODEL_URL);
     setupBodies(modelAsset);
@@ -928,7 +888,6 @@ async function init() {
     staticTriangleBuffer.unmap();
 
     simParamsBuffer = device.createBuffer({ size: SIM_PARAMS_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    groundUniformBuffer = device.createBuffer({ size: WIRE_UBO_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
     computeBindGroup = device.createBindGroup({
         layout: computePipeline.getBindGroupLayout(0),
@@ -939,10 +898,6 @@ async function init() {
             { binding: 3, resource: { buffer: staticTriangleBuffer } },
             { binding: 4, resource: { buffer: samplePointBuffer } },
         ],
-    });
-    groundBindGroup = device.createBindGroup({
-        layout: groundPipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: groundUniformBuffer } }],
     });
     colliderWireBuffers = bodyRecords.map((body) => {
         if (!body.colliderWire || body.colliderWire.length === 0) return null;
